@@ -104,8 +104,11 @@ export type RunEvent =
 
 /** Where one of the current step's calls stands with its approval. */
 export interface Approval {
+  /** Waiting for a decision, or decided. A call nobody decided on in time is `denied`. */
   readonly status: 'waiting' | 'approved' | 'denied';
+  /** When the run asked, in ms on the agent's clock. */
   readonly requestedAt: number;
+  /** How long the call may wait, from `requestedAt`. Missing when it waits for good. */
   readonly timeoutMs?: number;
 }
 
@@ -113,17 +116,25 @@ export interface Approval {
 export interface PendingApproval {
   /** The run the call is in: give it to `decide`. */
   readonly runId: string;
+  /** The step the call is in. */
   readonly step: number;
+  /** The call's id: give it to `decide`. */
   readonly callId: string;
+  /** The name of the tool the model called. */
   readonly tool: string;
+  /** The input the model gave it. */
   readonly input: JsonValue;
+  /** When the run asked, in ms on the agent's clock. */
   readonly requestedAt: number;
+  /** How long the call may wait, from `requestedAt`. Missing when it waits for good. */
   readonly timeoutMs?: number;
 }
 
 /** A sub-run: its agent's name and its run id. */
 export interface SubRun {
+  /** The sub-agent's name. */
   readonly agent: string;
+  /** The sub-run's id. */
   readonly runId: string;
 }
 
@@ -139,8 +150,11 @@ export type DecideReply =
 
 /** A run's state: the fold of its events. */
 export interface RunState {
+  /** `new` before `runStarted`, `running` until `runFinished`, then `finished`. */
   readonly phase: 'new' | 'running' | 'finished';
+  /** The run's input, as it started. */
   readonly input: string;
+  /** When the run started, in ms on the agent's clock. */
   readonly startedAt: number;
   /** What the model sees: the input, each response, and each batch of tool results. */
   readonly transcript: readonly Turn[];
@@ -168,29 +182,41 @@ export interface RunState {
    * each delegation among them whenever it's spawned, so none is left open (decision 0008).
    */
   readonly unfinished: readonly string[];
+  /** How the run finished. Missing until it has. */
   readonly outcome?: Outcome;
+  /** The run's final text, or why it stopped. Missing until it has finished. */
   readonly text?: string;
 }
 
 /** What `status` replies with. */
 export interface RunStatus {
+  /** Where the run is: `new`, `running` or `finished`. */
   readonly phase: RunState['phase'];
+  /** Model calls answered so far. */
   readonly step: number;
+  /** What the run's own model calls used. */
   readonly usage: Usage;
+  /** What the run and every finished sub-run under it used. */
   readonly treeUsage: Usage;
+  /** What the run is waiting on. */
   readonly pending: Pending;
   /** The run's own calls waiting for a decision. A sub-run's are in its own status. */
   readonly approvals: readonly PendingApproval[];
   /** The sub-runs working for the run now, or, once it has finished, those it's still closing. */
   readonly subRuns: readonly SubRun[];
+  /** How the run finished. Missing until it has. */
   readonly outcome?: Outcome;
 }
 
 /** What a finished run tells its `reportTo`, once per incarnation. */
 export interface RunReport {
+  /** Always `runFinished`, so a listener can tell a report from its other messages. */
   readonly type: 'runFinished';
+  /** The run that finished. */
   readonly runId: string;
+  /** How it finished. */
   readonly outcome: Outcome;
+  /** Its final text, or why it stopped. */
   readonly text: string;
   /** What the run's own model calls used. */
   readonly usage: Usage;
@@ -243,8 +269,11 @@ export type ApprovalCheckResult =
 
 /** The model's answer for a step, from the model-call child. */
 export interface ModelReplied {
+  /** Internal: a model-call child tells its run this when the model has answered. */
   readonly type: 'modelReplied';
+  /** The step the call was for. */
   readonly step: number;
+  /** The model's response, as the adapter read it. */
   readonly response: ModelResponse;
   /** What the child found about calls that may need approval. Missing when none might. */
   readonly approvals?: readonly ApprovalCheckResult[];
@@ -252,8 +281,11 @@ export interface ModelReplied {
 
 /** The model call failed in a way that trying again won't fix. */
 export interface ModelFailed {
+  /** Internal: a model-call child tells its run this when the call can't succeed. */
   readonly type: 'modelFailed';
+  /** The step the call was for. */
   readonly step: number;
+  /** Why it failed. */
   readonly error: StepError;
 }
 

@@ -11,16 +11,21 @@
 
 /** The params of one Responses API request: the fields the adapter sends. */
 export interface OpenAICreateParams {
+  /** The model to call, as the adapter's options name it. */
   readonly model?: string;
   /** Input items: messages, the provider's own output items, and `function_call_output` items. */
   readonly input?: string | readonly unknown[];
+  /** The agent's system prompt. */
   readonly instructions?: string | null;
+  /** The agent's tools, as OpenAI's function tools. */
   readonly tools?: readonly unknown[];
   /** Always `false`: the journal holds the conversation, not OpenAI. */
   readonly store?: boolean | null;
   /** Always `['reasoning.encrypted_content']`, so reasoning items can go back in the next request. */
   readonly include?: readonly string[] | null;
+  /** The most output tokens the call may generate, when the options set it. */
   readonly max_output_tokens?: number | null;
+  /** The reasoning effort, when the adapter's options set one. */
   readonly reasoning?: { readonly effort?: string | null } | null;
 }
 
@@ -28,6 +33,7 @@ export interface OpenAICreateParams {
 export interface OpenAIRequestOptions {
   /** Always 0: retries belong to supervision, so every attempt is journaled. */
   readonly maxRetries: number;
+  /** Aborted on timeout, on cancel, and when the run stops. */
   readonly signal: AbortSignal;
 }
 
@@ -39,8 +45,11 @@ export interface OpenAIResponse {
   readonly output: readonly unknown[];
   /** The model that answered. */
   readonly model: string;
+  /** Why an `incomplete` response stopped early, such as `max_output_tokens`. */
   readonly incomplete_details: { readonly reason?: string } | null;
+  /** What went wrong in a `failed` response. */
   readonly error: { readonly code: string; readonly message: string } | null;
+  /** What the call used. The adapter fails a response without it. */
   readonly usage?: {
     /** Includes cached input tokens, unlike Anthropic's `input_tokens`. */
     readonly input_tokens: number;
@@ -54,6 +63,7 @@ export interface OpenAIResponse {
  * `response.failed`, checking each field's shape as it reads it.
  */
 export interface OpenAIStreamEvent {
+  /** The event's type, such as `response.output_text.delta`. */
   readonly type: string;
 }
 
@@ -65,6 +75,7 @@ export interface OpenAIEventStream extends AsyncIterable<OpenAIStreamEvent> {
 
 /** Anything with the SDK's `responses.create`, such as `new OpenAI()`. */
 export interface OpenAIClient {
+  /** The Responses API, which the adapter uses for every call. */
   readonly responses: {
     create(
       params: OpenAICreateParams & { readonly stream?: false | null },

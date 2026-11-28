@@ -24,15 +24,19 @@ export interface StartRunOptions {
 export interface Decision {
   /** The run the call is in, from its `approvalRequested` event: the root or any sub-run. */
   readonly runId: string;
+  /** The call to decide on, from its `approvalRequested` event. */
   readonly callId: string;
+  /** Whether the call may run. A denied call's result tells the model it was denied. */
   readonly approved: boolean;
   /** Who decided, for the journal. */
   readonly by: string;
+  /** Why, for the journal and the model. */
   readonly note?: string;
 }
 
 /** A run started by {@link startRun}. */
 export interface RunHandle {
+  /** The root run's id. */
   readonly runId: string;
   /**
    * Settles with the run's first report. Rejects if the run stops without reporting, such as when

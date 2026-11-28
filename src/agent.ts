@@ -27,10 +27,15 @@ export interface Budget {
 
 /** A budget with its defaults filled in. */
 export interface CheckedBudget {
+  /** Model calls per run. */
   readonly maxSteps: number;
+  /** Input plus output tokens per run. Missing for no limit. */
   readonly maxTokens?: number;
+  /** Wall-clock ms from the run's start. Missing for no deadline. */
   readonly deadlineMs?: number;
+  /** Failed attempts at one call before giving up. */
   readonly maxAttemptsPerStep: number;
+  /** Levels of sub-runs that may start under a root run of this agent. */
   readonly maxDepth: number;
 }
 
@@ -38,10 +43,13 @@ export interface CheckedBudget {
 export interface AgentOptions {
   /** Part of every run's journal stream id. Matches `^[a-zA-Z0-9_-]{1,64}$`. */
   readonly name: string;
+  /** The model every run of this agent calls: an adapter, or a scripted model in tests. */
   readonly model: Model;
+  /** The system prompt, sent with every model call. */
   readonly system: string;
   /** Made by `tool()`. Names must be unique. */
   readonly tools?: readonly Tool[];
+  /** Limits on each run. Each one has a default, or none, as {@link Budget} says. */
   readonly budget?: Budget;
   /** Troupe persistence: in-memory, SQLite or Postgres. The journal holds every run. */
   readonly persistence: Persistence;
@@ -69,12 +77,19 @@ export interface RunOptions {
 
 /** A checked agent, made by {@link agent}. */
 export interface Agent {
+  /** The agent's name, as it was given. */
   readonly name: string;
+  /** The model its runs call. */
   readonly model: Model;
+  /** Its system prompt. */
   readonly system: string;
+  /** Its tools, in the order they were given. Empty for none. */
   readonly tools: readonly Tool[];
+  /** Its budget, with every default filled in. */
   readonly budget: CheckedBudget;
+  /** Where its runs' journals are kept. */
   readonly persistence: Persistence;
+  /** Its wall-clock time in ms: the one given, or the real clock. */
   readonly clock: () => number;
   /** The journal stream a run's events are kept in: `run-<agent name>-<runId>`. */
   readonly persistenceId: (runId: string) => string;

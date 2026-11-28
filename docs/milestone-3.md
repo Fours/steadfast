@@ -207,8 +207,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T1. Troupe: Backstage's UI for a page to embed | Done | 5080f44 |
 | T2. What the run view reads: requests, and the store | Done | 85b6447 |
 | T3. Demo foundation: incident 4211 in the browser | Done | 58b7f07 |
-| T4. The run view, with Backstage beside it | Done, but for your check | |
-| T5. API review and the 0.1.0 release | Not started | |
+| T4. The run view, with Backstage beside it | Done, but for your check | 396dcf5 |
+| T5. API review and the 0.1.0 release | In progress: waiting on your npm setup and the tag | |
 | T6. The write-up | Not started | |
 | T7. Deploy and link | Not started | |
 
@@ -335,15 +335,25 @@ Write [0014](decisions/0014-publish-from-ci-with-provenance.md), Proposed until 
 
 **Done when:**
 
-- [ ] Every export of every entry point has TSDoc, and a package test checks each entry point's exact export list. Anything removed from the public API is listed in this section
-- [ ] `publint`, `attw --pack --profile esm-only` and `check-pack.ts` pass, and run in CI
+- [x] Every export of every entry point has TSDoc, and a package test checks each entry point's exact export list. Anything removed from the public API is listed in this section
+- [x] `publint`, `attw --pack --profile esm-only` and `check-pack.ts` pass, and run in CI
 - [ ] CI passes on the lowest Troupe in the peer range and on the locked one
-- [ ] `package.json` has no `private`, and version 0.1.0. `CHANGELOG.md` has a dated 0.1.0 entry
+- [x] `package.json` has no `private`, and version 0.1.0. `CHANGELOG.md` has a dated 0.1.0 entry
 - [ ] `release.yml` publishes on a `v*` tag only after every CI check passes, and refuses a tag that doesn't match the version, has no dated changelog entry, or isn't on `main`
 - [ ] Trusted publishing is set up on npmjs.com (by you), and no workflow has an npm token
-- [ ] The quick start works from a tarball on Node 22, 24 and 26 before anything is published
+- [x] The quick start works from a tarball on Node 22, 24 and 26 before anything is published
 - [ ] After your approval in chat, `v0.1.0` is tagged and published, npm shows its provenance, and the quick start works from npm on Node 22, 24 and 26
-- [ ] AGENTS.md and the README no longer say the package is unpublished
+- [x] AGENTS.md and the README no longer say the package is unpublished
+
+Notes from T5 (open questions answered in planning, 2026-11-28):
+
+- **The API review removed nothing.** `test/package.test.ts` lists 104 names on the four entry points and checks them against `dist/`, at runtime from a separate Node process and in the declarations. It also checks that no entry point loads anything but `dist/` and Troupe's `dist/`, and that the main entry and `/testkit` load no adapter. `foldRun` keeps its name. What the run's children tell it (`ModelReplied`, `ModelFailed`, `ModelCallReport`, `AttemptFailed`, `ToolReturned`, `ToolCallReport`) stays public, since `RunMsg` names them and splitting it would change the run's ref type. Each one's `type` now says it's internal.
+- **TSDoc** covers every member of an exported interface or class too, as Troupe's test does. Every export had it already, and 113 members didn't.
+- **The peer range is `^1.0.0`** (open question 7). Troupe 1.0.0 came out after T1 and is npm's `latest`, so `>=0.3.2 <0.5.0` would have failed a fresh install on the peer. Typecheck and every unit test passed on 1.0.0 before the move, and the dev dependency is on 1.0.0. 0.x Troupe isn't supported: no Steadfast user ever ran on it, and 0.3.2 has no `/backstage/ui`. CI's `troupe-lowest` job reads the floor from the range with `scripts/lowest-troupe.ts`, so it tests 1.0.0 now, the same as the lock, and they part once the lock moves on. [0014](decisions/0014-publish-from-ci-with-provenance.md) records why.
+- **The quick start runs.** It's on `scriptedModel` with in-memory persistence and `startRun`, and prints `completed Payments is timing out. Roll back its last deploy.`. The Claude version, with a real log and SQLite, follows it. The README gained an Install section. `scripts/smoke.sh` runs the first block as written, in Docker, on Node 22.23.5, 24.22.3 and 26.13.1, from the tarball.
+- `CHANGELOG.md`'s 0.1.0 entry covers milestones 1 and 2, whose later entries the changelog had been missing, and is dated 2026-11-28. Move the date if the tag lands later.
+- Broken on purpose, each check failed its test: a tag matched by prefix, source maps allowed, a required SDK allowed, a missing Troupe peer allowed, the first `||` alternative read as the floor, an extra export, a dropped type, the main entry importing the Anthropic adapter, and an undocumented member.
+- **What's left, in order.** You publish the placeholder from your machine: `npm publish --tag placeholder` of an empty `@kylewillett/steadfast@0.0.0-placeholder.0`, then `npm deprecate` it. You add the trusted publisher on npmjs.com (owner `Fours`, repository `steadfast`, workflow `release.yml`, environment `npm`), and create the `npm` environment on GitHub, deployable from `v*` tags only. Then, with your approval in chat, `v0.1.0` is tagged and pushed, and the release run, its provenance and `scripts/smoke.sh 0.1.0` fill in 0014's evidence and accept it. The CI box ticks once CI is green on both Troupe jobs, and the `release.yml` box once the release run has shown it.
 
 ### T6. The write-up
 

@@ -25,12 +25,15 @@ export interface TimelineEvent {
   readonly seq: number;
   /** The journal's wall-clock ms when it was appended. For people, never for ordering. */
   readonly timestamp: number;
+  /** The event, as it was journaled. */
   readonly event: RunEvent;
 }
 
 /** A failed attempt, and the event that journaled it. */
 export interface TimelineAttempt {
+  /** The `seq` of the `attemptFailed` event. */
   readonly seq: number;
+  /** Why the attempt failed. */
   readonly error: StepError;
 }
 
@@ -46,7 +49,9 @@ export interface TimelineSubRun {
 export interface TimelineApproval {
   /** The `seq` of the `approvalRequested` event. */
   readonly requestedSeq: number;
+  /** When the run asked, in ms on the agent's clock. */
   readonly requestedAt: number;
+  /** How long the call could wait, from `requestedAt`. Missing when it waited for good. */
   readonly timeoutMs?: number;
   /** Missing while the call waits. */
   readonly decision?: {
@@ -61,9 +66,13 @@ export interface TimelineApproval {
 
 /** One tool call of a step: what the model asked for, the failed attempts, and the result. */
 export interface TimelineToolCall {
+  /** The model's id for the call. */
   readonly callId: string;
+  /** The name of the tool the model called. */
   readonly name: string;
+  /** The input the model gave it. */
   readonly input: JsonValue;
+  /** Failed attempts at the call, in order. */
   readonly attempts: readonly TimelineAttempt[];
   /** Missing while the call hasn't finished. */
   readonly result?: ToolResult;
@@ -112,6 +121,7 @@ export interface RunFold {
 
 /** A run as its journal tells it, from {@link readRun}. */
 export interface RunTimeline extends RunFold {
+  /** Every event read, in `seq` order. */
   readonly events: readonly TimelineEvent[];
 }
 

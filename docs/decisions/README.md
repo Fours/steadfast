@@ -33,3 +33,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0011](0011-the-second-adapter-is-openai-responses.md) | The second adapter is OpenAI's Responses API, because it differs from Anthropic's where `Model` could have been shaped by it | Accepted | 2 |
 | [0012](0012-the-run-view-reads-progress-and-journals.md) | The run view is built from progress and journals alone, only watches, and sits beside Backstage | Accepted | 3 |
 | [0013](0013-the-demo-runs-the-package-in-the-browser.md) | The demo runs the real package in the browser, on scripted models paced on virtual time, with no backend and no key | Accepted | 3 |
+| [0014](0014-publish-from-ci-with-provenance.md) | Releases are published from CI with trusted publishing and provenance, from 0.1.0, with Troupe's peer range tested at both ends | Proposed | 3 |

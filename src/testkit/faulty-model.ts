@@ -7,6 +7,7 @@ import type { ModelError } from '../model.js';
 export interface Fault {
   /** The step, from 1: the model call that will be the step's response. */
   readonly step: number;
+  /** The errors the step's first attempts throw, one per attempt, in order. */
   readonly fail: readonly ModelError[];
 }
 

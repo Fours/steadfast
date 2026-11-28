@@ -1,0 +1,229 @@
+// T5's API review, milestone 3: each entry point exports exactly these names, as npm users see
+// them in dist/. A name added to or dropped from the public API fails here, so every change to it
+// is a decision. Nothing was removed in the review: see the milestone 3 spec's notes from T5.
+import { execFileSync } from 'node:child_process';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { exportsOf, program, root } from './helpers/exports.js';
+
+const MAIN_VALUES = [
+  'APPROVAL_TAG',
+  'ModelError',
+  'RetryableToolError',
+  'agent',
+  'delegate',
+  'foldRun',
+  'readRun',
+  'startRun',
+  'tool',
+];
+const MAIN_TYPES = [
+  'Agent',
+  'AgentOptions',
+  'Approval',
+  'ApprovalCheck',
+  'ApprovalCheckResult',
+  'Budget',
+  'CheckedBudget',
+  'DecideReply',
+  'Decision',
+  'DelegateOptions',
+  'JsonSchemaObject',
+  'JsonValue',
+  'Model',
+  'ModelCallOptions',
+  'ModelErrorOptions',
+  'ModelRequest',
+  'ModelResponse',
+  'Outcome',
+  'Pending',
+  'PendingApproval',
+  'ReadRunOptions',
+  'RunEvent',
+  'RunFold',
+  'RunHandle',
+  'RunLimits',
+  'RunMsg',
+  'RunOptions',
+  'RunProgress',
+  'RunReport',
+  'RunState',
+  'RunStatus',
+  'RunTimeline',
+  'StartRunOptions',
+  'StepError',
+  'StepTarget',
+  'StopReason',
+  'SubRun',
+  'TimelineApproval',
+  'TimelineAttempt',
+  'TimelineEvent',
+  'TimelineStep',
+  'TimelineSubRun',
+  'TimelineToolCall',
+  'Tool',
+  'ToolCall',
+  'ToolContext',
+  'ToolDef',
+  'ToolResult',
+  'ToolSpec',
+  'Turn',
+  'Usage',
+  // What the run's children tell it. Internal, but RunMsg names them, so they're public to keep
+  // the run's message type complete.
+  'AttemptFailed',
+  'ModelCallReport',
+  'ModelFailed',
+  'ModelReplied',
+  'ToolCallReport',
+  'ToolReturned',
+];
+const TESTKIT_VALUES = [
+  'badRequest',
+  'callTool',
+  'callTools',
+  'faultyModel',
+  'overloaded',
+  'pause',
+  'rateLimited',
+  'say',
+  'scriptedModel',
+  'timedOut',
+];
+const TESTKIT_TYPES = [
+  'CallToolOptions',
+  'CallToolsOptions',
+  'Fault',
+  'ResponseOptions',
+  'ScriptEntry',
+  'ScriptedModel',
+  'ScriptedModelOptions',
+  'ScriptedToolCall',
+];
+const ANTHROPIC_VALUES = ['anthropicModel'];
+const ANTHROPIC_TYPES = [
+  'AnthropicClient',
+  'AnthropicCreateParams',
+  'AnthropicEffort',
+  'AnthropicMessage',
+  'AnthropicMessageParam',
+  'AnthropicMessageStream',
+  'AnthropicModelOptions',
+  'AnthropicRequestOptions',
+  'AnthropicServerTool',
+  'AnthropicThinking',
+];
+const OPENAI_VALUES = ['openaiModel'];
+const OPENAI_TYPES = [
+  'OpenAIClient',
+  'OpenAICreateParams',
+  'OpenAIEffort',
+  'OpenAIEventStream',
+  'OpenAIModelOptions',
+  'OpenAIRequestOptions',
+  'OpenAIResponse',
+  'OpenAIStreamEvent',
+];
+
+const ENTRY_POINTS = {
+  main: { specifier: '@kylewillett/steadfast', dts: 'dist/index.d.ts' },
+  testkit: { specifier: '@kylewillett/steadfast/testkit', dts: 'dist/testkit/index.d.ts' },
+  anthropic: { specifier: '@kylewillett/steadfast/anthropic', dts: 'dist/anthropic/index.d.ts' },
+  openai: { specifier: '@kylewillett/steadfast/openai', dts: 'dist/openai/index.d.ts' },
+} as const;
+type Entry = keyof typeof ENTRY_POINTS;
+const ENTRIES = Object.keys(ENTRY_POINTS) as Entry[];
+
+const EXPECTED: Record<Entry, { values: string[]; types: string[] }> = {
+  main: { values: MAIN_VALUES, types: MAIN_TYPES },
+  testkit: { values: TESTKIT_VALUES, types: TESTKIT_TYPES },
+  anthropic: { values: ANTHROPIC_VALUES, types: ANTHROPIC_TYPES },
+  openai: { values: OPENAI_VALUES, types: OPENAI_TYPES },
+};
+
+const sorted = (names: Iterable<string>) => [...names].sort((a, b) => a.localeCompare(b));
+
+/** Runs `script` as an ES module in a separate Node process, from the repo, and parses its output. */
+function node(script: string): unknown {
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  return JSON.parse(out);
+}
+
+/**
+ * Every module URL Node resolves while it imports `specifier`, in a separate process, so a lazy
+ * or conditional import counts only if it actually runs.
+ */
+function loadedBy(specifier: string): string[] {
+  return node(`
+    import { registerHooks } from 'node:module';
+    const seen = [];
+    registerHooks({
+      resolve(spec, context, next) {
+        const result = next(spec, context);
+        seen.push(result.url);
+        return result;
+      },
+    });
+    await import(${JSON.stringify(specifier)});
+    console.log(JSON.stringify(seen));
+  `) as string[];
+}
+
+describe('the built package', () => {
+  beforeAll(() => {
+    execFileSync('npm', ['run', 'build'], { cwd: root, stdio: 'pipe' });
+  }, 60_000);
+
+  it('loads every entry point by name, with exactly the review’s runtime exports', () => {
+    // A separate Node process resolves the package through its own exports map, as a user would.
+    const imports = ENTRIES.map(
+      (entry) =>
+        `${entry}: Object.keys(await import(${JSON.stringify(ENTRY_POINTS[entry].specifier)})),`,
+    );
+    const loaded = node(`console.log(JSON.stringify({ ${imports.join('\n')} }));`) as Record<
+      Entry,
+      string[]
+    >;
+    for (const entry of ENTRIES) {
+      expect(sorted(loaded[entry]), entry).toEqual(sorted(EXPECTED[entry].values));
+    }
+  });
+
+  it('declares exactly the review’s names, types included', () => {
+    const files = ENTRIES.map((entry) => `${root}${ENTRY_POINTS[entry].dts}`);
+    const prog = program(files);
+    for (const [i, entry] of ENTRIES.entries()) {
+      const file = files[i] ?? '';
+      expect(sorted(exportsOf(prog, file).keys()), entry).toEqual(
+        sorted([...EXPECTED[entry].values, ...EXPECTED[entry].types]),
+      );
+    }
+  });
+
+  it('loads no Node built-in, no provider SDK, and nothing outside dist/ but Troupe', () => {
+    for (const entry of ENTRIES) {
+      const urls = loadedBy(ENTRY_POINTS[entry].specifier);
+      const outside = urls.filter(
+        (url) =>
+          !url.startsWith(`file://${root}dist/`) &&
+          !url.startsWith(`file://${root}node_modules/@kylewillett/troupe/dist/`),
+      );
+      expect(outside, entry).toEqual([]);
+    }
+  });
+
+  it('loads an adapter only from its own entry point', () => {
+    const adapters = (urls: string[]) =>
+      urls.filter((url) => /\/dist\/(anthropic|openai)\//.test(url));
+    expect(adapters(loadedBy(ENTRY_POINTS.main.specifier))).toEqual([]);
+    expect(adapters(loadedBy(ENTRY_POINTS.testkit.specifier))).toEqual([]);
+    expect(
+      adapters(loadedBy(ENTRY_POINTS.anthropic.specifier)).every((u) => u.includes('/anthropic/')),
+    ).toBe(true);
+    expect(
+      adapters(loadedBy(ENTRY_POINTS.openai.specifier)).every((u) => u.includes('/openai/')),
+    ).toBe(true);
+  });
+});

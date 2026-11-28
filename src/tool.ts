@@ -9,7 +9,9 @@ import type { JsonSchemaObject } from './model.js';
 
 /** What a tool's `run` gets besides its input. */
 export interface ToolContext {
+  /** The run the call is in. */
   readonly runId: string;
+  /** The model's id for the call. Unique within its step. */
   readonly callId: string;
   /**
    * `<runId>:<step>:<callId>`: the same on every attempt of this call, across restarts. Pass it to

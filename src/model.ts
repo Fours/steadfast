@@ -9,8 +9,11 @@ export type JsonSchemaObject = { readonly type: 'object' } & { readonly [key: st
 
 /** What the model is told about a tool: its name, what it does, and the schema of its input. */
 export interface ToolSpec {
+  /** The tool's name, as the model calls it. */
   readonly name: string;
+  /** What the tool does, in words for the model. */
   readonly description: string;
+  /** The JSON Schema the model's input must match. */
   readonly input: JsonSchemaObject;
 }
 
@@ -18,6 +21,7 @@ export interface ToolSpec {
 export interface ToolCall {
   /** The provider's id for the call. Unique within its response. */
   readonly id: string;
+  /** The name of the tool the model called. */
   readonly name: string;
   /** The parsed input, or the provider's raw arguments when they couldn't be parsed. */
   readonly input: JsonValue;
@@ -39,7 +43,9 @@ export type ToolResult =
 
 /** Tokens a model call used, as the provider reports them. */
 export interface Usage {
+  /** Tokens in the request, cached ones included. */
   readonly inputTokens: number;
+  /** Tokens the model generated, thinking included. */
   readonly outputTokens: number;
 }
 
@@ -51,10 +57,13 @@ export type StopReason = 'endTurn' | 'toolUse' | 'maxOutputTokens' | 'refusal' |
 
 /** One model response: Steadfast's reading of it, and the provider's own content in `raw`. */
 export interface ModelResponse {
+  /** Why the model stopped, in Steadfast's words. */
   readonly stop: StopReason;
   /** The visible text, joined, for the timeline and the outcome. */
   readonly text: string;
+  /** The tool calls the model asked for, in the order it asked. Empty when there are none. */
   readonly toolCalls: readonly ToolCall[];
+  /** What this call used. */
   readonly usage: Usage;
   /** The model that actually answered, which a fallback can change. */
   readonly model: string;
@@ -76,8 +85,11 @@ export type Turn =
 
 /** Everything a model call needs. The run derives it from its state. */
 export interface ModelRequest {
+  /** The agent's system prompt. */
   readonly system: string;
+  /** The run so far: its input, then every response and batch of tool results, in order. */
   readonly transcript: readonly Turn[];
+  /** The tools the model may call. */
   readonly tools: readonly ToolSpec[];
 }
 
@@ -114,6 +126,7 @@ export interface ModelErrorOptions {
   readonly retryable: boolean;
   /** The least time to wait before trying again, in integer ms, such as a `retry-after` header. */
   readonly retryAfterMs?: number;
+  /** The provider's own error, kept as the `cause` for logs. */
   readonly cause?: unknown;
 }
 

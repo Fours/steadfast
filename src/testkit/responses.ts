@@ -23,7 +23,9 @@ export interface CallToolOptions extends ResponseOptions {
 
 /** One call in {@link callTools}. */
 export interface ScriptedToolCall {
+  /** The tool to call. */
   readonly name: string;
+  /** The input to call it with. */
   readonly input: JsonValue;
   /** Default `<name>_<n>`, where n counts this tool's calls in the response from 1. */
   readonly id?: string;

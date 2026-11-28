@@ -2,7 +2,7 @@
 
 Durable AI agents for TypeScript, built on [Troupe](https://github.com/Fours/troupe) actors. An agent's run is an event-sourced actor, and every model call and tool call is a supervised child of it. A crash, a deploy or a rate limit loses nothing: the run recovers from its journal and carries on from the step it was on. Every model response is in the journal, so any run can be read back exactly, with no model calls.
 
-> **Status:** milestones 1 and 2 are done. That covers durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; and adapters for Claude and OpenAI, all in one process. It isn't on npm yet. That comes in milestone 3, with a run inspector. See the [roadmap](docs/roadmap.md) and the [decision records](docs/decisions/).
+> **Status:** 0.1.0 is on npm, from milestones 1 and 2: durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; and adapters for Claude and OpenAI, all in one process. Under 0.x a minor version can break the API, and it will move in milestones 4 and 5. Milestone 3 adds a run inspector and a demo site. See the [roadmap](docs/roadmap.md), the [changelog](CHANGELOG.md) and the [decision records](docs/decisions/).
 
 ## Try it
 
@@ -28,12 +28,62 @@ npm run example -- --show incident-4211      # the tree, from its journals, with
 
 `--approve yes|no` answers the approval without asking. `--model anthropic` runs it on Claude, with `ANTHROPIC_API_KEY` set, and `--model openai` on OpenAI, with `OPENAI_API_KEY` and `OPENAI_MODEL`.
 
+## Install
+
+```bash
+npm install @kylewillett/steadfast @kylewillett/troupe
+```
+
+Troupe is a peer dependency, so your app and Steadfast share one copy. Add `@anthropic-ai/sdk` for the Claude adapter, or `openai` for the OpenAI one. Steadfast has no other dependencies, and its core runs on any JavaScript runtime. It needs Node 22.18 or later on Node.
+
 ## Quick start
 
+This runs as it is, with no API key: the agent's model is scripted, so it reads checkout's log, then answers.
+
 ```ts
-import { actor, createActorSystem } from '@kylewillett/troupe';
+import { createActorSystem } from '@kylewillett/troupe';
+import { inMemoryPersistence } from '@kylewillett/troupe/persistence';
+import { agent, startRun, tool } from '@kylewillett/steadfast';
+import { callTool, say, scriptedModel } from '@kylewillett/steadfast/testkit';
+
+const readLog = tool({
+  name: 'read_log',
+  description: 'Read the last lines of a service log.',
+  input: {
+    type: 'object',
+    properties: { service: { type: 'string' }, lines: { type: 'integer' } },
+    required: ['service', 'lines'],
+    additionalProperties: false,
+  },
+  idempotent: true,
+  run: async ({ service, lines }: { service: string; lines: number }) =>
+    [`${service}: upstream payments timed out after 30000 ms`].slice(0, lines),
+});
+
+const triage = agent({
+  name: 'triage',
+  model: scriptedModel([
+    callTool('read_log', { service: 'checkout', lines: 20 }),
+    say('Payments is timing out. Roll back its last deploy.'),
+  ]),
+  system: 'You triage production incidents. Find the cause, then say what to do next.',
+  tools: [readLog],
+  budget: { maxSteps: 30, maxTokens: 200_000, deadlineMs: 15 * 60_000 },
+  persistence: inMemoryPersistence(),
+});
+
+const system = createActorSystem();
+const run = startRun(system, triage, 'incident-4211', { input: 'Checkout is returning 502s.' });
+const report = await run.done;
+console.log(report.outcome, report.text); // completed Payments is timing out. Roll back its last deploy.
+await system.terminate();
+```
+
+On Claude, with a real log and the journal on disk, the tool and the agent become:
+
+```ts
 import { sqlitePersistence } from '@kylewillett/troupe/persistence/sqlite';
-import { agent, tool, type RunReport } from '@kylewillett/steadfast';
+import { agent, tool } from '@kylewillett/steadfast';
 import { anthropicModel } from '@kylewillett/steadfast/anthropic';
 import Anthropic from '@anthropic-ai/sdk';
 
@@ -59,22 +109,6 @@ const triage = agent({
   budget: { maxSteps: 30, maxTokens: 200_000, deadlineMs: 15 * 60_000 },
   persistence: sqlitePersistence({ path: 'runs.db' }),
 });
-
-const system = createActorSystem();
-const desk = system.spawn(
-  actor<RunReport, null>({
-    initial: () => null,
-    receive(state, report) {
-      console.log(report.outcome, report.text);
-      return state;
-    },
-  }),
-  'desk',
-);
-system.spawn(
-  triage.run('incident-4211', { input: 'Checkout is returning 502s.', reportTo: desk }),
-  'incident-4211',
-);
 ```
 
 Kill the process in the middle of that run and start it again: the same code resumes the run from its journal.
@@ -403,7 +437,11 @@ npm test
 npm run coverage       # 90% lines on src/
 npm run build
 npm run example:check  # every path of the example, crashes, approvals and cancelling included, against dist/
+npm run check:package  # what npm users get: the tarball's files, publint and attw, after a build
+npm run smoke -- <version or .tgz>  # the quick start from npm or a tarball, on Node 22, 24 and 26, in Docker
 ```
+
+Releases are published from CI when a `v*` tag is pushed, with provenance ([0014](docs/decisions/0014-publish-from-ci-with-provenance.md)).
 
 ## Licence
 

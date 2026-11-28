@@ -6,7 +6,7 @@ Guidance for coding agents working in this repo.
 
 Steadfast is a runtime for durable AI agents in TypeScript, built on Troupe (`@kylewillett/troupe`, in `../troupe`). An agent's run is an event-sourced Troupe actor, and its model and tool calls are supervised children. It's a portfolio project for product engineer roles, and Troupe's first real user.
 
-- Package: `@kylewillett/steadfast`, one package with subpath exports, like Troupe. It stays `"private": true` until milestone 3. Never `npm publish` by hand.
+- Package: `@kylewillett/steadfast`, one package with subpath exports, like Troupe. It's on npm, published only by `.github/workflows/release.yml` on a `v*` tag ([0014](docs/decisions/0014-publish-from-ci-with-provenance.md)). Never `npm publish` by hand, and never push a tag without the user's approval in chat.
 - Full plan: [docs/roadmap.md](docs/roadmap.md)
 - Milestone specs: `docs/milestone-N.md`. **Work only on the current milestone.** Don't build features from later milestones early, but don't block them either.
 - Task status lives in the table at the top of each spec's "Tasks" section. When a task's "Done when" passes, mark it Done there and tick its `- [ ]` boxes in the same commit as the code. Fill in the Commit column with the short hash of the task's commit in the next commit, since a commit can't contain its own hash. When every task is done, update the milestone's row below and tick the spec's "Definition of done".
@@ -15,14 +15,14 @@ Steadfast is a runtime for durable AI agents in TypeScript, built on Troupe (`@k
 | --- | --- | --- |
 | 1 | Durable agent runs: the run as a persistent actor, supervised steps, recovery, budgets, testkit | Done — [spec](docs/milestone-1.md) |
 | 2 | Agent trees and people: sub-agents, approvals, cancellation, progress events | Done — [spec](docs/milestone-2.md) |
-| 3 | Run inspector, demo site, first npm release | Not started — [spec](docs/milestone-3.md) |
+| 3 | Run inspector, demo site, first npm release | In progress — [spec](docs/milestone-3.md) |
 | 4 | Evals on replay: recorded runs, fault injection from a seed, an eval harness | Not started |
 | 5 | Many runs across nodes, on Troupe's cluster sharding | Not started |
 
 ## Stack
 
 - Node 22.18 or later (CI runs 22, 24 and 26), TypeScript in strict mode, ESM
-- `@kylewillett/troupe` as a peer dependency, and no other runtime dependencies
+- `@kylewillett/troupe` as a peer dependency (`^1.0.0`; CI also tests the range's lowest version), and no other runtime dependencies
 - Vitest for tests, ESLint and Prettier
 
 ## Commands
@@ -35,11 +35,13 @@ npm test
 npm run coverage    # enforces 90% lines on src/
 npm run build       # tsc → dist/
 npm run example:check   # the incident-triage example, against dist/
+npm run check:package   # the tarball's files, publint and attw, after a build
+npm run smoke -- <version or .tgz>   # the README's quick start, on Node 22, 24 and 26, in Docker
 npm run demo:dev    # the demo site on Vite
 npm run test:e2e    # builds the demo, then Playwright in Chromium
 ```
 
-Before you say a task is done, run lint, typecheck, test, coverage and build, and make sure they all pass.
+Before you say a task is done, run lint, typecheck, test, coverage and build, and make sure they all pass. Run `check:package` too when a change touches `package.json`, an entry point or what ships.
 
 ## Working with Troupe
 
@@ -71,7 +73,7 @@ Before you say a task is done, run lint, typecheck, test, coverage and build, an
 - Integer milliseconds everywhere.
 - Keep functions small and pure where possible. I/O and scheduling belong at the edges.
 - Write comments that explain why, not what.
-- Every public export has a TSDoc comment.
+- Every public export, and every member of an exported interface or class, has a TSDoc comment (`test/tsdoc.test.ts`). A change to an entry point's exports updates `test/package.test.ts`'s lists.
 
 ## Commits
 
