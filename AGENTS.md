@@ -34,6 +34,9 @@ npm run typecheck   # editor config, then the build config with no Node types
 npm test
 npm run coverage    # enforces 90% lines on src/
 npm run build       # tsc → dist/
+npm run example:check   # the incident-triage example, against dist/
+npm run demo:dev    # the demo site on Vite
+npm run test:e2e    # builds the demo, then Playwright in Chromium
 ```
 
 Before you say a task is done, run lint, typecheck, test, coverage and build, and make sure they all pass.

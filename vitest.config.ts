@@ -2,10 +2,14 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  // The run view imports the package by name. Point it at src/, as its tsconfig's paths do, so
-  // its tests never depend on a build.
+  // The run view, the demo and the incident import the package by name. Point it at src/, as
+  // their tsconfigs' paths do, so their tests never depend on a build.
   resolve: {
     alias: [
+      {
+        find: /^@kylewillett\/steadfast\/testkit$/,
+        replacement: fileURLToPath(new URL('./src/testkit/index.ts', import.meta.url)),
+      },
       {
         find: /^@kylewillett\/steadfast$/,
         replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
@@ -13,8 +17,9 @@ export default defineConfig({
     ],
   },
   test: {
-    // test/inspector/ holds the run view's tests. Its code has no coverage threshold: only src/
-    // ships.
+    // test/inspector/ holds the run view's tests, test/demo/ the demo's, and test/incident/ the
+    // incident's that the example and the demo share. Their code has no coverage threshold: only
+    // src/ ships.
     include: ['test/**/*.test.ts'],
     passWithNoTests: true,
     coverage: {

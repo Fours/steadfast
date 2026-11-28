@@ -1,0 +1,32 @@
+{
+  // The demo's own settings: browser APIs and no Node types (decision 0013). The root tsconfig
+  // covers the tests, which import the domain's files too, so demo code imports with explicit .ts
+  // extensions. JSX joins in T4, with the run view.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": ["vite/client"],
+    // As in demo/vite.config.ts: the package by name is this checkout's src/.
+    "paths": {
+      "@kylewillett/steadfast": ["../src/index.ts"],
+      "@kylewillett/steadfast/testkit": ["../src/testkit/index.ts"]
+    }
+  },
+  // The incident the demo shares with the example is checked here too, without Node.
+  "include": ["src", "../examples/incident-triage/incident"]
+}

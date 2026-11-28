@@ -1,6 +1,7 @@
-// The example's tools, over a fake checkout outage: a payments deploy at 14:02 shrank the database
+// The incident's tools, over a fake checkout outage: a payments deploy at 14:02 shrank the database
 // connection pool, payments started timing out, and checkout returns 502s. Reading logs and
-// metrics is safe to repeat. Paging someone isn't, so it needs a person's approval too.
+// metrics is safe to repeat. Paging someone isn't, so it needs a person's approval too. Shared by
+// the example and the demo, so it uses nothing from Node.
 
 import { tool, type Tool } from '@kylewillett/steadfast';
 
@@ -42,21 +43,35 @@ type PageInput = {
   readonly summary: string;
 };
 
-/** What the example can do to its own tools, to show a crash in the middle of one. */
+/** The names of the incident's tools, as the model calls them. */
+export type ToolName = 'read_log' | 'query_metrics' | 'page_oncall';
+
+/** What the example and the demo can do to the tools, to pace them and to break them. */
 export interface ToolOptions {
+  /**
+   * Awaited before each call does its work, with the call's signal. The demo waits here, so a
+   * tool takes time, and throws here to take a tool down. Default: nothing, at once.
+   */
+  readonly before?: (name: ToolName, signal: AbortSignal) => Promise<void>;
+  /** Called inside `page_oncall` as the page goes out, with who it's to and what it says. */
+  readonly onPage?: (team: string, summary: string) => void;
   /** Called inside `page_oncall`, after the page has gone out and before it returns. */
   readonly afterPage?: () => void;
 }
 
-/** The example's tools: the log analyst's `readLog`, and the triage agent's other two. */
+/** The incident's tools: the log analyst's `readLog`, and the triage agent's other two. */
 export interface Tools {
   readonly readLog: Tool;
   readonly queryMetrics: Tool;
   readonly pageOncall: Tool;
 }
 
-/** The example's tools. */
-export function exampleTools(options: ToolOptions = {}): Tools {
+/** The incident's tools. */
+export function incidentTools(options: ToolOptions = {}): Tools {
+  const before = async (name: ToolName, signal: AbortSignal) => {
+    await options.before?.(name, signal);
+  };
+
   const readLog = tool({
     name: 'read_log',
     description: 'Read the last lines of a service log.',
@@ -68,8 +83,10 @@ export function exampleTools(options: ToolOptions = {}): Tools {
     },
     idempotent: true,
     timeoutMs: 10_000,
-    run: ({ service, lines }: LogInput) =>
-      Promise.resolve({ service, lines: (LOGS[service] ?? []).slice(-lines) }),
+    run: async ({ service, lines }: LogInput, { signal }) => {
+      await before('read_log', signal);
+      return { service, lines: (LOGS[service] ?? []).slice(-lines) };
+    },
   });
 
   const queryMetrics = tool({
@@ -83,10 +100,11 @@ export function exampleTools(options: ToolOptions = {}): Tools {
     },
     idempotent: true,
     timeoutMs: 10_000,
-    run: ({ service, metric }: MetricsInput) => {
+    run: async ({ service, metric }: MetricsInput, { signal }) => {
+      await before('query_metrics', signal);
       const values = METRICS[service]?.[metric];
       if (values === undefined) throw new Error(`No metric ${metric} for ${service}.`);
-      return Promise.resolve({ service, metric, values: [...values] });
+      return { service, metric, values: [...values] };
     },
   });
 
@@ -105,10 +123,11 @@ export function exampleTools(options: ToolOptions = {}): Tools {
     approvalTimeoutMs: 10 * 60_000,
     // Not idempotent: a page sent twice wakes someone twice. After a crash it isn't run again,
     // and the model is told it may or may not have gone out.
-    run: ({ team, summary }: PageInput, { idempotencyKey }) => {
-      console.log(`            >> PAGE to ${team} on-call: ${summary}`);
+    run: async ({ team, summary }: PageInput, { idempotencyKey, signal }) => {
+      await before('page_oncall', signal);
+      options.onPage?.(team, summary);
       options.afterPage?.();
-      return Promise.resolve({ paged: team, pageId: idempotencyKey });
+      return { paged: team, pageId: idempotencyKey };
     },
   });
 

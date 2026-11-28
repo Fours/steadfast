@@ -30,3 +30,18 @@ jobs:
       # pages, crashes while an approval waits, inside the log analyst and during page_oncall,
       # each with its resume, --cancel-after 2, and --show printing the tree.
       - run: npm run example:check
+
+  # The demo in a real browser: Playwright on Chromium against the built site. A job of its own,
+  # so Chromium installs once, not once per Node version.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.x
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

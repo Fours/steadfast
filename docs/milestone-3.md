@@ -205,8 +205,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | Task | Status | Commit |
 | --- | --- | --- |
 | T1. Troupe: Backstage's UI for a page to embed | Done | 5080f44 |
-| T2. What the run view reads: requests, and the store | Done | |
-| T3. Demo foundation: incident 4211 in the browser | Not started | |
+| T2. What the run view reads: requests, and the store | Done | 85b6447 |
+| T3. Demo foundation: incident 4211 in the browser | Done | |
 | T4. The run view, with Backstage beside it | Not started | |
 | T5. API review and the 0.1.0 release | Not started | |
 | T6. The write-up | Not started | |
@@ -273,13 +273,27 @@ Write [0013](decisions/0013-the-demo-runs-the-package-in-the-browser.md), Propos
 
 **Done when:**
 
-- [ ] Unit tests on the testkit: the incident runs to `completed` when approved, and the model is told when it's denied
-- [ ] Each button does what "Buttons" says, in a unit test: the rate limit waits its `retry-after`, the outage restarts with backoff, and cancel finishes every run `cancelled`
-- [ ] A kill at any event of either run, followed by the new system, ends the tree as it would have ended with no kill, and repeats no model call, checked against the scripted models' requests as in milestone 2's T3
-- [ ] A kill while the approval waits brings the same card back, and a decision sent to the new system is honoured
-- [ ] Two runs with the same seed and the same presses at the same virtual times give identical journals
-- [ ] Pause stops the system's time, text included. ¼× and 4× change how fast it passes
-- [ ] The built page runs in Chromium, as a Playwright smoke test in CI
+- [x] Unit tests on the testkit: the incident runs to `completed` when approved, and the model is told when it's denied
+- [x] Each button does what "Buttons" says, in a unit test: the rate limit waits its `retry-after`, the outage restarts with backoff, and cancel finishes every run `cancelled`
+- [x] A kill at any event of either run, followed by the new system, ends the tree as it would have ended with no kill, and repeats no model call, checked against the scripted models' requests as in milestone 2's T3
+- [x] A kill while the approval waits brings the same card back, and a decision sent to the new system is honoured
+- [x] Two runs with the same seed and the same presses at the same virtual times give identical journals
+- [x] Pause stops the system's time, text included. ¼× and 4× change how fast it passes
+- [x] The built page runs in Chromium, as a Playwright smoke test in CI
+
+Notes from T3 (open questions answered in planning, 2026-11-28):
+
+- **The incident is shared** in `examples/incident-triage/incident/`: `tools.ts`, `script.ts`, `agents.ts` (`incidentAgents`, the prompts and budgets that were in `main.ts`) and `narrate.ts`. The tools gained `before(name, signal)`, awaited before each call's work, and `onPage`, in place of the `console.log`. `printTree` stayed in the example, as `show.ts`, and the terminal printing moved to `terminal.ts`. The example's output is byte for byte what it was, on every path `example:check` runs.
+- **The narrator tells each event two ways:** `words`, a plain sentence for the demo's log, and `detail`, the terse lines the example prints, which the demo shows a click away. Model text comes through as its own pieces, and the event that finishes a step says how many have finished, so the example can crash or cancel after printing it.
+- **A kill is a process switch** ([0013](decisions/0013-the-demo-runs-the-package-in-the-browser.md)). `kill()` kills the process at once, from wherever it's called, even inside a journal write: its writes and reads fail, its waits reject, and the page hears no more of its progress. `terminate()` follows in the clock's next turn, and the new process starts 2 s of virtual time later. Without the switch, a timer in the dying system could fire a model call or send a page before it stopped.
+- **Kills at journal writes never land mid-call,** since the next step hasn't started when its write lands. So the kill test also kills every 1.7 s of virtual time, mid-sentence and inside tools. A model answering by call count, not by step, passed the first loop and failed the second.
+- **The one ending a kill changes:** a kill between page_oncall's approval and its result. The page may or may not have gone out, so the model is told and nothing is sent again ([0003](decisions/0003-unfinished-steps-retry-only-when-safe.md)). The test checks that ending for that kill, and the same ending as with no kill for every other one.
+- **Journals after a kill are compared without their times,** since the 2 s down shifts every later one. The determinism test compares them whole, journal timestamps included.
+- **The model answers by step,** from the request's transcript, so nothing has to slice scripts after a kill. Its pace is 3 s before the first word and 450 ms a word, and tools take 1 to 2 s: about 90 s for the incident at 1× (`buttons.test.ts` holds it between 75 and 105 s). The script's steps are unchanged, since `example:check` counts them.
+- **The rate limit's wait** is Troupe's backoff raised to the `retry-after` by `minDelayFor`, with the 20% jitter on top: at least 5 s, at most 6 s.
+- **The page is plain DOM,** with no React, which comes with T4's run view. It has the buttons, the speed, the approval cards, the plain-words log with each event's lines under it, and the text being written.
+- **The smoke test** also kills the process while the analyst reads logs, and checks it comes back. The CI job `demo` runs it on Node 24, as Troupe's does.
+- `DrivenClock` and `messageChannelYield` are copied from Troupe's demo, with a note. See open question 9.
 
 ### T4. The run view, with Backstage beside it
 
@@ -404,3 +418,5 @@ If the design changes during implementation, update the record in the same commi
    *Answer (spec review, 2026-11-28): a peer range covering every Troupe minor CI tests at its lowest and latest, recorded in T5.*
 
 8. **Carried from milestone 2.** Open questions 3 (approving with changes), 5 (who may decide), 6 (context management), 7 (retrying a tool's failure), 8 (a cancelled sub-run's usage) and 9 (a streamed preview of declined text) are still open. The run view makes 8 and 9 visible: a cancelled tree's usage looks short, and a fallback's declined text flashes in the preview. Neither blocks this milestone. T4 notes how each looks, for whichever milestone takes them.
+
+9. **The driven clock.** `demo/src/domain/clock.ts` is a copy of Troupe's demo's `DrivenClock` (T3), since Troupe doesn't export it. Two demos now drive a `ManualScheduler` from animation frames the same way. Options: keep the copy; or raise it with Troupe as a testkit export. Recommendation: keep the copy for this milestone, and raise it with Troupe if a third user appears. It isn't blocking.

@@ -1,6 +1,7 @@
-// What the scripted models say at each step, so the example runs with no API key. The triage
-// agent hands log reading to the log analyst at step 2, and its step 3 model call is rate limited
-// once, so the log shows it restarting with backoff.
+// What the scripted models say at each step, so the example and the demo run with no API key. The
+// triage agent hands log reading to the log analyst at step 2. In the example, its step 3 model
+// call is rate limited once, so the log shows it restarting with backoff. The demo has no fault of
+// its own: its visitor presses "Rate limit".
 
 import type { Model, ModelRequest, Turn } from '@kylewillett/steadfast';
 import {

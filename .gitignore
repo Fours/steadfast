@@ -7,3 +7,6 @@ coverage/
 *.local
 # The example's SQLite journal (npm run example).
 .steadfast/
+# Playwright (npm run test:e2e).
+test-results/
+playwright-report/

@@ -10,7 +10,17 @@ const RESTRICTED_PROPERTIES = [
 
 export default tseslint.config(
   // src/globals.d.ts is in the build config only (see tsconfig.json), where tsc checks it.
-  { ignores: ['dist/', 'coverage/', 'node_modules/', 'src/globals.d.ts'] },
+  {
+    ignores: [
+      'dist/',
+      'demo/dist/',
+      'coverage/',
+      'node_modules/',
+      'test-results/',
+      'playwright-report/',
+      'src/globals.d.ts',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
@@ -71,6 +81,51 @@ export default tseslint.config(
         { name: 'Buffer', message: 'The run view runs in the browser.' },
         { name: 'setTimeout', message: 'The store has no clock of its own.' },
         { name: 'setInterval', message: 'The store has no clock of its own.' },
+      ],
+    },
+  },
+  {
+    // The demo and the incident it shares with the example run in the browser: no Node built-ins
+    // or globals. The demo's Vite config runs in Node, so it's left out.
+    files: ['demo/src/**/*.ts', 'examples/incident-triage/incident/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['node:*'], message: 'The demo runs in the browser.' }] },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'process', message: 'The demo runs in the browser.' },
+        { name: 'Buffer', message: 'The demo runs in the browser.' },
+      ],
+    },
+  },
+  {
+    // The demo's domain runs on virtual time and seeded chance, so the same presses at the same
+    // virtual times tell the same story (decision 0013). Only the page's frames read real time.
+    files: ['demo/src/domain/**/*.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { object: 'Math', property: 'random', message: "Draw chance from the system's random." },
+        {
+          object: 'Date',
+          property: 'now',
+          message: "Read time from the demo's scheduler.",
+        },
+        {
+          object: 'performance',
+          property: 'now',
+          message: "Read time from the demo's scheduler.",
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'process', message: 'The demo runs in the browser.' },
+        { name: 'Buffer', message: 'The demo runs in the browser.' },
+        { name: 'setTimeout', message: "Wait on the demo's scheduler." },
+        { name: 'setInterval', message: "Wait on the demo's scheduler." },
+        { name: 'requestAnimationFrame', message: 'Only the page moves the clock.' },
       ],
     },
   },

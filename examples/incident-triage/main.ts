@@ -24,8 +24,6 @@ import { parseArgs } from 'node:util';
 import { createActorSystem, realScheduler, silentLogger } from '@kylewillett/troupe';
 import { sqlitePersistence } from '@kylewillett/troupe/persistence/sqlite';
 import {
-  agent,
-  delegate,
   readRun,
   startRun,
   type Agent,
@@ -34,18 +32,14 @@ import {
   type TimelineToolCall,
 } from '@kylewillett/steadfast';
 import { scriptedModel } from '@kylewillett/steadfast/testkit';
-import { narrator, printTree, waitingApprovals } from './narrate.ts';
-import { scriptedModels } from './script.ts';
-import { exampleTools } from './tools.ts';
+import { incidentAgents, INPUT } from './incident/agents.ts';
+import { waitingApprovals } from './incident/narrate.ts';
+import { scriptedModels } from './incident/script.ts';
+import { incidentTools } from './incident/tools.ts';
+import { printTree } from './show.ts';
+import { terminal } from './terminal.ts';
 
 const RUN_ID = 'incident-4211';
-const INPUT = 'Checkout is returning 502s. Find the cause, and page the team that owns it.';
-const TRIAGE_SYSTEM =
-  'You triage production incidents. Ask the log analyst to read logs for you, check metrics ' +
-  "yourself, page the owning team's on-call once you're sure, then say what to do next. Never " +
-  'page a team twice for one incident: if a page may not have gone out, say so instead of paging ' +
-  'again. If a person denies a page, say so, and suggest another way to reach the team.';
-const ANALYST_SYSTEM = 'You read service logs and say what they show. Quote the lines that matter.';
 /** What a crashed process exits with: what a shell reports for one killed by SIGKILL. */
 const CRASHED = 137;
 /** Who decides here, for the journal. */
@@ -107,7 +101,10 @@ if (values.reset) {
 mkdirSync(dir, { recursive: true });
 const persistence = sqlitePersistence({ path });
 
-const tools = exampleTools({
+const tools = incidentTools({
+  onPage: (team, summary) => {
+    console.log(`            >> PAGE to ${team} on-call: ${summary}`);
+  },
   afterPage: () => {
     if (values['crash-during'] === 'page_oncall') crash('page_oncall sent its page');
   },
@@ -115,32 +112,7 @@ const tools = exampleTools({
 
 /** The two agents, on their models. Everything else is the same for every model. */
 function agents(models: { triage: Model; analyst: Model }): { triage: Agent; analyst: Agent } {
-  const analyst = agent({
-    name: 'log-analyst',
-    model: models.analyst,
-    system: ANALYST_SYSTEM,
-    tools: [tools.readLog],
-    budget: { maxSteps: 10 },
-    persistence,
-  });
-  const triage = agent({
-    name: 'triage',
-    model: models.triage,
-    system: TRIAGE_SYSTEM,
-    tools: [
-      tools.queryMetrics,
-      tools.pageOncall,
-      delegate(analyst, {
-        name: 'ask_log_analyst',
-        description:
-          'Give the log analyst a task, such as "find errors in checkout since 14:00". It reads ' +
-          'service logs and says what they show.',
-      }),
-    ],
-    budget: { maxSteps: 20, maxTokens: 200_000, deadlineMs: 15 * 60_000 },
-    persistence,
-  });
-  return { triage, analyst };
+  return incidentAgents({ models, tools, persistence });
 }
 
 // Reading needs the agents' journals and names, never their models: these throw if called.
@@ -159,7 +131,7 @@ const analystRun = before.steps.flatMap((s) => s.tools).find((t) => t.subRun)?.s
 const analystBefore =
   analystRun === undefined ? undefined : await readRun(readers.analyst, analystRun);
 
-const narration = narrator({
+const narration = terminal({
   onStepFinished: (count) => {
     if (count === crashAfter) crash(`${String(count)} steps are journaled`);
     if (count === cancelAfter) {
