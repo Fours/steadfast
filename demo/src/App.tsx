@@ -302,7 +302,8 @@ function Stage({ running, page }: { readonly running: Running; readonly page: Pa
         <Panel id="log" tab={tab} title="What's happening">
           <p className="explain">
             Each line is something a run journaled, told in words, newest first. Open one to see it
-            as the journal has it.
+            as the journal has it. The log analyst's lines are indented, because it's a sub-agent:
+            the triage agent hands it the logs to read, and waits for its report.
           </p>
           <ol className="lines" aria-label="What's happening">
             {page.lines.map((line) => (

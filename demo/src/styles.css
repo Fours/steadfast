@@ -260,9 +260,12 @@ summary:focus-visible {
   padding: 0.15rem 0;
 }
 
+/* The log analyst's lines, nested under the triage agent's, like its run in the tree. */
 .lines li.sub {
   background: var(--sub);
   margin-left: 1rem;
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--line);
 }
 
 pre {
