@@ -204,7 +204,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. Troupe: Backstage's UI for a page to embed | Not started | |
+| T1. Troupe: Backstage's UI for a page to embed | Done | |
 | T2. What the run view reads: requests, and the store | Not started | |
 | T3. Demo foundation: incident 4211 in the browser | Not started | |
 | T4. The run view, with Backstage beside it | Not started | |
@@ -219,9 +219,18 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 **Done when:**
 
-- [ ] Troupe has released an entry point that embeds Backstage's UI in a page, with controlled selection, per-panel words, and a new client on a new system
-- [ ] A Troupe test shows that its main entry and `/backstage` don't load the UI
-- [ ] Steadfast's dev dependency is on that release, and lint, typecheck and test pass on it
+- [x] Troupe has released an entry point that embeds Backstage's UI in a page, with controlled selection, per-panel words, and a new client on a new system
+- [x] A Troupe test shows that its main entry and `/backstage` don't load the UI
+- [x] Steadfast's dev dependency is on that release, and lint, typecheck and test pass on it
+
+Notes from T1:
+
+- Troupe 0.4.0 (2026-11-28, tag `v0.4.0` on Troupe's `c44a688`, with provenance) adds `@kylewillett/troupe/backstage/ui`, recorded in [Troupe's 0045](https://github.com/Fours/troupe/blob/main/docs/decisions/0045-backstage-embeds-with-a-mount-function-and-react-inside.md). It was cut from 0.3.2, so Rehearsal still isn't exported, and nothing that worked in 0.3.2 changes.
+- **The shape:** one function, `mountBackstage(element, { client, selected, onSelect, explain })`, which returns `{ update(changes), unmount() }`. React is bundled inside the entry point, and its types name no React type, so this repo's React and Backstage's are separate copies on the demo page. `explain` is plain text, not React nodes. The page owns the selection: picking an actor calls `onSelect(path)`, and the actor is selected only once the page passes it back as `selected`.
+- **A new system:** `update({ client })` starts over from the new client's `hello`, which is what T3's "Kill the process" needs.
+- `BackstageClient` is now a public type in `/backstage`, so `inspector/` and `demo/` can type the client they hand to Backstage.
+- Troupe's `test/package.test.ts`, "loads /backstage/ui and React from no other entry point", is the test for the second box.
+- The Troupe dev dependency is `^0.4.0`. The peer range is `>=0.3.2 <0.5.0`, as open question 7 decided, since 0.4.0 only adds to 0.3.2. CI tests the locked 0.4.0 only until T5 adds the run on the lowest version.
 
 ### T2. What the run view reads: requests, and the store
 
