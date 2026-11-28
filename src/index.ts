@@ -57,8 +57,10 @@ export type {
 export { APPROVAL_TAG } from './run/approvals.js';
 export type { AttemptFailed, ToolCallReport, ToolReturned } from './steps/messages.js';
 export {
+  foldRun,
   readRun,
   type ReadRunOptions,
+  type RunFold,
   type RunTimeline,
   type TimelineApproval,
   type TimelineAttempt,

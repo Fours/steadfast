@@ -11,3 +11,4 @@
 - `@kylewillett/steadfast/testkit`: `scriptedModel`, `faultyModel` and error helpers.
 - `readRun()`: a run's state, events and steps from its journal, at any sequence number.
 - `examples/incident-triage`, with crash and resume, and the README.
+- `readRun()` gives each step its `request`, and shows the step a run is waiting on the model for. `foldRun()` folds events a caller already has, as `readRun` does.

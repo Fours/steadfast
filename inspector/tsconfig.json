@@ -1,0 +1,30 @@
+{
+  // The run view's own settings: browser APIs and no Node types (decision 0012). The root
+  // tsconfig covers the store's tests, which import its files too, so inspector code imports with
+  // explicit .ts extensions. JSX joins in T4, with the first component.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": [],
+    // The package by name is this checkout's src/, as in the root tsconfig and vitest.config.ts.
+    "paths": {
+      "@kylewillett/steadfast": ["../src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

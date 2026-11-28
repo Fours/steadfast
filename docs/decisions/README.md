@@ -31,3 +31,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0009](0009-progress-is-told-to-a-ref.md) | Progress is told to a ref captured by the run's definition: journaled events with their `seq`, and streamed text at most once | Accepted | 2 |
 | [0010](0010-adapters-apply-their-providers-resend-rules.md) | Adapters apply their provider's rules for resending a response, and the journal stays verbatim | Accepted | 2 |
 | [0011](0011-the-second-adapter-is-openai-responses.md) | The second adapter is OpenAI's Responses API, because it differs from Anthropic's where `Model` could have been shaped by it | Accepted | 2 |
+| [0012](0012-the-run-view-reads-progress-and-journals.md) | The run view is built from progress and journals alone, only watches, and sits beside Backstage | Proposed | 3 |

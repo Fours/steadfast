@@ -1,11 +1,14 @@
 // Reading a run back from its journal, with no model and no actor. It folds the events through the
 // run's own `onEvent`, so what it shows is exactly what a recovering run would see (decision 0005).
-// It's the base for the example's `--show`, milestone 3's timeline and milestone 4's replays.
+// It's the base for the example's `--show`, milestone 3's run view and milestone 4's replays.
+// `foldRun` is the same fold over events a caller already has, such as the run view's, which hears
+// them as progress (decision 0012).
 
 import type { Agent } from './agent.js';
 import type { JsonValue } from './json.js';
-import type { ModelResponse, ToolResult } from './model.js';
+import type { ModelRequest, ModelResponse, ToolResult, Turn } from './model.js';
 import { depthLeftOf } from './run/budget.js';
+import { requestOf, toolSpecsOf } from './run/request.js';
 import { initialState, onEvent } from './run/state.js';
 import { isDelegation, planSubRun } from './run/sub-run.js';
 import type { RunEvent, RunState, StepError } from './run/types.js';
@@ -75,10 +78,20 @@ export interface TimelineToolCall {
   readonly approval?: TimelineApproval;
 }
 
-/** One step: a model call, and the tool calls its response asked for. */
+/**
+ * One step: a model call, and the tool calls its response asked for. The step a run is waiting on
+ * the model for is one too, before anything about it is journaled.
+ */
 export interface TimelineStep {
   /** From 1: the step's model call is the run's `step`-th. */
   readonly step: number;
+  /**
+   * What the step's model call was asked: the agent's system prompt and tools, and the transcript
+   * as it was when the call started. Every attempt at the call was asked the same. Derived, never
+   * journaled: `system` and `tools` come from the agent passed to `readRun`, as it is now, which
+   * may not be what the run was given.
+   */
+  readonly request: ModelRequest;
   /** Failed attempts at the step's model call, in order. */
   readonly attempts: readonly TimelineAttempt[];
   /** Missing while the model hasn't answered, or if the run ended before it did. */
@@ -89,13 +102,17 @@ export interface TimelineStep {
   readonly tools: readonly TimelineToolCall[];
 }
 
-/** A run as its journal tells it, from {@link readRun}. */
-export interface RunTimeline {
-  /** The run's state after the last event read: the same fold a recovering run makes. */
+/** A run's events folded, from {@link foldRun}. */
+export interface RunFold {
+  /** The run's state after the last event: the same fold a recovering run makes. */
   readonly state: RunState;
-  readonly events: readonly TimelineEvent[];
-  /** The events grouped by step, in step order. */
+  /** The events grouped by step, in step order, ending with the step in flight if there is one. */
   readonly steps: readonly TimelineStep[];
+}
+
+/** A run as its journal tells it, from {@link readRun}. */
+export interface RunTimeline extends RunFold {
+  readonly events: readonly TimelineEvent[];
 }
 
 /** Events per journal read. */
@@ -166,7 +183,46 @@ async function read(agent: Agent, runId: string, upTo: number): Promise<RunTimel
       `readRun: ${id} ends at event ${String(events.length)}, before ${String(upTo)}`,
     );
   }
-  return { state, events, steps: stepsOf(events, agent, runId) };
+  return {
+    ...fold(
+      agent,
+      runId,
+      events.map((e) => e.event),
+    ),
+    events,
+  };
+}
+
+/**
+ * Folds a run's events as {@link readRun} does, for a caller that already has them, such as one
+ * that hears them as `journaled` progress. `events[i]` is the event at `seq` i + 1, and each `seq`
+ * in the steps counts that way. Pure: it reads nothing but its arguments.
+ * @throws TypeError at once for a bad `runId`, or when `events` isn't an array.
+ */
+export function foldRun(agent: Agent, runId: string, events: readonly RunEvent[]): RunFold {
+  if (typeof runId !== 'string' || runId === '') {
+    throw new TypeError('foldRun: runId must be a non-empty string');
+  }
+  if (!Array.isArray(events)) throw new TypeError('foldRun: events must be an array');
+  return fold(agent, runId, events);
+}
+
+function fold(agent: Agent, runId: string, events: readonly RunEvent[]): RunFold {
+  let state = initialState;
+  // The transcript each step's model call started with: the state's, whenever it's waiting on the
+  // model, since nothing but that call's own response changes it until then.
+  const transcripts = new Map<number, readonly Turn[]>();
+  for (const event of events) {
+    state = onEvent(state, event);
+    if (state.phase === 'running' && state.pending.kind === 'model') {
+      transcripts.set(state.step + 1, state.transcript);
+    }
+  }
+  const inFlight = state.phase === 'running' && state.pending.kind === 'model';
+  return {
+    state,
+    steps: stepsOf(events, agent, runId, transcripts, inFlight ? state.step + 1 : 0),
+  };
 }
 
 interface DraftTool {
@@ -182,21 +238,35 @@ interface DraftTool {
 
 interface DraftStep {
   step: number;
+  request: ModelRequest;
   attempts: TimelineAttempt[];
   response?: ModelResponse;
   responseSeq?: number;
   tools: DraftTool[];
 }
 
-/** Groups events by step. Every event but `runStarted` and `runFinished` names its step. */
-function stepsOf(events: readonly TimelineEvent[], agent: Agent, runId: string): TimelineStep[] {
+/**
+ * Groups events by step. Every event but `runStarted` and `runFinished` names its step. `inFlight`
+ * is the step the run is waiting on the model for, or 0, and it's a step even with no events yet.
+ */
+function stepsOf(
+  events: readonly RunEvent[],
+  agent: Agent,
+  runId: string,
+  transcripts: ReadonlyMap<number, readonly Turn[]>,
+  inFlight: number,
+): TimelineStep[] {
   const tools = new Map(agent.tools.map((t) => [t.name, t]));
+  const specs = toolSpecsOf(agent);
   let depthLeft = depthLeftOf(agent.budget, {});
   const steps = new Map<number, DraftStep>();
   const stepFor = (step: number): DraftStep => {
     let draft = steps.get(step);
     if (draft === undefined) {
-      draft = { step, attempts: [], tools: [] };
+      // A step's events come only after the run waited on the model for it, but a reader shouldn't
+      // throw on a journal it didn't write, so a step it never waited for was asked nothing.
+      const request = requestOf(agent, specs, transcripts.get(step) ?? []);
+      draft = { step, request, attempts: [], tools: [] };
       steps.set(step, draft);
     }
     return draft;
@@ -211,7 +281,8 @@ function stepsOf(events: readonly TimelineEvent[], agent: Agent, runId: string):
     }
     return call;
   };
-  for (const { seq, event } of events) {
+  events.forEach((event, index) => {
+    const seq = index + 1;
     switch (event.type) {
       case 'modelResponded': {
         const draft = stepFor(event.step);
@@ -278,6 +349,7 @@ function stepsOf(events: readonly TimelineEvent[], agent: Agent, runId: string):
       case 'runFinished':
         break;
     }
-  }
+  });
+  if (inFlight > 0) stepFor(inFlight);
   return [...steps.values()].sort((a, b) => a.step - b.step);
 }

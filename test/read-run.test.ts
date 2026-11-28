@@ -8,10 +8,12 @@ import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   agent,
+  foldRun,
   readRun,
   type Agent,
   type JsonValue,
   type Model,
+  type ModelRequest,
   type RunTimeline,
   type TimelineStep,
 } from '../src/index.ts';
@@ -21,11 +23,13 @@ import {
   callTool,
   callTools,
   faultyModel,
+  pause,
   rateLimited,
   say,
   scriptedModel,
 } from '../src/testkit/index.ts';
 import {
+  INPUT,
   journalOf,
   makeAgent,
   PAST_BACKOFF,
@@ -157,6 +161,7 @@ describe('readRun', () => {
     expect(steps).toEqual<TimelineStep[]>([
       {
         step: 1,
+        request: expect.any(Object) as never,
         attempts: [],
         response: SCRIPT[0] as never,
         responseSeq: 2,
@@ -181,6 +186,7 @@ describe('readRun', () => {
       },
       {
         step: 2,
+        request: expect.any(Object) as never,
         attempts: [{ seq: 6, error: { message: expect.stringContaining('ate limit') as never } }],
         response: SCRIPT[1] as never,
         responseSeq: 7,
@@ -195,7 +201,14 @@ describe('readRun', () => {
           },
         ],
       },
-      { step: 3, attempts: [], response: SCRIPT[2] as never, responseSeq: 9, tools: [] },
+      {
+        step: 3,
+        request: expect.any(Object) as never,
+        attempts: [],
+        response: SCRIPT[2] as never,
+        responseSeq: 9,
+        tools: [],
+      },
     ]);
   });
 
@@ -330,5 +343,113 @@ describe('readRun', () => {
     await expect(readRun(readerOf(persistence, untouchable()), RUN_ID)).rejects.toThrow(
       'readRun: run-triage-incident-4211 skips from event 0 to 2',
     );
+  });
+});
+
+/** Wraps `inner` to record every request it's given, including attempts that fail. */
+function recording(inner: Model): Model & { requests: ModelRequest[] } {
+  const requests: ModelRequest[] = [];
+  return {
+    name: inner.name,
+    requests,
+    call(request, options) {
+      requests.push(request);
+      return inner.call(request, options);
+    },
+  };
+}
+
+describe('a step’s request', () => {
+  it('is what the step’s model call was given, at every point in the run', async () => {
+    const persistence = inMemoryPersistence({ clock: () => 0 });
+    const kit = newKit();
+    // Step 2 comes after tool results and is rate limited once, step 3 after a paused response.
+    const model = recording(
+      faultyModel(
+        scriptedModel([
+          callTools([
+            { name: 'read_log', input: { service: 'checkout' }, id: 'toolu_1a' },
+            { name: 'query_metrics', input: { metric: '5xx' }, id: 'toolu_1b' },
+          ]),
+          pause('Still looking.'),
+          say('Paged payments.'),
+        ]),
+        { step: 2, fail: [rateLimited()] },
+      ),
+    );
+    const tools = [recordingTool('read_log').tool, recordingTool('query_metrics').tool];
+    startRun(kit, makeAgent(kit, persistence, model, tools));
+    await kit.settle();
+    await kit.advance(PAST_BACKOFF);
+    await kit.settle();
+
+    const [first, failed, retried, afterPause] = model.requests;
+    expect(model.requests).toHaveLength(4);
+    // A retry resends the request unchanged, so one request stands for both attempts.
+    expect(retried).toEqual(failed);
+    expect(retried?.transcript.at(-1)?.role).toBe('toolResults');
+    expect(afterPause?.transcript.at(-1)).toMatchObject({
+      role: 'assistant',
+      response: { stop: 'paused' },
+    });
+
+    const reader = makeAgent(kit, persistence, untouchable(), tools);
+    const whole = await readRun(reader, RUN_ID);
+    expect(whole.state.outcome).toBe('completed');
+    expect(whole.steps.map((s) => s.request)).toEqual([first, retried, afterPause]);
+
+    // Before each step is answered, it's there, asked what it was asked, waiting on the model.
+    const expected = [first, retried, afterPause];
+    for (let seq = 1; seq <= whole.events.length; seq++) {
+      const timeline = await readRun(reader, RUN_ID, { upTo: seq });
+      timeline.steps.forEach((step, i) => {
+        expect(step.request, `step ${String(step.step)} at ${String(seq)}`).toEqual(expected[i]);
+      });
+      const last = timeline.steps.at(-1);
+      if (timeline.state.pending.kind === 'model') {
+        expect(last?.step).toBe(timeline.state.step + 1);
+        expect(last?.response).toBeUndefined();
+      }
+    }
+  });
+
+  it('has no step in flight before the run starts, or once it has finished', async () => {
+    const persistence = inMemoryPersistence({ clock: () => 0 });
+    const kit = newKit();
+    startRun(kit, makeAgent(kit, persistence, scriptedModel([say('Nothing to do.')])));
+    await kit.settle();
+    const reader = makeAgent(kit, persistence, untouchable());
+    expect((await readRun(reader, RUN_ID, { upTo: 0 })).steps).toEqual([]);
+    const started = await readRun(reader, RUN_ID, { upTo: 1 });
+    expect(started.steps).toEqual([
+      {
+        step: 1,
+        request: { system: SYSTEM, transcript: [{ role: 'user', text: INPUT }], tools: [] },
+        attempts: [],
+        tools: [],
+      },
+    ]);
+    const finished = await readRun(reader, RUN_ID);
+    expect(finished.steps.map((s) => s.step)).toEqual([1]);
+    expect(finished.steps[0]?.response?.text).toBe('Nothing to do.');
+  });
+});
+
+describe('foldRun', () => {
+  it('folds events as readRun does, with no journal', async () => {
+    const { persistence, kit } = await recordedRun();
+    const reader = makeAgent(kit, persistence, untouchable());
+    const events = await journalOf(persistence, reader);
+    for (let seq = 0; seq <= events.length; seq++) {
+      const { state, steps } = await readRun(reader, RUN_ID, { upTo: seq });
+      expect(foldRun(reader, RUN_ID, events.slice(0, seq))).toEqual({ state, steps });
+    }
+  });
+
+  it('throws at once for bad arguments', () => {
+    const reader = readerOf(inMemoryPersistence(), untouchable());
+    expect(() => foldRun(reader, '', [])).toThrow(TypeError);
+    // @ts-expect-error: events must be an array.
+    expect(() => foldRun(reader, RUN_ID, null)).toThrow('foldRun: events must be an array');
   });
 });

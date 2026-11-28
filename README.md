@@ -319,6 +319,10 @@ for (const step of run.steps) {
 
 `readRun` returns `{ state, events, steps }`: the run's state, each event with its sequence number and timestamp, and the events grouped by step. It folds the journal through the same function the run recovers with, so it shows exactly what a recovering run would see. It never calls the model, and needs no actor system ([0005](docs/decisions/0005-model-responses-are-journaled-verbatim.md)).
 
+Each step has its `request`: what its model call was asked, which is the agent's system prompt and tools and the transcript as it was when the call started. `system` and `tools` come from the agent you pass, as it is now, so they show what the run was given only if the agent hasn't changed since. The step a run is waiting on the model for is there too, with its request and no response yet.
+
+`foldRun(agent, runId, events)` is the same fold for events you already have, such as the `journaled` progress a UI hears, so a live view and a read of the journal can't disagree ([0012](docs/decisions/0012-the-run-view-reads-progress-and-journals.md)).
+
 > **The journal is as sensitive as the conversation.** It holds the input, every model response verbatim (thinking included) and every tool result. Store and share it as you would the conversation itself.
 
 ## Claude

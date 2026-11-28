@@ -204,8 +204,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. Troupe: Backstage's UI for a page to embed | Done | |
-| T2. What the run view reads: requests, and the store | Not started | |
+| T1. Troupe: Backstage's UI for a page to embed | Done | 5080f44 |
+| T2. What the run view reads: requests, and the store | Done | |
 | T3. Demo foundation: incident 4211 in the browser | Not started | |
 | T4. The run view, with Backstage beside it | Not started | |
 | T5. API review and the 0.1.0 release | Not started | |
@@ -242,13 +242,24 @@ Write [0012](decisions/0012-the-run-view-reads-progress-and-journals.md), Propos
 
 **Done when** tests cover:
 
-- [ ] A step's `request` is what its model call was given, compared with the scripted model's recorded requests, including a step after a `paused` response and a step after tool results
-- [ ] Fed every progress message of a two-level run, the store's view equals one built from `readRun` alone, at every `seq`
-- [ ] With any one `journaled` message dropped, the store reads the run again and ends with the same view, and never shows an event twice
-- [ ] After a restart, `resumed` makes the store read up to its `seq`, and the events after it apply once
-- [ ] Text previews build up in order, a new attempt clears the old one, and the journaled response replaces the preview
-- [ ] Scrubbing to `seq` n shows the run as `readRun` with `upTo: n` does, and reads each `seq` at most once
-- [ ] A stream id maps to its agent and run id when agents' names contain `-`
+- [x] A step's `request` is what its model call was given, compared with the scripted model's recorded requests, including a step after a `paused` response and a step after tool results
+- [x] Fed every progress message of a two-level run, the store's view equals one built from `readRun` alone, at every `seq`
+- [x] With any one `journaled` message dropped, the store reads the run again and ends with the same view, and never shows an event twice
+- [x] After a restart, `resumed` makes the store read up to its `seq`, and the events after it apply once
+- [x] Text previews build up in order, a new attempt clears the old one, and the journaled response replaces the preview
+- [x] Scrubbing to `seq` n shows the run as `readRun` with `upTo: n` does, and reads each `seq` at most once
+- [x] A stream id maps to its agent and run id when agents' names contain `-`
+
+Notes from T2 (open questions answered in planning, 2026-11-28):
+
+- **One fold.** `foldRun(agent, runId, events)` is a new public export: `readRun`'s fold over events a caller already has. `readRun` reads the journal and calls it, and the store folds what it hears as progress through it, so the two can't drift. The other options were reading the journal on every event, or copying the fold into the store. T5's API review can rename it.
+- **The step in flight.** `readRun` now includes the step a run is waiting on the model for, with its `request` and no `response`, so the view can show a live call's request and preview before anything about it is journaled.
+- **No journal timestamps in the view.** `journaled` progress carries none, so a view built from progress couldn't equal one built from the journal. The view's times are the events' own (`startedAt`, `requestedAt`, `decidedAt`), on the agents' clock. T4's timeline shows those.
+- **Roots are added.** Progress names a run but not its agent, so the page tells the store about each root with `add(agent, runId)`. Sub-runs come from their parents' delegations.
+- **`resumed` reads only when the store lacks the events up to its `seq`.** A store that heard the first incarnation reads nothing after a restart.
+- **When the store reads.** Besides gaps and `resumed`, it reads a run to its end when it's running but waiting on nothing (the final response and `runFinished` are one write), when a sub-run's delegation result is in but its end isn't, and when progress comes from a sub-run whose delegation it never heard. A lost last event of a root that ends some other way, such as a cancel, isn't noticed until the next message about that run. [0012](decisions/0012-the-run-view-reads-progress-and-journals.md) records all of this.
+- Scrubbing folds the events the store has, and reads with `upTo` only for a run it hasn't heard.
+- `inspector/` has its own tsconfig (DOM, no Node types, `typecheck` runs it), lint keeps it free of Node, and keeps the store off the clock. Its tests are in `test/inspector/`, and Vitest resolves the package name to `src/`. The React hooks lint rules come with T4's first component.
 
 ### T3. Demo foundation: incident 4211 in the browser
 

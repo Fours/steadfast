@@ -45,6 +45,36 @@ export default tseslint.config(
     },
   },
   {
+    // The run view runs in the browser, like the core: no Node built-ins or globals.
+    files: ['inspector/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['node:*'], message: 'The run view runs in the browser.' }] },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'process', message: 'The run view runs in the browser.' },
+        { name: 'Buffer', message: 'The run view runs in the browser.' },
+      ],
+    },
+  },
+  {
+    // The store's time is the journal's and progress's, so the same inputs give the same view
+    // (decision 0012).
+    files: ['inspector/src/store/**/*.ts'],
+    rules: {
+      'no-restricted-properties': RESTRICTED_PROPERTIES,
+      'no-restricted-globals': [
+        'error',
+        { name: 'process', message: 'The run view runs in the browser.' },
+        { name: 'Buffer', message: 'The run view runs in the browser.' },
+        { name: 'setTimeout', message: 'The store has no clock of its own.' },
+        { name: 'setInterval', message: 'The store has no clock of its own.' },
+      ],
+    },
+  },
+  {
     files: ['**/*.js'],
     ...tseslint.configs.disableTypeChecked,
   },

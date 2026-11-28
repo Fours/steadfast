@@ -11,7 +11,6 @@ import {
   type PersistentState,
 } from '@kylewillett/troupe/persistence';
 import type { Agent, RunOptions } from '../agent.js';
-import type { ModelRequest, ToolSpec } from '../model.js';
 import { modelCall, retryAfterOf } from '../steps/model-call.js';
 import { mayHaveRun, toolCall } from '../steps/tool-call.js';
 import {
@@ -35,6 +34,7 @@ import {
   TIMEOUT_BY,
   timedOut,
 } from './approvals.js';
+import { requestOf, toolSpecsOf } from './request.js';
 import { continues, finalText, initialState, onEvent, outcomeOf } from './state.js';
 import {
   ACTOR_NAME,
@@ -148,11 +148,7 @@ export function runActor(
 ): ActorDef<RunMsg, PersistentState<RunState>> {
   const { input, reportTo, progressTo, limits } = options;
   const tools = new Map(agent.tools.map((t) => [t.name, t]));
-  const specs: readonly ToolSpec[] = agent.tools.map((t) => ({
-    name: t.name,
-    description: t.description,
-    input: t.input,
-  }));
+  const specs = toolSpecsOf(agent);
 
   const report = (state: RunState): void => {
     if (reportTo === undefined) return;
@@ -211,11 +207,7 @@ export function runActor(
       const step = state.step + 1;
       const name = modelChildName(step);
       if (ctx.child(name) !== undefined) return;
-      const request: ModelRequest = {
-        system: agent.system,
-        transcript: state.transcript,
-        tools: specs,
-      };
+      const request = requestOf(agent, specs, state.transcript);
       // The child tells the text itself, so streaming never waits behind the run's mailbox.
       const onText =
         progressTo === undefined
