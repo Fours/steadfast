@@ -93,6 +93,8 @@ Scope:
 - The demo site, and a write-up, "How Steadfast works", built from the decision records like Troupe's
 - The first npm release from CI, with provenance, as Troupe does it
 
+Spec: [milestone-3.md](milestone-3.md).
+
 ### 4. Evals on replay
 
 **Outcome:** a recorded run becomes a test fixture. A change to a prompt or a tool can be checked against a set of recorded runs, with fault injection from a seed: rate limits, timeouts, tool crashes and process kills. Any failure replays exactly from its seed.
