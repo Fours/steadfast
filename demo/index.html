@@ -10,54 +10,8 @@
     <title>Steadfast: incident 4211</title>
   </head>
   <body>
-    <main id="app">
-      <header>
-        <h1>Steadfast: incident 4211</h1>
-        <p class="lede">
-          Checkout is returning 502s. A triage agent works the incident in your browser, on
-          Steadfast: every model call and tool call is journaled, so you can break things and watch
-          it carry on. The models are scripted, so no key is needed and nothing leaves the page.
-        </p>
-      </header>
-      <section aria-labelledby="controls-title" class="controls">
-        <h2 id="controls-title" class="visually-hidden">Controls</h2>
-        <div class="buttons">
-          <button type="button" id="start">Start</button>
-          <button type="button" id="rate-limit">Rate limit</button>
-          <button type="button" id="outage">Tool outage</button>
-          <button type="button" id="kill">Kill the process</button>
-          <button type="button" id="cancel">Cancel</button>
-        </div>
-        <fieldset class="speed">
-          <legend>Speed</legend>
-          <label><input type="radio" name="speed" value="0" /> Pause</label>
-          <label><input type="radio" name="speed" value="0.25" /> ¼×</label>
-          <label><input type="radio" name="speed" value="1" checked /> 1×</label>
-          <label><input type="radio" name="speed" value="4" /> 4×</label>
-        </fieldset>
-        <p id="process" role="status"></p>
-        <p id="armed" class="armed"></p>
-      </section>
-      <section aria-labelledby="approvals-title" class="approvals">
-        <h2 id="approvals-title">Waiting for you</h2>
-        <p class="explain">
-          Paging someone wakes them up, so the agent asks first. The wait is in the journal, so it
-          survives a kill.
-        </p>
-        <ul id="cards"></ul>
-        <p id="no-cards" class="quiet">Nothing is waiting for a decision.</p>
-      </section>
-      <section aria-labelledby="log-title" class="log">
-        <h2 id="log-title">What's happening</h2>
-        <p class="explain">
-          Each line is something a run journaled, told in words. Open one to see it as the journal
-          has it.
-        </p>
-        <p id="writing" class="writing" aria-live="off"></p>
-        <ol id="lines"></ol>
-      </section>
-      <div id="errors" class="errors"></div>
-    </main>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <noscript>The demo runs Steadfast in your browser, so it needs JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

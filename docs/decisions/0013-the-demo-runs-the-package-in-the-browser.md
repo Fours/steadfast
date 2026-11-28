@@ -1,6 +1,6 @@
 # 0013. The demo runs the real package in the browser, on scripted models paced on virtual time, with no backend and no key
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-28
 - **Milestone:** 3
 
@@ -40,7 +40,11 @@ T3's tests, in `test/demo/` and `test/incident/`:
 - `process.test.ts`: a killed process can't write, read or wait, and keeps a write that was already under way.
 - `e2e/smoke.spec.ts`: the built page runs the incident in Chromium through a kill and an approval, with no request leaving the site.
 
-It's accepted in T4, once the run view runs on the same domain.
+T4's, with the run view on the same domain:
+
+- `e2e/run-view.spec.ts`: every button on the built page (rate limit, tool outage, kill, cancel, a new incident), and the approval card coming back after a kill and finishing the run when approved, with nothing leaving the site.
+- `test/inspector/actors.test.ts`: Backstage follows each new process through `demoClient`, whose new source sends a `hello` before the new system's runs spawn.
+- `e2e/frames.spec.ts`: the page keeps every frame under 50 ms at 4×, with the domain, the run view and Backstage all drawing.
 
 ## Consequences
 

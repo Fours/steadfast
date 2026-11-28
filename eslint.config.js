@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
+import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 const RESTRICTED_PROPERTIES = [
@@ -87,7 +88,7 @@ export default tseslint.config(
   {
     // The demo and the incident it shares with the example run in the browser: no Node built-ins
     // or globals. The demo's Vite config runs in Node, so it's left out.
-    files: ['demo/src/**/*.ts', 'examples/incident-triage/incident/**/*.ts'],
+    files: ['demo/src/**/*.{ts,tsx}', 'examples/incident-triage/incident/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -128,6 +129,11 @@ export default tseslint.config(
         { name: 'requestAnimationFrame', message: 'Only the page moves the clock.' },
       ],
     },
+  },
+  {
+    // The run view's components and the demo page are React, which has rules of its own.
+    files: ['inspector/**/*.{ts,tsx}', 'demo/src/**/*.{ts,tsx}'],
+    ...reactHooks.configs.flat.recommended,
   },
   {
     files: ['**/*.js'],

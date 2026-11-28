@@ -1,0 +1,252 @@
+/* The run view's own styles, all under rv- classes. Colours come from the page's custom
+   properties, with fallbacks, so it reads well in light and dark on any page that sets them. */
+
+.rv-quiet {
+  color: var(--muted, #5f5e58);
+  margin: 0.25rem 0;
+}
+
+.rv-label {
+  color: var(--muted, #5f5e58);
+  font-weight: 600;
+}
+
+/* The tree */
+
+.rv-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.rv-tree-run {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  text-align: start;
+  padding: 0.5rem 0.65rem;
+}
+
+.rv-tree-run[aria-current='true'] {
+  border-color: var(--accent, #1f5fbf);
+  box-shadow: inset 3px 0 0 var(--accent, #1f5fbf);
+}
+
+.rv-tree-item[data-finished] .rv-tree-run {
+  color: var(--muted, #5f5e58);
+}
+
+.rv-tree-name {
+  font-weight: 600;
+}
+
+.rv-tree-status[data-activity='retrying'],
+.rv-tree-status[data-activity='waitingForPerson'] {
+  color: var(--warn, #a14a00);
+}
+
+.rv-tree-meta {
+  font-size: 0.8rem;
+  color: var(--muted, #5f5e58);
+  overflow-wrap: anywhere;
+}
+
+/* The steps */
+
+.rv-run-line {
+  margin: 0 0 0.5rem;
+}
+
+.rv-asof {
+  margin: 0 0 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.3rem;
+  background: var(--mark, #fff3c4);
+  color: var(--mark-fg, #3d3000);
+}
+
+.rv-error,
+.rv-failed {
+  color: var(--warn, #a14a00);
+}
+
+.rv-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.rv-step {
+  border: 1px solid var(--line, #dcd9cf);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--card, #fff);
+  min-width: 0;
+}
+
+.rv-step-title {
+  font-size: 0.95rem;
+  margin: 0 0 0.25rem;
+}
+
+.rv-call,
+.rv-tool {
+  border-radius: 0.3rem;
+  padding: 0.15rem 0.35rem;
+  margin: 0 -0.35rem;
+}
+
+[data-changed] {
+  background: var(--mark, #fff3c4);
+  color: var(--mark-fg, #3d3000);
+  outline: 2px solid var(--mark-line, #e0b400);
+}
+
+.rv-call p,
+.rv-tool p {
+  margin: 0.25rem 0;
+}
+
+.rv-attempt {
+  color: var(--warn, #a14a00);
+}
+
+.rv-preview {
+  font-style: italic;
+}
+
+.rv-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-inline-start: 0.1em;
+  vertical-align: text-bottom;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.rv-meta {
+  font-size: 0.8rem;
+  color: var(--muted, #5f5e58);
+}
+
+[data-changed] .rv-meta,
+[data-changed] .rv-label {
+  color: inherit;
+}
+
+.rv-more summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--accent, #1f5fbf);
+}
+
+.rv-more pre {
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.rv-request h4 {
+  font-size: 0.85rem;
+  margin: 0.5rem 0 0.15rem;
+}
+
+.rv-transcript {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.rv-tools {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0 0 0 0.75rem;
+  border-inline-start: 2px solid var(--line, #dcd9cf);
+  display: grid;
+  gap: 0.4rem;
+}
+
+.rv-input {
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  color: var(--muted, #5f5e58);
+}
+
+.rv-approval[data-waiting] {
+  color: var(--warn, #a14a00);
+  font-weight: 600;
+}
+
+.rv-unknown {
+  color: var(--warn, #a14a00);
+}
+
+.rv-link {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  color: var(--accent, #1f5fbf);
+}
+
+.rv-final {
+  margin: 0.75rem 0 0;
+}
+
+/* The timeline */
+
+.rv-scrub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.rv-scrub label {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+  color: var(--muted, #5f5e58);
+}
+
+.rv-scrub input {
+  width: 100%;
+  accent-color: var(--accent, #1f5fbf);
+}
+
+.rv-events {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  max-height: 18rem;
+  overflow-y: auto;
+  font-size: 0.85rem;
+}
+
+.rv-event {
+  width: 100%;
+  text-align: start;
+  border: none;
+  border-radius: 0.25rem;
+  background: none;
+  padding: 0.15rem 0.35rem;
+}
+
+.rv-events li[aria-current] .rv-event {
+  background: var(--mark, #fff3c4);
+  color: var(--mark-fg, #3d3000);
+}
+
+.rv-seq {
+  display: inline-block;
+  min-width: 1.75em;
+  color: var(--muted, #5f5e58);
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-events time {
+  color: var(--muted, #5f5e58);
+  font-variant-numeric: tabular-nums;
+}

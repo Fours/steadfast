@@ -1,7 +1,7 @@
 {
   // The run view's own settings: browser APIs and no Node types (decision 0012). The root
   // tsconfig covers the store's tests, which import its files too, so inspector code imports with
-  // explicit .ts extensions. JSX joins in T4, with the first component.
+  // explicit .ts extensions.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -20,6 +20,7 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
+    "jsx": "react-jsx",
     "types": [],
     // The package by name is this checkout's src/, as in the root tsconfig and vitest.config.ts.
     "paths": {

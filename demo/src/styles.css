@@ -8,6 +8,9 @@
   --accent: #1f5fbf;
   --warn: #a14a00;
   --sub: #f1efe8;
+  --mark: #fff3c4;
+  --mark-fg: #3d3000;
+  --mark-line: #e0b400;
   font-family:
     system-ui,
     -apple-system,
@@ -26,6 +29,9 @@
     --accent: #7fb0ff;
     --warn: #ffb169;
     --sub: #1d1d1a;
+    --mark: #3a3216;
+    --mark-fg: #fbefc4;
+    --mark-line: #8a7210;
   }
 }
 
@@ -36,7 +42,7 @@ body {
 }
 
 main {
-  max-width: 64rem;
+  max-width: 130rem;
   margin: 0 auto;
   padding: 1.5rem 1rem 4rem;
   display: grid;
@@ -44,13 +50,95 @@ main {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 52rem) {
+@media (min-width: 64rem) {
   main {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   }
   header,
-  .controls {
+  .stage,
+  .errors {
     grid-column: 1 / -1;
+  }
+}
+
+/* The run view, Backstage and the log. Most screens: the tree and timeline beside the steps,
+   with Backstage under them at full width. Backstage takes its panels behind tabs of its own when
+   it has under 40rem of room, so it moves beside the run view only on a very wide screen, where its
+   column still has that room. Phone: one panel at a time, picked with the tabs. */
+.stage {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'runs' 'steps' 'timeline' 'backstage' 'log';
+}
+
+.panel-runs {
+  grid-area: runs;
+}
+.panel-steps {
+  grid-area: steps;
+}
+.panel-timeline {
+  grid-area: timeline;
+}
+.panel-backstage {
+  grid-area: backstage;
+}
+.panel-log {
+  grid-area: log;
+}
+
+.panel {
+  min-width: 0;
+}
+
+.tabs {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 0.5rem 0;
+    background: var(--bg);
+  }
+  .tabs [aria-selected='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .panel:not([data-active]) {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) {
+  .stage {
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr);
+    grid-template-areas:
+      'runs steps'
+      'timeline steps'
+      'backstage backstage'
+      'log log';
+    align-items: start;
+  }
+  .panel-timeline {
+    align-self: start;
+  }
+}
+
+@media (min-width: 110rem) {
+  .stage {
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.4fr) minmax(42rem, 1.6fr);
+    grid-template-areas:
+      'runs steps backstage'
+      'timeline steps backstage'
+      'log log log';
   }
 }
 
@@ -66,7 +154,8 @@ h2 {
 
 .lede,
 .explain,
-.quiet {
+.quiet,
+.hint {
   color: var(--muted);
   margin: 0.25rem 0 0.75rem;
 }
@@ -131,7 +220,7 @@ summary:focus-visible {
   min-height: 1.5em;
 }
 
-#cards {
+.cards {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -160,25 +249,18 @@ summary:focus-visible {
   margin-left: 0.5rem;
 }
 
-.writing {
-  min-height: 3em;
-  font-style: italic;
-  color: var(--muted);
-  margin: 0 0 0.5rem;
-}
-
-#lines {
+.lines {
   margin: 0;
   padding-left: 1.5rem;
   max-height: 32rem;
   overflow-y: auto;
 }
 
-#lines li {
+.lines li {
   padding: 0.15rem 0;
 }
 
-#lines li.sub {
+.lines li.sub {
   background: var(--sub);
   margin-left: 1rem;
 }
@@ -199,4 +281,14 @@ pre {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.hint {
+  font-size: 0.85rem;
+}
+
+.errors {
+  color: var(--warn);
+  font-weight: 600;
+  margin: 0;
 }

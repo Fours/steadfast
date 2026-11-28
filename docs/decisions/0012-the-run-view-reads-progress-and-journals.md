@@ -1,6 +1,6 @@
 # 0012. The run view is built from progress and journals alone, only watches, and sits beside Backstage
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-28
 - **Milestone:** 3
 
@@ -27,6 +27,8 @@ The run view reads what any app gets, and nothing private from Steadfast or Trou
 - **No times of its own.** The view's times are the events' own (`startedAt`, `requestedAt`, `decidedAt`), on the agents' clock, virtual in the demo. Journal timestamps are left out, since `journaled` progress has none, and a view built from progress must equal one built from the journal.
 - **Stream ids** are matched against each agent's `persistenceId`, longest name first, preferring a run the store already knows, since `run-<agent>-<runId>` can't be split when names contain `-`.
 - **It only watches,** as Backstage does. The demo's buttons belong to the demo. **It sits beside Backstage** rather than copying it: Backstage shows the step children, mailboxes and restarts, and the selection is linked both ways (milestone 3's open question 1).
+- **The link is made from what Backstage tells any inspector.** A run's actor is persistent, and its persistence id is the run's stream id. An actor index (`inspector/src/store/actors.ts`) follows Backstage's frames: each `hello`'s actors with their persistence ids, then `recovered`, `persisted` and `stopped` events. A new `hello` starts it over, so a new system needs nothing else. Selecting a run selects the actor whose stream is the run's. Picking an actor selects the run of the nearest persistent actor at or above it, so a step child names its run, and the page passes the picked path back to Backstage, which owns no selection of its own (Troupe's 0045).
+- **It redraws at most once per animation frame.** The store takes every message at once, outside React, and the view subscribes through `useSyncExternalStore` with a listener that runs once a frame.
 
 ## Alternatives considered
 
@@ -52,6 +54,13 @@ To be proved in T2 and accepted in T4, once the run view is on the demo page.
   - Previews build up in order, a new attempt clears the old one, a late piece from a failed attempt is ignored, and the response replaces the preview.
   - Scrubbing equals `readRun` with `upTo` at every `seq`, reading each `seq` at most once, and not at all for a run it has heard.
   - Stream ids map to agents named `log` and `log-analyst`.
+
+**T4 (2026-11-28):** the run view is on the demo page, beside Backstage.
+
+- `e2e/run-view.spec.ts`, in Chromium against the built site: the tree, the selected run's steps and its timeline update live, with the model's text streaming before its answer is journaled, and the analyst under the step that started it. Scrubbing by click, arrow keys and drag shows the run as it was after each event, marks the step and call the event changed, and "Live" comes back. Selecting a run selects its actor in Backstage, and picking a run's actor, or a step child under it, selects the run. After "Kill the process", both views follow the new system with no reload, and the run carries on from its journal.
+- `e2e/frames.spec.ts`, a project of its own after the others: a rate limit during a rush of text at 4× gives no animation frame over 50 ms.
+- `e2e/phone.spec.ts`: at 375 px, one panel at a time behind tabs, and nothing scrolls sideways.
+- `test/inspector/actors.test.ts`: on a real Backstage source over the demo, each run's stream maps to its actor and any actor under it maps back, through a kill and its new `hello`. `test/inspector/words.test.ts`: a run's status reads as what it's doing through a rate limit, an outage, an approval and its end, and each event says what it changed.
 
 ## Consequences
 

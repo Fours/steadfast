@@ -206,8 +206,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | --- | --- | --- |
 | T1. Troupe: Backstage's UI for a page to embed | Done | 5080f44 |
 | T2. What the run view reads: requests, and the store | Done | 85b6447 |
-| T3. Demo foundation: incident 4211 in the browser | Done | |
-| T4. The run view, with Backstage beside it | Not started | |
+| T3. Demo foundation: incident 4211 in the browser | Done | 58b7f07 |
+| T4. The run view, with Backstage beside it | Done, but for your check | |
 | T5. API review and the 0.1.0 release | Not started | |
 | T6. The write-up | Not started | |
 | T7. Deploy and link | Not started | |
@@ -305,13 +305,25 @@ Accept 0012 and 0013 with their evidence.
 
 **Done when:**
 
-- [ ] The demo page shows the tree, the selected run's steps and its timeline, live, with the text streaming
-- [ ] Scrubbing a run's timeline shows each step as it was after each event, with the change marked, and "Live" comes back
-- [ ] Selecting a run selects its actor in Backstage, and selecting a run's actor selects the run
-- [ ] After "Kill the process", the run view and Backstage both follow the new system with no reload
-- [ ] A rate limit during a rush of text at 4× keeps the page responsive: no frame over 50 ms in Chromium's `long-animation-frame` entries, run as its own Playwright project, as Troupe's T5 found it must be
-- [ ] Playwright covers the tree, each button, the approval card across a kill, the timeline from mouse and keyboard, and the phone width
+- [x] The demo page shows the tree, the selected run's steps and its timeline, live, with the text streaming
+- [x] Scrubbing a run's timeline shows each step as it was after each event, with the change marked, and "Live" comes back
+- [x] Selecting a run selects its actor in Backstage, and selecting a run's actor selects the run
+- [x] After "Kill the process", the run view and Backstage both follow the new system with no reload
+- [x] A rate limit during a rush of text at 4× keeps the page responsive: no frame over 50 ms in Chromium's `long-animation-frame` entries, run as its own Playwright project, as Troupe's T5 found it must be
+- [x] Playwright covers the tree, each button, the approval card across a kill, the timeline from mouse and keyboard, and the phone width
 - [ ] Someone non-technical can say what it shows without help (you check this)
+
+Notes from T4 (open questions answered in planning, 2026-11-28):
+
+- **The run view** is three components in `inspector/src/`, `RunTree`, `RunSteps` and `RunTimeline`, on the store through `useRunStore`, which redraws at most once per animation frame. Its words (a run's status, what each event changed, the times events carry) are plain functions in `words.ts`, tested with Vitest. The components are tested with Playwright, with no jsdom.
+- **The link to Backstage** goes through an actor index (`inspector/src/store/actors.ts`) fed by Backstage's frames: `hello`'s actors with their persistence ids, then `recovered`, `persisted` and `stopped`. A run selects the actor whose stream is its own. An actor selects the run of the nearest persistent actor at or above it, so picking a step child selects its run, and Backstage keeps the child picked. [0012](decisions/0012-the-run-view-reads-progress-and-journals.md) records it.
+- **The page** is React now (`demo/src/App.tsx`), with the buttons, speed and approval cards as before, the run view, Backstage on `@kylewillett/troupe/backstage/ui`, and the plain-words log, newest first. Starting an incident selects its root run. `demoClient` follows each new system as Troupe's demo's `nightClient` does.
+- **The layout.** Backstage puts its panels behind tabs of its own when it has under 40rem, so it sits beside the run view only on screens 110rem (1760 px) or wider. Below that it's full width under the tree, steps and timeline, which is what most desktops get. On a phone, under 48rem, the page shows one panel at a time, picked with tabs: Runs, Steps, Timeline, Backstage and Log.
+- **What the run view can't show.** A failed attempt's wait isn't journaled (`attemptFailed` has no time), so each attempt shows its error and says Backstage shows the wait, where the restart's backoff is. Milestone 4's recorded runs may want the wait journaled.
+- **Milestone 2's open questions 8 and 9, as they look here.** A cancelled tree's usage looks short: the root's "tokens for the tree" leaves out what the cancelled analyst used. A fallback's declined text would flash in a step's preview, then give way to the response, but the demo's incident has no fallback, so a visitor never sees it.
+- **The frame budget holds without the once-a-frame redraw.** Broken on purpose, `frames.spec.ts` still passed, since React batches the store's updates inside each tick's task anyway. The redraw limit is kept, and `onceAFrame` has its own unit test.
+- The bundle is one 610 kB chunk (190 kB gzipped), since Backstage's UI brings its own React. T6 splits it when the write-up adds a second page.
+- The last box is yours: someone non-technical says what the page shows, without help.
 
 ### T5. API review and the 0.1.0 release
 
