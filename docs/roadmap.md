@@ -105,7 +105,9 @@ Scope:
 - Fault injection on models and tools, on Troupe's Rehearsal (Troupe milestone 5)
 - An eval harness that scores outcomes, ties in with the log-triage project's harness, and reports regressions
 
-This depends on Troupe's Rehearsal being exported. If it isn't ready, this milestone waits or narrows.
+Troupe 1.0.0 exports Rehearsal. Steadfast's faults on models and tools also need Rehearsal to take faults of a scenario's own, which the spec raises with Troupe.
+
+Spec: [milestone-4.md](milestone-4.md).
 
 ### 5. Many runs across nodes
 

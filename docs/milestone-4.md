@@ -1,0 +1,415 @@
+# Milestone 4: Evals on replay
+
+Source: [roadmap](roadmap.md), Milestones → 4. Fault injection follows Troupe's milestone 5 (`../troupe/docs/milestone-5.md`) and its Rehearsal, which Troupe 1.0.0 exports as `@kylewillett/troupe/rehearsal`. The harness's scoring and comparisons follow log-triage's (`../log-triage/src/eval/`). Carries milestone 3's open question 3 (the agent's fingerprint) and T4's note on failed attempts' waits. Open questions 1 to 8 answered in spec review on 2026-11-29.
+
+## Outcome
+
+A run that happened once becomes a test that runs forever, for free. Record any run, scripted or on a real model, and Steadfast can:
+
+- **replay it against a changed agent**, with no model calls, and say exactly where the change takes the run off its recording, and why: a tool that now returns something else, an input the new schema rejects, a tool that now needs approval, a budget the run would break
+- **rehearse it under faults drawn from a seed**: rate limits, overloads, timeouts and cut-off streams on the model, crashes and hangs in tools, process kills, a slow or failing journal and drifting clocks. Each seed's run is checked against what must hold for an agent run, a failure is shrunk to the fewest faults that still break it, and one printed line replays it exactly
+- **score a set of cases** with code, no LLM judge, compare two sets of results as paired differences with intervals, and say which cases regressed
+
+The model is called only when a person asks for it, to record or re-record, never in a test.
+
+**Demo at the end:**
+
+```bash
+npm run example:eval
+```
+
+replays the incident-triage cases against their recordings, then rehearses each under 200 seeds of faults, and prints a score table and "0 failures". Change `query_metrics` to round its latencies, and run it again: case `4211-approved` "left its recording at step 2: query_metrics returned a different result", and the report says it needs re-recording. Plant a bug with `-- --plant retry-unsafe-tool`, which retries `page_oncall` after a kill: seed 37 fails `atMostOnceEffects`, shrunk to one kill 40 ms into the tool, with a `replay:` line that reproduces it. Then open `steadfast.kylewillett.com/evals/`, where the same rehearsal runs seed after seed in your browser, plant the bug with a toggle, and click the failing seed to see its run in the run view, scrubbed to the moment it broke. Last, log-triage's 48 incidents run on Steadfast: recorded once on Haiku for about 15 cents, and from then on every tool change is checked offline against all 48, under faults.
+
+## Scope
+
+In scope:
+
+- **Recordings:** a run tree's journals and the agent they ran with, as one JSON value. `runStarted` journals a fingerprint of the agent, so a recording knows it holds the agent its run ran with, and a reader can say "changed since this run"
+- **Replay against a changed agent**, on the testkit, with no model calls: answer from the recording while each request matches it, and report the first step that doesn't
+- **Fault injection on Rehearsal:** a scenario built from a recording or a script, with Rehearsal's kills, disks and clocks, Steadfast's own faults on models and tools, and invariants for agent runs. This needs two things from Troupe (see "What Troupe needs")
+- **Planted bugs** that the invariants must find, as Troupe's [0040](https://github.com/Fours/troupe/blob/main/docs/decisions/0040-planted-bugs-are-found-by-what-they-break.md) does, so the invariants are proven to catch what they're for
+- **The eval harness:** cases, scorers, results as JSON, a Markdown report, `compare` with paired intervals, and live runs that re-record
+- **The incident-triage example's evals**, `npm run example:eval`, on its cases and recordings
+- **log-triage on Steadfast**, in log-triage's repo: its agent as a Steadfast agent, its 48 test incidents recorded on a real model by you, and its eval replaying and rehearsing them
+- **An evals page** on the demo site, `/evals/`, and the write-up's new sections
+- **0.2.0** on npm, with the `/evals` entry point, after your approval of the tag
+
+Out of scope:
+
+| Item | Where |
+| --- | --- |
+| An LLM judge. Scores are code, as log-triage's are, so two results differ only because the agent did. A judge can be a scorer someone writes, but Steadfast ships none | Not planned |
+| Guessing what a model would say to a request it wasn't recorded with. A prompt change leaves every recording at step 1, and only a live run says what happens next | Not planned. Live runs re-record |
+| Running live evals in CI. Tests never call a real model, and a key in CI is a cost nobody watches | Not planned. You run them |
+| Context management (milestone 2's open question 6). The evals can measure it now, but its design is its own | Unassigned |
+| Approving with changes, who may decide, a cancelled sub-run's usage, a streamed preview of declined text (milestone 2's open questions 3, 5, 8 and 9) | Unassigned |
+| Inspecting a Node process's runs in a browser (milestone 3's open question 2) | Unassigned. `/evals/` opens recordings with no process at all |
+| Rehearsing runs as sharded entities across many nodes | 5. This milestone's scenarios have one node |
+| 1.0 | After milestone 5 |
+
+Design for these without building them. In particular:
+
+- A scenario's node count is a parameter, fixed at one here. Milestone 5's runs are sharded entities, and the same scenario with three nodes rehearses failover, with the same invariants.
+- A recording names each run by agent and run id, never by node or actor, so a run recorded on a cluster records the same way.
+- The harness takes agents from a factory given the model, persistence and clock, so it can build them on a Rehearsal node, on the testkit or on SQLite with a real model, with no change to a case.
+
+## Design
+
+### Recordings
+
+A recording is everything needed to replay a run tree with no model and no live system, as one JSON value:
+
+```ts
+export interface Recording {
+  /** The format's version, so a later Steadfast can read an old recording or refuse it plainly. */
+  readonly format: 1;
+  /** The root run's agent and id. */
+  readonly root: { readonly agent: string; readonly runId: string };
+  /** Every agent in the tree, as it was when the runs ran: name, model, system prompt, tool specs, budget. */
+  readonly agents: readonly AgentSpec[];
+  /** Every run in the tree: the root, then each sub-run as its parent delegated to it. */
+  readonly runs: readonly RecordedRun[];
+}
+
+export interface RecordedRun {
+  readonly agent: string;
+  readonly runId: string;
+  /** The run's journal, verbatim: every event with its seq and timestamp. */
+  readonly events: readonly TimelineEvent[];
+}
+```
+
+- **`record(agents, runId)`** reads the root's journal and every sub-run's, through `readRun`, and returns the recording. It's runtime-agnostic: the caller writes the JSON where it likes. The example gains `--record <file>`, so `npm run example -- --model anthropic --record recordings/4211-claude.json` records a real run.
+- **The fingerprint.** `runStarted` gains `agentHash`, a hash of what the run's requests are built from: the system prompt, each tool's name, description and input schema, in order, and the model's name. It's a small, pure, non-cryptographic hash (64-bit FNV-1a over canonical JSON), since it only has to notice a change, and Web Crypto is async where the run needs it at once. Old journals have no hash, and a recording of one says its agent is unchecked. `record` refuses an agent whose hash doesn't match its journal, unless told to record it as unchecked, so a recording never claims a spec its run didn't use. Answers milestone 3's open question 3 (open question 4 here).
+- **Failed attempts get a time.** `attemptFailed` gains `failedAt`, on the agent's clock, so a recording keeps how long a failed attempt took, and the run view can show the wait milestone 3's T4 couldn't. It's optional, so old journals still fold.
+- **Opening a recording.** `foldRecording(recording, runId, upTo?)` gives the same `RunTimeline` as `readRun`, from the recording alone, with stand-in agents built from its specs. The run view's store takes it as its `read` function, as [0012](decisions/0012-the-run-view-reads-progress-and-journals.md) planned.
+- **The journal stays the run** ([0001](decisions/0001-a-run-is-a-persistent-actor.md)). A recording is a copy of journals, never a second source of truth, and model responses in it are verbatim ([0010](decisions/0010-adapters-apply-their-providers-resend-rules.md)).
+
+### Replay against a changed agent
+
+`replay(recording, agents)` runs the current agents on Troupe's testkit, on in-memory persistence and virtual time, with every model replaced by a **replay model** that answers from the recording. It returns:
+
+```ts
+export type ReplayResult =
+  | { readonly kind: 'matched'; readonly report: RunReport; readonly timeline: RunTimeline }
+  | {
+      readonly kind: 'diverged';
+      /** The run and step that left the recording. */
+      readonly runId: string;
+      readonly step: number;
+      /** Why, in a sentence and as data: what was recorded, and what happened now. */
+      readonly reason: Divergence;
+      /** The run as far as it matched. */
+      readonly timeline: RunTimeline;
+    };
+```
+
+- **The replay model** answers step n with the recorded response, and the recorded failed attempts before it, if the request matches the recorded request. Each request is compared part by part: the transcript first, then the system prompt, then the tool specs.
+- **A transcript that differs** means something the run learned differs: a tool returned another result, a delegation's sub-run ended another way, an approval was decided another way. The recorded response no longer follows, so the replay stops there. That's never ignored.
+- **A system prompt or tool specs that differ** stop it too, by default, since the model was never asked the new request. `assume: ['system', 'tools']` carries on as if the model would answer the same, which is what a change to a tool's body or a budget wants checked, when the description also changed (open question 2).
+- **Other divergences,** found before any request: a recorded tool call whose input the new tool's `parse` rejects, a tool that's gone, a call that now needs approval or no longer does, and a budget the recorded run would break. Each has its own `Divergence` kind.
+- **Tools really run**, with the recorded inputs, since what they return now is what's being checked. Tools with side effects are the case's business: the example's tools are in-memory.
+- **Approvals are decided as recorded**: the same decision, by the same person, after the same wait in virtual time.
+- **Exact replay is the same thing with nothing changed.** A replay of an unchanged agent must match, step for step, with the same journal but for timestamps. That's the first test, and it's how a recording is checked when it's made.
+
+### Fault injection on Rehearsal
+
+`rehearseRun(options)` builds a Rehearsal scenario that runs a case's agents on one simulated node, and draws faults from each seed ([Troupe's 0034](https://github.com/Fours/troupe/blob/main/docs/decisions/0034-a-run-is-a-seed-and-a-plan.md)):
+
+- **The node.** Its `setup` builds the agents on the incarnation's system, with the simulated database's persistence and the incarnation's clock, and spawns the case's runs. On a later incarnation, after a kill, it spawns every run again, and each recovers from its journal, as a restarted process would. Runs are plain persistent actors here, not sharded entities: that's milestone 5.
+- **The model** is the replay model, or a scripted one, paced on the node's scheduler: it waits the recorded time between a step's request and its response, and streams its text through it, so a kill can land mid-sentence.
+- **Approvals** are decided as recorded, by a driver on the node that sends `decide` to the run after the recorded wait. A kill while it waits is a kill: the next incarnation's driver finds the wait in the journal and decides it then.
+- **Rehearsal's faults:** `nodes` (kills and pauses), `disks` (slow appends, hangs, errors and lost replies on the journal) and `clocks` (drift and jumps). The network has nothing to do with one node.
+- **Steadfast's faults,** drawn into the same plan, shrunk with it and carried in the same replay line (needs T1):
+  - on the model: `rateLimited` with a `retry-after`, `overloaded`, a call that hangs until its timeout, and a stream cut off part way through. Each lasts a window of simulated time, and every call in the window fails
+  - on tools: `RetryableToolError`, a hang past the tool's `timeoutMs`, and a crash after its effect but before it returns
+  - only faults the run is meant to survive are drawn by default. A non-retryable model error ends a run `failed` by design, so it's opt-in
+- **The invariants**, each a `check(history)` over the run's history, never the live system:
+  - `endsAsRecorded`: every root run ends with its recorded outcome and text. Two endings are *expected*, counted apart like Rehearsal's `expected`: a step whose attempts ran out under the plan, which ends the run `failed` as its budget says, and a kill that cut off a tool that isn't idempotent, after which the model is told it may or may not have run ([0003](decisions/0003-unfinished-steps-retry-only-when-safe.md)) and the recording no longer follows
+  - `noRepeatedCalls`: no model call is made for a step whose response was already journaled when the call began
+  - `atMostOnceEffects`: a tool that isn't idempotent has its effect at most once per call
+  - `stableIdempotencyKeys`: every attempt at a call, in every incarnation, has the same idempotency key
+  - `journalFolds`: every run's journal has no gaps and folds with `foldRun`, so `readRun` can always read it
+  - `budgetsHold`: no run takes more steps than its budget, or more tokens than its budget plus one step, or finishes later than its deadline plus one step's timeout
+  - `finishes`: once the faults end, every run finishes within a bound
+  - `approvalsSurvive`: every approval the run asked for is decided exactly once, and a decision made before a kill is never asked again after it
+- **What happened outside the journal.** `noRepeatedCalls`, `atMostOnceEffects` and `stableIdempotencyKeys` need to know when each model call began and each tool's effect happened, which no journal holds. The replay model and the tool wrappers record them as history entries of the scenario's own (needs T1).
+- **Planted bugs.** An internal module, never exported, plants a bug in the run for a test, as Troupe's `plant` does. Each plant must be found by the invariant it's named for within 500 seeds: `retry-unsafe-tool` (recovery retries a tool that isn't idempotent), `key-per-attempt` (the idempotency key includes the attempt), `forget-response` (recovery derives the pending step from the wrong event, and calls the model again), `forget-approval` (the wait isn't rebuilt after a restart), and `ignore-deadline` (a recovered run reads its deadline from the new incarnation's start). If a plant isn't found, the invariant or the faults are too weak, and that's fixed before the task is done.
+- **How many seeds.** CI rehearses each example case on 200 seeds and each plant on 500. `npm run rehearse -- --seeds 10000` runs more on demand. A run is about two minutes of simulated time, which Rehearsal runs in well under a second.
+
+### What Troupe needs
+
+Rehearsal draws, shrinks and replays only its own faults, and its history holds only its own entries. Steadfast's faults on models and tools have to be in the same plan, or a failure can't shrink to them or replay from one line, and its invariants need to see model calls and tool effects. Drawing them from the node's random would replay but never shrink, and a harness of Steadfast's own would copy Rehearsal's kills, disks and shrinking. So this is a gap to raise with Troupe, not to work around here (open question 1).
+
+What Steadfast needs, for Troupe's own spec to design:
+
+- **Faults of a scenario's own.** A scenario declares fault kinds: a name, which nodes they can land on, how often and how long, and a JSON payload drawn from the plan's stream. Rehearsal draws them into the plan beside its own, shrinks them the same way (removed, shortened, moved later), and carries them in the replay line. The scenario hears each one begin and end on the node it's on, as `setup` hears a new incarnation.
+- **History entries of a scenario's own.** Code on a node can add an entry, with a kind of the scenario's choosing and a JSON payload, at simulation time, which invariants see in order with the rest. The history's entry kinds are already open to additions in a minor version ([Troupe's 0039](https://github.com/Fours/troupe/blob/main/docs/decisions/0039-what-1-0-promises.md)).
+- **A scenario of one node with no shards.** It probably works now, since `setup` can return no entity types. T1 checks it, with a test in Troupe if it isn't one already.
+
+Troupe's milestone 6 adds no runtime features, so this is a Troupe minor, 1.1.0, after it or beside it, which is Troupe's call. T1 raises it and waits for the release. T2, T3 and T5 don't need it. T4 can start on Rehearsal's own faults and invariants that read only the journal, and adds the rest when 1.1.0 is out. The peer range moves to `^1.1.0` only if `/evals` needs it: the main entry still runs on 1.0.0, and CI's lowest-Troupe job tests the floor either way.
+
+### The eval harness
+
+The harness runs cases and scores them. It's in `/evals`, runtime-agnostic, and writes nothing itself:
+
+```ts
+export interface EvalCase<Score extends Record<string, number | boolean>> {
+  readonly name: string;
+  /** Builds the case's agents, the root first, on the model, persistence and clock it's given. */
+  readonly agents: (env: AgentEnv) => readonly Agent[];
+  readonly input: string;
+  /** The run it's replayed against, and rehearsed from. Missing for a case that's only run live. */
+  readonly recording?: Recording;
+  /** Scores a finished run, in code. */
+  readonly score: (report: RunReport, timeline: RunTimeline) => Score;
+}
+
+evaluate(cases, { mode: 'replay' }); // offline: replay each recording, no model calls
+evaluate(cases, { mode: 'live', model, persistence, concurrency }); // a real model, and new recordings
+evaluate(cases, { mode: 'replay', rehearse: { seeds: { from: 1, count: 200 } } }); // and under faults
+compare(before, after); // paired differences, with 95% intervals, and the cases that regressed
+```
+
+- **Results** are one JSON value: each case's outcome (matched, diverged and where, or its live report), its scores, its usage, its rehearsal (seeds run, failures and their replay lines), and the config: Steadfast's version, each agent's hash and the recording's. `report(results)` renders it as Markdown, with the misses first.
+- **Live runs re-record.** A live case returns a new recording beside its scores. That's the loop: a prompt change leaves every recording at step 1, a live run scores the new prompt and records what it did, `compare` says whether it's better, and the new recordings replace the old ones in a commit of their own.
+- **Comparisons are paired,** case by case, as log-triage's `compare` is: each metric's mean difference with a 95% bootstrap interval, drawn from a seeded random so a comparison is the same every time it's run. A case that passed a boolean score before and fails it now is a regression, listed by name.
+- **A live run never stops on one case.** A case that errors is recorded with its error, and errors that would hit every case, such as a rejected key, stop the run after the cases in flight, as log-triage's do.
+- **Runs durably.** A live eval is a Steadfast run tree per case on SQLite, so a killed eval resumes where it was, with no case paid for twice. That's Steadfast's own claim, tested on itself.
+
+### log-triage on Steadfast
+
+log-triage is an agent built to be measured, on a loop of its own. In its repo, as its own commits (open question 3):
+
+- Its agent becomes a Steadfast agent on the Anthropic adapter, with the same tools, prompts and budgets, and the same `outcome`s. Its scorer is unchanged.
+- **You record its 48 test incidents** on Haiku 5.5 at low effort, about $0.003 each. The recordings are committed.
+- Its eval gains `--replay`, which checks a change against all 48 with no model calls, and `--rehearse`, which runs them under faults. Its scores from a live run on Steadfast are compared with its last run on its own loop, as a check that the port changed nothing it measures.
+- log-triage depends on `@kylewillett/steadfast` from npm, so it comes after 0.2.0 is out.
+
+### The evals page
+
+A third page on the demo site, `/evals/`, as Troupe's `/rehearsal/` is ([Troupe's 0044](https://github.com/Fours/troupe/blob/main/docs/decisions/0044-rehearsal-page-runs-in-a-worker-and-draws-recorded-runs.md)):
+
+- Incident 4211's recording is rehearsed in a Web Worker, seed after seed, with a strip of each seed's faults and whether it held.
+- A toggle plants one of the planted bugs. The page finds it, shrinks it, and shows the replay line.
+- Clicking a seed opens its run in milestone 3's run view, from the journal in its history, scrubbed to the moment the invariant broke.
+- A "change the tool" button replays the recording against a changed `query_metrics`, and shows where it leaves the recording.
+- Words first, as on the other pages. It works on a phone, one panel at a time.
+
+The write-up gains a section, "Evals on replay", between watching a run and the providers, citing each new record.
+
+### Layout and build
+
+```
+src/evals/              /evals: record, foldRecording, replay, rehearseRun, the invariants, evaluate, compare, report
+src/internal/plants.ts  planted bugs, for tests. Never exported
+examples/incident-triage/
+  evals/                the example's cases, scorers and recordings, and `example:eval`
+demo/evals/             the evals page, a fourth Vite entry
+```
+
+- `/evals` imports Troupe's `/rehearsal`. The main entry and `/testkit` load neither, which `test/package.test.ts` checks.
+- `npm run rehearse` runs the example's cases and plants on more seeds, on demand, as Troupe's hunt does.
+- `src/`'s 90% line threshold covers `src/evals/` too.
+
+## Tasks
+
+Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one ends with passing tests.
+
+| Task | Status | Commit |
+| --- | --- | --- |
+| T1. Troupe: faults and history entries of a scenario's own | Not started | |
+| T2. Recordings | Not started | |
+| T3. Replay against a changed agent | Not started | |
+| T4. Fault injection on Rehearsal, and planted bugs | Not started | |
+| T5. The eval harness, and the example's evals | Not started | |
+| T6. The evals page and the write-up | Not started | |
+| T7. 0.2.0 | Not started | |
+| T8. log-triage on Steadfast | Not started | |
+
+### T1. Troupe: faults and history entries of a scenario's own
+
+- Raise "What Troupe needs" with Troupe, as milestone 3 did for `/backstage/ui`: a section in Troupe's open work, designed and recorded there, in Troupe's own commits
+- Once Troupe releases it, move Steadfast's Troupe dev dependency to that release, and note here what shape it took
+
+**Done when:**
+
+- [ ] Troupe has released a version whose scenarios can declare faults of their own, which are drawn, shrunk and replayed with Rehearsal's, and add entries of their own to the history
+- [ ] A Troupe test runs a scenario of one node with no shards
+- [ ] Steadfast's dev dependency is on that release, and lint, typecheck and test pass on it
+
+### T2. Recordings
+
+Write [0015](decisions/0015-a-recording-is-a-run-trees-journals-and-its-agents.md), Proposed.
+
+- `agentHash` in `runStarted`, and `failedAt` in `attemptFailed`, both optional
+- `record`, `foldRecording` and the `Recording` types in `/evals`
+- `--record <file>` in the example, and the run view's store reading a recording
+
+**Done when** tests cover:
+
+- [ ] A recording of a two-level run with an approval folds, with `foldRecording`, to the same timeline `readRun` gives, at every `seq`
+- [ ] `agentHash` changes when the system prompt, a tool's name, description or schema, their order, or the model's name changes, and not when a tool's body or the budget does
+- [ ] `record` refuses an agent whose hash doesn't match its journal, and a journal with no hash records as unchecked
+- [ ] A journal written before this milestone, with no `agentHash` or `failedAt`, still folds and records
+- [ ] A recording survives `JSON.stringify` and `JSON.parse` unchanged, and `foldRecording` refuses a `format` it doesn't know
+- [ ] The run view's store, given `foldRecording` as `read`, shows a recorded run with no live system
+
+### T3. Replay against a changed agent
+
+Write [0016](decisions/0016-replay-answers-from-the-recording-until-a-request-departs.md), Proposed.
+
+- The replay model, `replay`, and the `Divergence` kinds
+- Approvals decided as recorded
+
+**Done when** tests cover:
+
+- [ ] Replaying an unchanged agent matches at every step, with the same journal but for timestamps, for a scripted run with sub-runs, approvals and failed attempts
+- [ ] Each change is found at the right step with the right kind: a tool's result, a tool's schema rejecting a recorded input, a tool removed, approval now needed and no longer needed, a budget the run would break, the system prompt, and a tool's description
+- [ ] With `assume: ['system', 'tools']`, a changed system prompt or description replays to the end, and a changed tool result still stops it
+- [ ] A changed sub-agent is found in the sub-run, and reported with the step in the parent that delegated to it
+- [ ] Replay makes no call to any model but the replay model, checked with a model that throws
+
+### T4. Fault injection on Rehearsal, and planted bugs
+
+Write [0017](decisions/0017-faults-on-models-and-tools-are-drawn-shrunk-and-replayed-by-rehearsal.md), Proposed.
+
+- `rehearseRun`: the one-node scenario, the paced replay model, the approvals driver, and Steadfast's fault kinds on T1's release
+- The invariants, and the planted bugs in `src/internal/plants.ts`
+- `npm run rehearse`
+
+**Done when:**
+
+- [ ] The example's recorded cases hold on 200 seeds each, with every fault kind drawn at least once across them
+- [ ] Each planted bug is found within 500 seeds by the invariant named for it, and its shrunk plan replays from its line and breaks the same invariant
+- [ ] A seed's run replayed from its line gives the same history, byte for byte, and `determinismEvery` finds no difference over 200 seeds
+- [ ] A kill during `page_oncall` ends as expected, counted apart, and every other kill ends as recorded
+- [ ] A rate limit's wait is at least its `retry-after`, and a model or tool fault is retried with backoff and never journaled as the step's result
+- [ ] Each invariant fails on a hand-made history that breaks it, in a unit test of its own
+
+### T5. The eval harness, and the example's evals
+
+Write [0018](decisions/0018-evals-score-with-code-and-compare-paired.md), Proposed.
+
+- `evaluate`, `compare` and `report` in `/evals`
+- `examples/incident-triage/evals/`: cases for the incident approved, denied, and timing out, their scorers and recordings, and `npm run example:eval`, checked in CI like `example:check`
+
+**Done when** tests cover:
+
+- [ ] Replay mode scores each case from its recording with no model calls, and a diverged case is reported with its step and reason, not scored as a miss
+- [ ] Live mode, on a scripted model, records each case, and the new recording replays to a match
+- [ ] A live eval killed part way resumes on SQLite with no case's model calls repeated
+- [ ] A case that throws is recorded with its error, the rest still run, and an error that would hit every case stops the eval after the cases in flight
+- [ ] `compare` gives the same intervals on every run of it, lists a case that went from pass to fail as a regression, and a difference whose interval spans zero isn't called one
+- [ ] `npm run example:eval` prints the demo's report, and the changed `query_metrics` and the planted bug in the demo each change it as the demo says
+
+### T6. The evals page and the write-up
+
+Accept 0015 to 0018 with their evidence.
+
+- `demo/evals/`, the rehearsal in a worker, the plant toggle, the changed tool, and the run view on a seed's journal
+- The write-up's "Evals on replay" section, and the site bar's link to `/evals/`
+
+**Done when:**
+
+- [ ] The page rehearses incident 4211 seed after seed in Chromium, with the page responsive throughout, as milestone 3's frame budget measures it
+- [ ] A planted bug is found, shrunk and shown with its replay line, and the run view opens the failing seed's run at the moment it broke
+- [ ] The changed tool shows where the replay leaves the recording
+- [ ] The write-up cites 0015 to 0018, which `test/demo/records.test.ts` checks, and the page works at 375 px with nothing scrolling sideways
+- [ ] Playwright covers the page, and the deployed site passes the suite
+- [ ] Someone non-technical can say what the page shows without help (you check this)
+
+### T7. 0.2.0
+
+- `/evals` in the export lists, the changelog, and `check:package`
+- The README's "Evals on replay" section, with a quick start that the smoke test runs
+
+**Done when:**
+
+- [ ] `test/package.test.ts` lists `/evals`'s exports, and checks that the main entry and `/testkit` load no Rehearsal
+- [ ] `check:package` and the smoke test pass from a tarball on Node 22, 24 and 26, with the new quick start
+- [ ] CI passes on the lowest Troupe in the peer range and on the locked one
+- [ ] After your approval in chat, `v0.2.0` is tagged and published with provenance, and the quick start works from npm
+
+### T8. log-triage on Steadfast
+
+In log-triage's repo, as its own commits, on 0.2.0 from npm.
+
+- Its agent on Steadfast, its recordings, and `--replay` and `--rehearse` on its eval
+
+**Done when:**
+
+- [ ] log-triage's agent runs on Steadfast with its own tests passing, and no call to the SDK but the adapter's
+- [ ] Its 48 test incidents are recorded on Haiku 5.5 (by you, with your key), and replay to a match
+- [ ] A live run on Steadfast scores within the spread log-triage measured between identical runs of its own loop
+- [ ] `--rehearse` runs all 48 under 200 seeds each with no failures, and log-triage's README says how
+
+## Definition of done
+
+- [ ] T1 to T8 are complete.
+- [ ] `npm run lint`, `typecheck`, `test`, `coverage` and `build` all pass, locally and in CI, and so do the Playwright job, `check:package` and `example:eval`.
+- [ ] Line coverage is at least 90% for `src/`.
+- [ ] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
+- [ ] `src/` builds with no Node types and imports no Node built-ins, `/evals` included.
+- [ ] No test calls a real model. Every recording of a real model was made by you.
+- [ ] `@kylewillett/steadfast` 0.2.0 is on npm with provenance, and `/evals/` is live.
+- [ ] Records 0015 to 0018 are Accepted, each with its evidence.
+
+## Decision records
+
+This milestone adds these, as Proposed, and accepts them once their tests pass. Read [0001](decisions/0001-a-run-is-a-persistent-actor.md), [0003](decisions/0003-unfinished-steps-retry-only-when-safe.md), [0010](decisions/0010-adapters-apply-their-providers-resend-rules.md) and [0012](decisions/0012-the-run-view-reads-progress-and-journals.md) first, and Troupe's 0033, 0034, 0039, 0040 and 0044, since these build on them.
+
+| # | Decision | Task |
+| --- | --- | --- |
+| 0015 | A recording is a run tree's journals and the agents they ran with, checked by a hash journaled in `runStarted` | T2, Accepted in T6 |
+| 0016 | Replay answers from the recording until a request departs from it, says where and why, and never guesses what a model would say | T3, Accepted in T6 |
+| 0017 | Faults on models and tools are drawn, shrunk and replayed by Rehearsal with its own, and invariants for agent runs read only the history | T4, Accepted in T6 |
+| 0018 | Evals score with code, compare results as paired differences, and call a real model only when a person runs them | T5, Accepted in T6 |
+
+If the design changes during implementation, update the record in the same commit.
+
+## Open questions
+
+1. **How Steadfast's faults reach Rehearsal.** Options:
+   - (a) Troupe adds faults and history entries of a scenario's own, as "What Troupe needs" says. Failures shrink to Steadfast's faults and replay from one line, and anyone rehearsing actors that call the outside world can use it. It waits on a Troupe minor, after or beside Troupe's milestone 6.
+   - (b) No change to Troupe: Steadfast draws its faults from each node's random. Runs replay exactly from the seed, but shrinking removes only Rehearsal's faults, so a failure caused by a rate limit is reported with every rate limit the seed drew, and the invariants can't see model calls or tool effects.
+   - (c) A harness of Steadfast's own on the testkit, with its own plans, shrinking and replay lines. Nothing waits on Troupe, but it copies Rehearsal's kills, disks and shrinking, which AGENTS.md rules out.
+
+   Recommendation: (a). It's the same kind of gap milestone 3's T1 closed, and T4 can start on (a)'s subset, Rehearsal's own faults and journal-only invariants, while it's built.
+
+   *Answer (spec review, 2026-11-29): (a). Troupe adds faults and history entries of a scenario's own. T4 starts on Rehearsal's own faults and journal-only invariants while it's built.*
+
+2. **What replay assumes by default.** A changed system prompt or tool description means the model was asked something it never saw. Options: stop there by default, with `assume` to carry on, as above; or carry on by default and only warn. Recommendation: stop by default. "Replayed to the end" should never mean "replayed a request the model wasn't asked" unless someone said so, and the report says which assumptions a result made.
+
+   *Answer (spec review, 2026-11-29): stop by default, with `assume` to carry on, and the report says which assumptions a result made.*
+
+3. **How the evals tie in with log-triage.** The roadmap says the harness "ties in with the log-triage project's harness". Options:
+   - (a) log-triage moves onto Steadfast from npm, in its own repo, as T8 says. Steadfast gets its first user outside its own examples, and log-triage gains durability, recordings and fault injection. It costs a port of log-triage's loop, and a dependency on 0.2.0.
+   - (b) Steadfast copies log-triage's agent and incidents into `examples/`, so it's all in one repo. Nothing waits on a release, but log-triage's 48 incidents and generator come too, and log-triage itself doesn't change.
+   - (c) Only the shapes are shared: Steadfast's results and comparisons follow log-triage's, and log-triage adopts them later, or never.
+
+   Recommendation: (a). It's the stronger portfolio story, "Troupe's first user is Steadfast, and Steadfast's is log-triage", and it tests the npm package the way a user would.
+
+   *Answer (spec review, 2026-11-29): (a). log-triage moves onto Steadfast from npm, in its own repo, after 0.2.0.*
+
+4. **The agent's fingerprint** (milestone 3's open question 3). Options: a hash in `runStarted`, with the full specs in the recording, as above; the full system prompt and tool specs in `runStarted`; or nothing, with recordings taking the agent as it is when recorded. Recommendation: the hash. It's a few bytes per run, lets the run view say "changed since this run" for any journal, and keeps recordings honest, while the full specs, which can be long, live only in recordings.
+
+   *Answer (spec review, 2026-11-29): a hash in `runStarted`, with the full specs only in recordings.*
+
+5. **Proving OpenAI takes its encrypted reasoning items back** (milestone 2's T-notes and [0011](decisions/0011-the-second-adapter-is-openai-responses.md)). A recording of a real OpenAI run, with reasoning and `store: false`, would prove it. Options: you record one with `npm run example -- --model openai --record`, if you have a key, and 0011 gains it as evidence; or it stays unproven. Recommendation: record one if you have a key. It costs cents, and nothing else in this milestone needs OpenAI.
+
+   *Answer (spec review, 2026-11-29): it stays unproven for now, since there's no OpenAI key. No task in this milestone needs one. If a key turns up, one recording with `--model openai --record` is all 0011 needs as evidence.*
+
+6. **The evals page.** Options: `/evals/` on the site, as above; or the terminal only, with `example:eval` and the README. Recommendation: the page. The roadmap says each milestone ends in something a reviewer can run and see, and a reviewer won't clone the repo, while Troupe's `/rehearsal/` shows the page is a worker and a few panels on what's built.
+
+   *Answer (spec review, 2026-11-29): the evals page, `/evals/`, on the site.*
+
+7. **The version.** Recommendation: 0.2.0. `/evals` is new, and the new journal fields are optional, so nothing breaks, but under 0.x a new entry point is a minor, and log-triage needs a release to depend on.
+
+   *Answer (spec review, 2026-11-29): 0.2.0.*
+
+8. **Seeds in CI.** 200 per case and 500 per plant is about 3,000 runs, each well under a second, so it could add minutes to CI. Options: those numbers in CI; or the cases in CI and the plants on demand. Recommendation: those numbers, if T4 measures them adding under two minutes, and otherwise the plants move to `npm run rehearse` and a workflow run on demand, as Troupe's mutation testing is.
+
+   *Answer (spec review, 2026-11-29): 200 seeds per case and 500 per plant in CI, if T4 measures them adding under two minutes. Otherwise the plants move to `npm run rehearse` and a workflow run on demand.*
+
+9. **Carried from milestones 1 and 2.** Retrying a tool's failure vs reporting it (milestone 1's open question 7), and milestone 2's 3, 5, 6, 8 and 9, are still open. Two touch this milestone: a tool crash after its effect, which T4 injects, is where retry-vs-report bites, and context management (6) is now measurable. Neither blocks it. T4 and T5 note what they show, for whichever milestone takes them.
