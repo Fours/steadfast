@@ -39,9 +39,19 @@ export const test = base.extend<{ demo: Page }>({
   },
 });
 
-/** One of the page's panels, by its heading: Runs, Steps, Timeline, Backstage or the log. */
-export const panel = (page: Page, heading: string | RegExp): Locator =>
-  page.getByRole('tabpanel', { name: heading });
+/** One of the pane's panels, by its tab: Story, Steps or Backstage, and Runs on a phone. */
+export const panel = (page: Page, name: string | RegExp): Locator =>
+  page.getByRole('tabpanel', { name });
+
+/** The page's tab called `name`. */
+export const tab = (page: Page, name: string): Locator =>
+  page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name, exact: true });
+
+/** Shows the panel behind the tab called `name`. */
+export async function show(page: Page, name: string): Promise<void> {
+  await tab(page, name).click();
+  await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+}
 
 /** The run view's tree of runs. */
 export const runs = (page: Page): Locator => page.getByRole('list', { name: 'Runs' });
@@ -50,22 +60,29 @@ export const runs = (page: Page): Locator => page.getByRole('list', { name: 'Run
 export const run = (page: Page, who: string): Locator =>
   runs(page).getByRole('button', { name: new RegExp(`^${who}`) });
 
-/** The selected run's steps. */
-export const steps = (page: Page): Locator => panel(page, /^Steps/);
+/** The selected run's steps, found behind their tab too, so a test can check what they hold. */
+export const steps = (page: Page): Locator =>
+  page.getByRole('tabpanel', { name: 'Steps', includeHidden: true });
 
-/** The plain-words log. */
-export const log = (page: Page): Locator => page.getByRole('list', { name: "What's happening" });
+/** The selected run's timeline, beside its steps. */
+export const timeline = (page: Page): Locator => page.getByRole('region', { name: 'Timeline' });
+
+/** The plain-words log, the Story tab's, found behind its tab too. */
+export const log = (page: Page): Locator =>
+  page.getByRole('list', { name: "What's happening", includeHidden: true });
 
 /** The process line under the buttons. */
 export const processLine = (page: Page): Locator => page.locator('#process');
 
-/** Backstage's actor tree. */
-export const actors = (page: Page): Locator => page.getByRole('tree', { name: 'Actors' });
+/** Backstage's actor tree, found behind its tab too, so a test can check what it selects. */
+export const actors = (page: Page): Locator =>
+  page.getByRole('tree', { name: 'Actors', includeHidden: true });
 
 /** Backstage's row for the actor called `name`. */
 export const actor = (page: Page, name: string | RegExp): Locator =>
   actors(page).getByRole('treeitem', {
     name: typeof name === 'string' ? new RegExp(`^${name}, `) : name,
+    includeHidden: true,
   });
 
 /** The analyst's actor: the triage run's child for its delegation. */

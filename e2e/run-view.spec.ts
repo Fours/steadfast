@@ -1,6 +1,6 @@
-// T4: the run view on the demo page, with Backstage beside it. The tree, the steps and the
-// timeline live, scrubbing by mouse and keyboard, the selection linked both ways, each button, a
-// kill that both views follow with no reload, and the approval card across a kill.
+// T4: the run view on the demo page, with Backstage behind a tab beside it. The tree, the steps and
+// the timeline live, scrubbing by mouse and keyboard, the selection linked both ways, each button,
+// a kill that both views follow with no reload, and the approval card across a kill.
 
 import {
   actor,
@@ -11,9 +11,12 @@ import {
   processLine,
   run,
   runs,
+  show,
   steps,
   STORY_MS,
+  tab,
   test,
+  timeline as timelineOf,
   untilAnalyst,
 } from './fixtures.ts';
 
@@ -21,16 +24,22 @@ test('shows the tree, the steps and the timeline live, with the text streaming',
   demo: page,
 }) => {
   await expect(runs(page)).toHaveCount(0);
+  // The story comes first, and the other panels wait behind their tabs.
+  await expect(tab(page, 'Story')).toHaveAttribute('aria-selected', 'true');
+  await expect(panel(page, 'Story')).toBeVisible();
+  await expect(panel(page, 'Steps')).toBeHidden();
+  await expect(panel(page, 'Backstage')).toBeHidden();
   await page.getByRole('button', { name: 'Start' }).click();
   // Starting selects the new run.
   await expect(run(page, 'The triage agent')).toHaveAttribute('aria-current', 'true');
+  await show(page, 'Steps');
   // The model's words appear as they're written, before its answer is journaled.
   await expect(steps(page).getByText('Writing:')).toBeVisible({ timeout: STORY_MS });
   await expect(steps(page).getByRole('listitem', { name: 'Step 1' })).toContainText(
     "I'll start with checkout's error rate.",
     { timeout: STORY_MS },
   );
-  const timeline = panel(page, 'Timeline');
+  const timeline = timelineOf(page);
   await expect(timeline.getByText(/^Live: event \d+ of \d+$/)).toBeVisible();
   await expect(timeline.getByRole('list', { name: 'Events' })).toContainText('runStarted');
 
@@ -64,7 +73,7 @@ test('scrubs the timeline by mouse and keyboard, marks what changed, and comes b
   await run(page, 'The triage agent').click();
   // Paused, so the run holds still while it's scrubbed.
   await page.getByRole('radio', { name: 'Pause' }).check();
-  const timeline = panel(page, 'Timeline');
+  const timeline = timelineOf(page);
   const events = timeline.getByRole('list', { name: 'Events' });
   await expect(events.getByRole('listitem')).not.toHaveCount(2, { timeout: STORY_MS });
 
@@ -116,17 +125,22 @@ test('links a run to its actor in Backstage, and an actor to its run', async ({ 
   await untilAnalyst(page);
   // Paused, so the analyst's actor and its children stay while they're picked.
   await page.getByRole('radio', { name: 'Pause' }).check();
+  await show(page, 'Backstage');
   // The triage run is selected, so Backstage selects its actor.
   await expect(actor(page, 'run')).toHaveAttribute('aria-selected', 'true');
 
+  // Picking a run while Backstage shows picks its actor, and Backstage stays.
   await run(page, 'The log analyst').click();
+  await expect(tab(page, 'Backstage')).toHaveAttribute('aria-selected', 'true');
   await expect(actor(page, ANALYST_ACTOR)).toHaveAttribute('aria-selected', 'true');
   await expect(actor(page, 'run')).toHaveAttribute('aria-selected', 'false');
 
   // Picking the triage run's actor selects the run.
   await actor(page, 'run').click();
   await expect(run(page, 'The triage agent')).toHaveAttribute('aria-current', 'true');
-  await expect(steps(page).getByRole('heading', { name: 'Steps: The triage agent' })).toBeVisible();
+  await expect(
+    steps(page).getByRole('heading', { name: 'Steps: The triage agent', includeHidden: true }),
+  ).toBeAttached();
 
   // Picking the analyst's actor selects its run.
   await actor(page, ANALYST_ACTOR).click();
@@ -174,6 +188,7 @@ test('the approval card comes back after a kill, and approving it finishes the r
   demo: page,
 }) => {
   await page.getByRole('button', { name: 'Start' }).click();
+  await show(page, 'Steps');
   const card = page.getByText('Approve page_oncall to payments?');
   await expect(card).toBeVisible({ timeout: 60_000 });
   await expect(run(page, 'The triage agent')).toContainText('Waiting for a person');
@@ -197,6 +212,7 @@ test('each button: rate limit, tool outage, cancel and a new incident', async ({
   // The outage fails the first two metric or log reads, and each restarts with backoff.
   await page.getByRole('button', { name: 'Tool outage' }).click();
   await page.getByRole('button', { name: 'Start' }).click();
+  await show(page, 'Steps');
   const step1 = steps(page).getByRole('listitem', { name: 'Step 1' });
   await expect(step1.getByText(/^Attempt 1 failed: .*429/)).toBeVisible({ timeout: STORY_MS });
   await expect(step1).toContainText("I'll start with checkout's error rate.", {

@@ -1,10 +1,10 @@
-// The page keeps up: a rate limit during a rush of text at 4×, with the run view and Backstage
-// drawing, and no animation frame takes longer than 50 ms. Chromium's long-animation-frame
+// The page keeps up: a rate limit during a rush of text at 4×, with the steps drawing and
+// Backstage keeping up behind its tab, and no animation frame takes longer than 50 ms. Chromium's long-animation-frame
 // entries time every frame that runs past 50 ms, from its first task to its paint, which is what
 // a visitor would feel as a stutter. Run as a project of its own, after the others, since frames
 // slow down for want of a CPU while other tests run beside it (Troupe's T5).
 
-import { expect, steps, STORY_MS, test } from './fixtures.ts';
+import { expect, show, steps, STORY_MS, test } from './fixtures.ts';
 
 /** The budget for one frame, in ms. */
 const BUDGET_MS = 50;
@@ -13,6 +13,7 @@ test(`a rate limit during a rush of text at 4× keeps every frame under ${String
   demo: page,
 }) => {
   await page.getByRole('button', { name: 'Start' }).click();
+  await show(page, 'Steps');
   // The model is writing, a word every ~110 ms of real time at 4×.
   await expect(steps(page).getByText('Writing:')).toBeVisible({ timeout: STORY_MS });
   await page.evaluate(() => {
