@@ -1,6 +1,13 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Fours/steadfast/main/brand/steadfast-logo-dark.svg" />
+  <img src="https://raw.githubusercontent.com/Fours/steadfast/main/brand/steadfast-logo.svg" alt="Steadfast" width="260" height="52" />
+</picture>
+
 # Steadfast
 
 Durable AI agents for TypeScript, built on [Troupe](https://github.com/Fours/troupe) actors. An agent's run is an event-sourced actor, and every model call and tool call is a supervised child of it. A crash, a deploy or a rate limit loses nothing: the run recovers from its journal and carries on from the step it was on. Every model response is in the journal, so any run can be read back exactly, with no model calls.
+
+Watch it in the [demo](https://steadfast.kylewillett.com/): an agent triages an outage in your browser, and you can rate-limit it, take its tools down or kill the process. Then read [How Steadfast works](https://steadfast.kylewillett.com/how-it-works/), the design behind it.
 
 > **Status:** 0.1.0 is on npm, from milestones 1 and 2: durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; and adapters for Claude and OpenAI, all in one process. Under 0.x a minor version can break the API, and it will move in milestones 4 and 5. Milestone 3 adds a run inspector and a demo site. See the [roadmap](docs/roadmap.md), the [changelog](CHANGELOG.md) and the [decision records](docs/decisions/).
 
@@ -427,6 +434,20 @@ reporter.expectMessage((report) => report.outcome === 'completed');
 - `scriptedModel(script)` answers each call with the next entry, a response or a function of the request, and records every request. It streams each response's text a word at a time, with no delay. A call past the end fails the run, so a test notices.
 - `faultyModel(inner, faults)` fails chosen steps' first attempts with chosen errors: `rateLimited`, `overloaded`, `timedOut` and `badRequest`.
 - Pass the kit's scheduler as the agent's `clock`, so deadlines run on virtual time too. The same seed gives the same run.
+
+## How it compares
+
+Durable agents are a crowded space. Steadfast's angle: a run is an actor with a journal, its steps are supervised children that fail alone, it's a library with no server or platform to adopt, and the model's responses are journaled verbatim, so a run can be read back exactly. Each row was checked against each project's own docs on 2026-11-28, and [How Steadfast works](https://steadfast.kylewillett.com/how-it-works/#others) carries the same table.
+
+| Project | What it is | How Steadfast differs |
+| --- | --- | --- |
+| [Vercel Workflow SDK](https://workflow-sdk.dev/docs/ai) | Durable, retryable steps for TypeScript, with WorkflowAgent for AI SDK agents | Steps in a workflow, not a supervision tree. Runs on Vercel, or on a self-hosted World such as Postgres |
+| [Cloudflare Agents and Workflows](https://developers.cloudflare.com/workflows/get-started/durable-agents/) | Durable agents on Workers and Durable Objects | Runs on Cloudflare's platform |
+| [Temporal](https://docs.temporal.io/ai) | Durable execution, with integrations for agent SDKs | A general workflow engine, not an agent runtime. Needs a Temporal Service, self-hosted or Temporal Cloud |
+| [DBOS](https://docs.dbos.dev/integrations/vercel-ai) | Durable execution as a library on Postgres, with an AI SDK integration | The closest in spirit. Workflows and steps rather than actors, on Postgres only in TypeScript. Its dashboard, Conductor, is a paid service |
+| [Orkes Conductor Agents (formerly Agentspan)](https://docs.conductor-oss.org/quickstart/first-agent.html) | Open-source durable agent runtime | Compiles agents into workflows on the Conductor engine, which you run or Orkes hosts |
+| [Dapr Agents, Diagrid Catalyst](https://docs.dapr.io/developing-ai/dapr-agents/dapr-agents-introduction/) | Durable agents on Dapr Workflows: Dapr Agents in Python, and Catalyst for other frameworks | Built on the Dapr runtime: run its sidecar yourself, or use Diagrid's hosted Catalyst |
+| [LangGraph JS, Mastra](https://docs.langchain.com/oss/javascript/langgraph/checkpointers) | Agent frameworks with checkpoints and resume | Frameworks first, durability second: retries per step but no supervision tree, and replay calls the model again |
 
 ## Development
 

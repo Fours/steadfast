@@ -17,6 +17,7 @@ import type { RunView } from '../../inspector/src/store/view.ts';
 import { useRunStore, useWatched } from '../../inspector/src/useRunStore.ts';
 import { whoIs } from '../../examples/incident-triage/incident/narrate.ts';
 import { Backstage } from './Backstage.tsx';
+import { SiteBar } from './site/SiteBar.tsx';
 import { SPEEDS, type Speed } from './domain/clock.ts';
 import { OUTAGE_CALLS, RETRY_AFTER_MS } from './domain/faults.ts';
 import type { ApprovalCard, IncidentDemo } from './domain/incident-demo.ts';
@@ -62,28 +63,32 @@ export function App() {
   const [speed, setSpeed] = useState<Speed>(1);
   const { running, page, press } = useIncidentDemo(speed);
   return (
-    <main>
-      <header>
-        <h1>Steadfast: incident 4211</h1>
-        <p className="lede">
-          Checkout is returning 502s. A triage agent works the incident in your browser, on
-          Steadfast: every model call and tool call is journaled, so you can break things and watch
-          it carry on. The models are scripted, so no key is needed and nothing leaves the page.
-        </p>
-      </header>
-      <Controls running={running} page={page} press={press} speed={speed} setSpeed={setSpeed} />
-      <Approvals running={running} cards={page.cards} press={press} />
-      {page.errors.map((error, i) => (
-        <p key={i} role="alert" className="errors">
-          {error}
-        </p>
-      ))}
-      {running === undefined ? (
-        <p>Opening the process…</p>
-      ) : (
-        <Stage running={running} page={page} />
-      )}
-    </main>
+    <>
+      <SiteBar page="demo" />
+      <main>
+        <header>
+          <h1>Steadfast: incident 4211</h1>
+          <p className="lede">
+            Checkout is returning 502s. A triage agent works the incident in your browser, on
+            Steadfast: every model call and tool call is journaled, so you can break things and
+            watch it carry on. The models are scripted, so no key is needed and nothing leaves the
+            page.
+          </p>
+        </header>
+        <Controls running={running} page={page} press={press} speed={speed} setSpeed={setSpeed} />
+        <Approvals running={running} cards={page.cards} press={press} />
+        {page.errors.map((error, i) => (
+          <p key={i} role="alert" className="errors">
+            {error}
+          </p>
+        ))}
+        {running === undefined ? (
+          <p>Opening the process…</p>
+        ) : (
+          <Stage running={running} page={page} />
+        )}
+      </main>
+    </>
   );
 }
 

@@ -209,7 +209,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T3. Demo foundation: incident 4211 in the browser | Done | 58b7f07 |
 | T4. The run view, with Backstage beside it | Done, but for your check | 396dcf5 |
 | T5. API review and the 0.1.0 release | Done | 239d603 |
-| T6. The write-up | Not started | |
+| T6. The write-up | Done | |
 | T7. Deploy and link | Not started | |
 
 ### T1. Troupe: Backstage's UI for a page to embed
@@ -364,10 +364,21 @@ Notes from T5 (open questions answered in planning, 2026-11-28):
 
 **Done when:**
 
-- [ ] The page covers the sections under "The write-up", and every claim links to a decision record, checked by a test against `docs/decisions/`
-- [ ] Every row of the comparison has a link and the date it was checked, and the README's comparison matches it
-- [ ] It opens with a summary a non-engineer can read alone, and it works on a phone, with nothing scrolling sideways at 375 px
-- [ ] The README links to it, and `docs/decisions/README.md` says it's the public write-up
+- [x] The page covers the sections under "The write-up", and every claim links to a decision record, checked by a test against `docs/decisions/`
+- [x] Every row of the comparison has a link and the date it was checked, and the README's comparison matches it
+- [x] It opens with a summary a non-engineer can read alone, and it works on a phone, with nothing scrolling sideways at 375 px
+- [x] The README links to it, and `docs/decisions/README.md` says it's the public write-up
+
+Notes from T6 (open questions answered in planning, 2026-11-28):
+
+- **The page** is `demo/how-it-works/`, a second Vite entry, and `demo/src/writeup/`: an "In short" summary in plain words, contents, and the 11 sections in the order above. Every Steadfast record is cited, and Troupe's are cited as "Troupe's 0041" through `<TroupeRecord>`, typed against the eight the page uses. `test/demo/records.test.ts` checks the record list against `docs/decisions/`, that every section cites one, that every record is cited, and that every listed Troupe record is too, so neither list keeps a dead entry. `e2e/writeup.spec.ts` checks the rendered links, and `e2e/writeup-phone.spec.ts` the page at 375 px.
+- **The diagrams** (a run tree, recovery from a kill, an approval's wait) are hand-drawn SVG in `diagrams.tsx`, tall rather than wide and drawn for 400 units, so their text is 15 px on a desktop and nearly 12 px on a phone. Each has an `aria-label` that says what it draws.
+- **The comparison was checked** against each project's own docs on 2026-11-28, and six of seven rows changed. Vercel's Workflow DevKit is now the Workflow SDK, `DurableAgent` gave way to `WorkflowAgent`, and it runs on self-hosted "Worlds" such as Postgres, not only on Vercel. Temporal Cloud means you needn't run a cluster. DBOS has a dashboard, Conductor, which is paid, and its TypeScript SDK is on Postgres only. Agentspan merged into Orkes Conductor on 2026-08-17. Dapr has Dapr Agents (Python), and Diagrid's Catalyst hosts it. LangGraph and Mastra retry per step, so "no supervision" became "no supervision tree", and LangGraph's replay calls the model again. Cloudflare's row held. The table lives in `demo/src/writeup/comparison.ts`, with a link and a date on each row. The README carries it in full (open question 4 of the plan), `test/demo/comparison.test.ts` checks the two match row for row, and the roadmap's table is the checked one now.
+- **The logo** is the "02 Journal" mark with the Electric purple, from the Steadfast logo concepts. `brand/` holds the lockups, the mark, the favicon and the touch icon, and is the site's public folder. The wordmark, Space Grotesk at weight 600, is outlined into a path, so no font loads, and `test/demo/logo.test.ts` checks the site bar draws the same path as `brand/`. `docs/brand.md` says what each file is. The README shows the logo.
+- **A site bar** both pages share (`demo/src/site/`): the logo, the demo, "How it works", GitHub and npm. The colour tokens moved to `site/site.css`, and the accent went from blue to the brand's purple, deepened for text: `#6236E0` on light, `#A98BFF` on dark.
+- **The bundle is split,** as T4 asked: `site` (React and the site bar, 226 kB, 72 kB gzipped), `backstage` (Backstage's UI with its own React, 261 kB), the demo's own chunk (131 kB) and the write-up's (24 kB). The write-up loads only its own and `site`, which the e2e test checks by name, and the 700 kB warning limit is gone.
+- Links to `steadfast.kylewillett.com` 404 until T7 deploys the site. T7 adds the canonical links, `og:url` and PostHog.
+- Broken on purpose, each failed its test: a record left uncited, a section citing none, a README row out of step with the comparison, the comparison kept a table at 375 px, and a demo module imported into the write-up. That last one first passed, since the bundler dropped an unused import and a shared chunk wasn't named `demo-`. The test now allows only the write-up's own chunk and `site`, and fails on the `clock-` chunk the import makes.
 
 ### T7. Deploy and link
 

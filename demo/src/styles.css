@@ -1,45 +1,5 @@
-:root {
-  color-scheme: light dark;
-  --bg: #fbfaf7;
-  --fg: #1d1d1b;
-  --muted: #5f5e58;
-  --line: #dcd9cf;
-  --card: #ffffff;
-  --accent: #1f5fbf;
-  --warn: #a14a00;
-  --sub: #f1efe8;
-  --mark: #fff3c4;
-  --mark-fg: #3d3000;
-  --mark-line: #e0b400;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
-  line-height: 1.5;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161614;
-    --fg: #ecebe6;
-    --muted: #a6a49b;
-    --line: #3a3934;
-    --card: #20201d;
-    --accent: #7fb0ff;
-    --warn: #ffb169;
-    --sub: #1d1d1a;
-    --mark: #3a3216;
-    --mark-fg: #fbefc4;
-    --mark-line: #8a7210;
-  }
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-}
+/* The demo page's own styles. The colour tokens and the site bar are in site/site.css, which both
+   pages share. */
 
 main {
   max-width: 100rem;

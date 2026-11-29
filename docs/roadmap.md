@@ -8,19 +8,19 @@ Each milestone gets a full spec in `docs/milestone-N.md` when it starts. This pa
 
 ## Why it exists
 
-Durable agents are a crowded space. As of November 2026:
+Durable agents are a crowded space. Checked against each project's own docs on 2026-11-28 (milestone 3, T6):
 
 | Project | What it is | How Steadfast differs |
 | --- | --- | --- |
-| Vercel Workflow DevKit | Durable, retryable steps for the AI SDK, with an experimental `DurableAgent` | Steps in a workflow, not a supervision tree. Built around Vercel's workflow runtime |
-| Cloudflare Agents and Workflows | Durable agents on Workers and Durable Objects | Tied to Cloudflare |
-| Temporal | Durable execution, now pitched at agents | Needs a Temporal cluster. A general workflow engine, not an agent runtime |
-| DBOS | Durable execution as a library on Postgres | The closest in spirit. Workflows and steps rather than actors, with no inspector of agent runs |
-| Agentspan (Orkes) | Open-source durable agent runtime | Compiles agents into workflows on the Conductor engine, which you run |
-| Dapr, Diagrid Catalyst | Durable workflows for agent frameworks | Needs the Dapr sidecar runtime |
-| LangGraph JS, Mastra | Agent frameworks with persistence | Frameworks first, durability second: no supervision, and no exact replay |
+| Vercel Workflow SDK | Durable, retryable steps for TypeScript, with WorkflowAgent for AI SDK agents | Steps in a workflow, not a supervision tree. Runs on Vercel, or on a self-hosted World such as Postgres |
+| Cloudflare Agents and Workflows | Durable agents on Workers and Durable Objects | Runs on Cloudflare's platform |
+| Temporal | Durable execution, with integrations for agent SDKs | A general workflow engine, not an agent runtime. Needs a Temporal Service, self-hosted or Temporal Cloud |
+| DBOS | Durable execution as a library on Postgres, with an AI SDK integration | The closest in spirit. Workflows and steps rather than actors, on Postgres only in TypeScript. Its dashboard, Conductor, is a paid service |
+| Orkes Conductor Agents (formerly Agentspan) | Open-source durable agent runtime | Compiles agents into workflows on the Conductor engine, which you run or Orkes hosts |
+| Dapr Agents, Diagrid Catalyst | Durable agents on Dapr Workflows: Dapr Agents in Python, and Catalyst for other frameworks | Built on the Dapr runtime: run its sidecar yourself, or use Diagrid's hosted Catalyst |
+| LangGraph JS, Mastra | Agent frameworks with checkpoints and resume | Frameworks first, durability second: retries per step but no supervision tree, and replay calls the model again |
 
-Check these before the README makes any comparison public: they change quickly.
+The README and the write-up carry this table, with a link to each project's docs, from `demo/src/writeup/comparison.ts`. Check it again before changing it: this space moves quickly.
 
 The angles Steadfast leans into:
 

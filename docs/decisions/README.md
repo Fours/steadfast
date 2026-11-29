@@ -1,6 +1,6 @@
 # Design decisions
 
-Each file here records one design choice: the choice itself, the alternatives, and the evidence for it. Write them for a reader, not just as notes to yourself. In milestone 3 they become the public write-up, "How Steadfast works", as Troupe's records did.
+Each file here records one design choice: the choice itself, the alternatives, and the evidence for it. Write them for a reader, not just as notes to yourself. They're told as one story in the public write-up, [How Steadfast works](https://steadfast.kylewillett.com/how-it-works/), on the demo site, where every claim links to its record. A new record needs a place in that story: `test/demo/records.test.ts` fails until the page cites it.
 
 ## How to add one
 
