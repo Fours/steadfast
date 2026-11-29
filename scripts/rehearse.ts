@@ -18,11 +18,19 @@ import {
   recordCase,
   type CaseName,
 } from '../examples/incident-triage/evals/cases.ts';
-import { INVARIANTS } from '../dist/evals/invariants.js';
-import { rehearseRun, rehearseRunWith } from '../dist/evals/rehearse-run.js';
-import { PLANTS, type Plant } from '../dist/internal/plants.js';
 import { readFileSync } from 'node:fs';
-import type { Recording } from '@kylewillett/steadfast/evals';
+import { INVARIANTS, rehearseRun, type Recording } from '@kylewillett/steadfast/evals';
+import type { Plant } from '../src/internal/plants.ts';
+
+// Planted bugs are never exported, so they're loaded from the build by path, which `npm run
+// rehearse` makes first. Typed by their sources, so lint and typecheck don't need a build.
+const dist = (path: string) => new URL(`../dist/${path}`, import.meta.url).href;
+const { rehearseRunWith } = (await import(
+  dist('evals/rehearse-run.js')
+)) as typeof import('../src/evals/rehearse-run.ts');
+const { PLANTS } = (await import(
+  dist('internal/plants.js')
+)) as typeof import('../src/internal/plants.ts');
 
 const { values } = parseArgs({
   options: {
