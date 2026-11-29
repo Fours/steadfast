@@ -25,8 +25,10 @@ export const CASE_RUN_ID = 'incident-4211';
 /** Who decides the page, for the journal. */
 export const DECIDER = 'oncall-lead';
 
-/** How each case's page is decided, and after how long. None is left to time out. */
-const DECISIONS: Readonly<Record<CaseName, { approved: boolean; afterMs: number } | undefined>> = {
+/** How each case's page is decided, and after how long. Undefined: left to time out. */
+export const DECISIONS: Readonly<
+  Record<CaseName, { approved: boolean; afterMs: number } | undefined>
+> = {
   '4211-approved': { approved: true, afterMs: 90_000 },
   '4211-denied': { approved: false, afterMs: 45_000 },
   '4211-timed-out': undefined,

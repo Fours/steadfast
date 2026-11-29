@@ -18,7 +18,7 @@ The model is called only when a person asks for it, to record or re-record, neve
 npm run example:eval
 ```
 
-replays the incident-triage cases against their recordings, then rehearses each under 200 seeds of faults, and prints a score table and "0 failures". Change `query_metrics` to round its latencies, and run it again: case `4211-approved` "left its recording at step 2: query_metrics returned a different result", and the report says it needs re-recording. Plant a bug with `-- --plant retry-unsafe-tool`, which retries `page_oncall` after a kill: seed 37 fails `atMostOnceEffects`, shrunk to one kill 40 ms into the tool, with a `replay:` line that reproduces it. Then open `steadfast.kylewillett.com/evals/`, where the same rehearsal runs seed after seed in your browser, plant the bug with a toggle, and click the failing seed to see its run in the run view, scrubbed to the moment it broke. Last, log-triage's 48 incidents run on Steadfast: recorded once on Haiku for about 15 cents, and from then on every tool change is checked offline against all 48, under faults.
+replays the incident-triage cases against their recordings, then rehearses each under 200 seeds of faults, and prints a score table and "0 failures". Change `query_metrics` to round its values to two places (`-- --change round-metrics`), and run it again: case `4211-approved` "left its recording at step 2: query_metrics returned a different result", as do the other two, and the report says they need recording again. Plant a bug with `-- --plant retry-unsafe-tool`, which retries `page_oncall` after a kill: seed 142 fails `atMostOnceEffects`, shrunk to one kill while the page is going out, with a replay line that reproduces it. Then open `steadfast.kylewillett.com/evals/`, where the same rehearsal runs seed after seed in your browser, plant the bug with a toggle, and click the failing seed to see its run in the run view, scrubbed to the moment it broke. Last, log-triage's 48 incidents run on Steadfast: recorded once on Haiku for about 15 cents, and from then on every tool change is checked offline against all 48, under faults.
 
 ## Scope
 
@@ -222,7 +222,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T2. Recordings | Done | aad8d22 |
 | T3. Replay against a changed agent | Done | d2ab2a3 |
 | T4. Fault injection on Rehearsal, and planted bugs | Done | 09ee74a |
-| T5. The eval harness, and the example's evals | Not started | |
+| T5. The eval harness, and the example's evals | Done | |
 | T6. The evals page and the write-up | Not started | |
 | T7. 0.2.0 | Not started | |
 | T8. log-triage on Steadfast | Not started | |
@@ -348,12 +348,26 @@ Write [0018](decisions/0018-evals-score-with-code-and-compare-paired.md), Propos
 
 **Done when** tests cover:
 
-- [ ] Replay mode scores each case from its recording with no model calls, and a diverged case is reported with its step and reason, not scored as a miss
-- [ ] Live mode, on a scripted model, records each case, and the new recording replays to a match
-- [ ] A live eval killed part way resumes on SQLite with no case's model calls repeated
-- [ ] A case that throws is recorded with its error, the rest still run, and an error that would hit every case stops the eval after the cases in flight
-- [ ] `compare` gives the same intervals on every run of it, lists a case that went from pass to fail as a regression, and a difference whose interval spans zero isn't called one
-- [ ] `npm run example:eval` prints the demo's report, and the changed `query_metrics` and the planted bug in the demo each change it as the demo says
+- [x] Replay mode scores each case from its recording with no model calls, and a diverged case is reported with its step and reason, not scored as a miss
+- [x] Live mode, on a scripted model, records each case, and the new recording replays to a match
+- [x] A live eval killed part way resumes on SQLite with no case's model calls repeated
+- [x] A case that throws is recorded with its error, the rest still run, and an error that would hit every case stops the eval after the cases in flight
+- [x] `compare` gives the same intervals on every run of it, lists a case that went from pass to fail as a regression, and a difference whose interval spans zero isn't called one
+- [x] `npm run example:eval` prints the demo's report, and the changed `query_metrics` and the planted bug in the demo each change it as the demo says
+
+Notes from T5:
+
+- [0018](decisions/0018-evals-score-with-code-and-compare-paired.md) is Proposed, with T5's evidence, and cited in the write-up's "Watching a run" beside 0015 to 0017 until T6 moves them.
+- **`evaluate`, `compare` and `report` are in `/evals`**, with their types. `compare` is in `src/evals/paired.ts`, since `compare.ts` already held replay's divergence checks. `src/version.ts` holds Steadfast's version for the results, and `test/version.test.ts` holds it to `package.json`'s, so T7's bump changes both.
+- **`AgentEnv.model` is a function of the agent's name**, `env.model('triage')`, since a tree can need one model per agent. Live mode's `model` is a `Model` for every agent, or `(caseName, agentName) => Model`. In replay mode it's a stand-in named as the recording's agent's model was, which refuses to be called.
+- **Live mode takes `{ id, system, scheduler, model, persistence, concurrency?, stopOn? }`**, beyond the spec's sketch. Troupe's `ActorSystem` doesn't expose its scheduler, so it's passed for the agents' clock and the approvals' timers. Case `c`'s run is `<id>-<c>`, so the same id resumes.
+- **`EvalCase` gains `approve(asked)`**, beyond the sketch, since a live run's approvals need someone to decide them. Undefined leaves a call to time out. On resume, a wait the journal holds is decided from the time it has left.
+- **Errors that stop a live eval** are, by default, a non-retryable `ModelError` whose cause has status 401, 403 or 404, seen by wrapping each model. `stopOn` replaces the rule. Cases in flight when one is seen finish, and those after are `notRun`. A case cut off by it ended `failed`, which is final under its id, so a rerun needs a new id. 0018 notes it for T8 to weigh.
+- **`rehearse` in replay mode** takes `{ seeds, faults?, maxFailures? }`, with `maxFailures` 1 by default since each failure is shrunk. The example's script plants a bug through `evaluateWith`, loaded from `dist/` by path as `npm run rehearse` does, with every invariant on: `retry-unsafe-tool` is found by `atMostOnceEffects` at seed 142, as T4's hunt found it. `ignore-deadline` needs its own case, so `example:eval` doesn't take it.
+- **The example's cases** are in `examples/incident-triage/evals/eval-cases.ts`, which the demo can share: scored on `completed`, `namesCause`, `pageAsDecided` and `steps`. `incidentTools` gains `roundMetrics` for the demo's change, since the cases' `query_metrics` calls read the 5xx rate and the database's connections, which have no latencies to round. CI runs `npm run example:eval` after `example:check`.
+- **The report** lists divergences as "to record again", apart from failures, since a changed agent isn't a broken one. `npm run example:eval` exits 1 on any miss.
+- **Out of scope, as the spec says:** an LLM judge, and pricing. Usage is in tokens, and a case can score cost itself.
+- Tests drive a live eval on the testkit with a helper that, once no timer is left, yields a turn of the event loop before giving up, since reading a finished run's journal and recording it settles there rather than on the kit's dispatcher. No time passes.
 
 ### T6. The evals page and the write-up
 

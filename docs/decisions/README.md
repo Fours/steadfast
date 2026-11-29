@@ -37,3 +37,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0015](0015-a-recording-is-a-run-trees-journals-and-its-agents.md) | A recording is a run tree's journals and the agents they ran with, checked by a hash journaled in `runStarted` | Proposed | 4 |
 | [0016](0016-replay-answers-from-the-recording-until-a-request-departs.md) | Replay answers from the recording until a request departs from it, says where and why, and never guesses what a model would say | Proposed | 4 |
 | [0017](0017-faults-on-models-and-tools-are-drawn-shrunk-and-replayed-by-rehearsal.md) | Faults on models and tools are drawn, shrunk and replayed by Rehearsal with its own, and invariants for agent runs read only the history | Proposed | 4 |
+| [0018](0018-evals-score-with-code-and-compare-paired.md) | Evals score with code, compare results as paired differences, and call a real model only when a person runs them | Proposed | 4 |

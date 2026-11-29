@@ -228,7 +228,10 @@ export function WriteUp() {
               Rehearsed on Troupe’s simulated node, the same recording runs seed after seed under
               kills, a failing journal and drifting clocks, with rate limits, hung calls and crashed
               tools drawn into the same plan, and each seed is checked for what must hold for an
-              agent run, such as a page that’s never sent twice <Record id="0017" />.
+              agent run, such as a page that’s never sent twice <Record id="0017" />. An eval runs a
+              set of recorded cases that way and scores each finished run in code, with no model
+              judging it, and compares two sets of results case by case, so a change that made
+              things worse is named <Record id="0018" />.
             </p>
           </section>
 

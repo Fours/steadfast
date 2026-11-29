@@ -23,6 +23,7 @@ export const RECORDS = {
   '0015': '0015-a-recording-is-a-run-trees-journals-and-its-agents',
   '0016': '0016-replay-answers-from-the-recording-until-a-request-departs',
   '0017': '0017-faults-on-models-and-tools-are-drawn-shrunk-and-replayed-by-rehearsal',
+  '0018': '0018-evals-score-with-code-and-compare-paired',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

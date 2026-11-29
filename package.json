@@ -68,6 +68,7 @@
     "coverage": "vitest run --coverage",
     "example": "npm run build --silent && node examples/incident-triage/main.ts",
     "example:check": "node scripts/check-example.ts",
+    "example:eval": "npm run build --silent && node examples/incident-triage/evals/eval.ts",
     "example:record": "npm run build --silent && node examples/incident-triage/evals/record.ts",
     "rehearse": "npm run build --silent && node scripts/rehearse.ts",
     "demo:dev": "vite --config demo/vite.config.ts",

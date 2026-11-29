@@ -14,3 +14,24 @@ export {
   type StepFault,
 } from './rehearse-run.js';
 export { INVARIANTS, type AgentRunInvariant } from './invariants.js';
+export {
+  evaluate,
+  type AgentEnv,
+  type ApprovalAnswer,
+  type ApprovalAsked,
+  type CaseOutcome,
+  type CaseRehearsal,
+  type CaseResult,
+  type EvalCase,
+  type EvalConfig,
+  type EvalRehearsal,
+  type EvalResults,
+  type EvaluateOptions,
+  type LiveEvalOptions,
+  type RehearsalFailure,
+  type ReplayEvalOptions,
+  type Scores,
+} from './evaluate.js';
+export { compare, type Comparison, type MetricDifference, type Regression } from './paired.js';
+export { report } from './report.js';
+export type { Interval } from './stats.js';

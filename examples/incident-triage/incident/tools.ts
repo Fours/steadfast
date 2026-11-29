@@ -57,6 +57,11 @@ export interface ToolOptions {
   readonly onPage?: (team: string, summary: string) => void;
   /** Called inside `page_oncall`, after the page has gone out and before it returns. */
   readonly afterPage?: () => void;
+  /**
+   * `query_metrics` rounds its values to two places, as a change someone might make to it. The
+   * evals' demo makes it, to show a replay finding where it takes a run off its recording.
+   */
+  readonly roundMetrics?: boolean;
 }
 
 /** The incident's tools: the log analyst's `readLog`, and the triage agent's other two. */
@@ -104,7 +109,12 @@ export function incidentTools(options: ToolOptions = {}): Tools {
       await before('query_metrics', signal);
       const values = METRICS[service]?.[metric];
       if (values === undefined) throw new Error(`No metric ${metric} for ${service}.`);
-      return { service, metric, values: [...values] };
+      const round = (v: number) => Math.round(v * 100) / 100;
+      return {
+        service,
+        metric,
+        values: options.roundMetrics === true ? values.map(round) : [...values],
+      };
     },
   });
 
