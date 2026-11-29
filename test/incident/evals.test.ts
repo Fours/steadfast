@@ -10,7 +10,8 @@ import { cases } from '../evals/eval-helpers.ts';
 
 const OPTIONS = { mode: 'replay', rehearse: { seeds: { from: 1, count: 200 } } } as const;
 
-describe('npm run example:eval', () => {
+// 600 seeds take about 2 s on a laptop and longer on CI's runners, as T4's long rehearsals do.
+describe('npm run example:eval', { timeout: 60_000 }, () => {
   it('replays every case to a match, holds on 200 seeds each, and prints 0 failures', async () => {
     const text = report(await evaluate(cases(), OPTIONS));
     expect(text).toContain('# Evals: 3 cases, replayed');

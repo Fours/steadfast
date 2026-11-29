@@ -222,7 +222,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T2. Recordings | Done | aad8d22 |
 | T3. Replay against a changed agent | Done | d2ab2a3 |
 | T4. Fault injection on Rehearsal, and planted bugs | Done | 09ee74a |
-| T5. The eval harness, and the example's evals | Done | |
+| T5. The eval harness, and the example's evals | Done | 1bbd7af |
 | T6. The evals page and the write-up | Not started | |
 | T7. 0.2.0 | Not started | |
 | T8. log-triage on Steadfast | Not started | |
