@@ -210,7 +210,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T4. The run view, with Backstage beside it | Done, but for your check | 396dcf5 |
 | T5. API review and the 0.1.0 release | Done | 239d603 |
 | T6. The write-up | Done | ef45986 |
-| T7. Deploy and link | Done, but for the 0.1.1 tag | 5f572ea |
+| T7. Deploy and link | Done | 5f572ea |
 
 ### T1. Troupe: Backstage's UI for a page to embed
 
@@ -390,7 +390,7 @@ Notes from T6 (open questions answered in planning, 2026-11-28):
 
 - [x] `npm run deploy` builds and publishes the site, set up the portfolio's way, with PostHog, which is never loaded under Playwright
 - [x] The site is live at `steadfast.kylewillett.com`, with both pages, and the Playwright suite passes against it
-- [ ] The README and the npm page link to the site, and `homepage` is the site
+- [x] The README and the npm page link to the site, and `homepage` is the site
 - [x] The portfolio links to it (a commit in the portfolio repo)
 
 Notes from T7 (planned 2026-11-29):
@@ -399,7 +399,7 @@ Notes from T7 (planned 2026-11-29):
 - **PostHog** starts on idle from `demo/src/site/analytics.ts`, a pure function with its environment injected, so `test/demo/analytics.test.ts` runs it under Node. It never loads without a key or under `navigator.webdriver`. posthog-js is a chunk of its own, which `e2e/site.spec.ts` checks neither page preloads or requests.
 - **Both pages** have a canonical link and `og:url`, and the demo page has the `og:` title, type and description the write-up already had.
 - **`E2E_BASE_URL`** runs the Playwright suite against a deployed site, with nothing served locally (`e2e/site.ts`). Against it, `e2e/site.spec.ts` also checks that the shared chunk carries a PostHog key.
-- **0.1.1** carries `homepage` and the README to npm. The README already linked to the site. The third box waits for its tag, which needs approval in chat, and its release run.
+- **0.1.1** carries `homepage` and the README to npm. The README already linked to the site. `v0.1.1` was tagged on `62c17ca`, with approval in chat, and [release run 46281938039](https://github.com/Fours/steadfast/actions/runs/46281938039) ran all of CI, then published it with provenance. It's `latest` on npm, with `homepage` the site.
 - **Deployed, 2026-11-29,** to distribution `E1810MIXUCS40D`. Checked live: both pages 200 with `no-cache`, hashed assets immutable, brand files a day, `/how-it-works?x=1` a 301 to `/how-it-works/?x=1`, and all 20 Playwright tests pass with `E2E_BASE_URL=https://steadfast.kylewillett.com`, the deployed bundle carrying the PostHog key.
 - **The portfolio card** is the portfolio's `accf4db`: the logo on white at 1200×750, like Troupe's, and "Try the demo" linking to the site. It's live on kylewillett.com once the portfolio deploys.
 - Broken on purpose, each failed its test: the webdriver guard (the analytics test and `e2e/site.spec.ts`, with a key in the build), and a static posthog-js import (`e2e/site.spec.ts`).
@@ -407,10 +407,10 @@ Notes from T7 (planned 2026-11-29):
 ## Definition of done
 
 - [ ] T1 to T7 are complete.
-- [ ] `npm run lint`, `typecheck`, `test`, `coverage` and `build` all pass, locally and in CI, and so do the Playwright job and `check:package`.
-- [ ] Line coverage is at least 90% for `src/`.
-- [ ] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
-- [ ] `src/` builds with no Node types and imports no Node built-ins, and `inspector/` and `demo/` import none either.
+- [x] `npm run lint`, `typecheck`, `test`, `coverage` and `build` all pass, locally and in CI, and so do the Playwright job and `check:package`.
+- [x] Line coverage is at least 90% for `src/`.
+- [x] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
+- [x] `src/` builds with no Node types and imports no Node built-ins, and `inspector/` and `demo/` import none either.
 - [x] `@kylewillett/steadfast` 0.1.0 is on npm with provenance.
 - [ ] The demo and the write-up are live, and linked from the README and the portfolio.
 - [x] Records 0012 to 0014 are Accepted, each with its evidence.
