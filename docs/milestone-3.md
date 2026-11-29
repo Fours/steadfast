@@ -207,7 +207,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T1. Troupe: Backstage's UI for a page to embed | Done | 5080f44 |
 | T2. What the run view reads: requests, and the store | Done | 85b6447 |
 | T3. Demo foundation: incident 4211 in the browser | Done | 58b7f07 |
-| T4. The run view, with Backstage beside it | Done, but for your check | 396dcf5 |
+| T4. The run view, with Backstage beside it | Done | 396dcf5 |
 | T5. API review and the 0.1.0 release | Done | 239d603 |
 | T6. The write-up | Done | ef45986 |
 | T7. Deploy and link | Done | 5f572ea |
@@ -311,7 +311,7 @@ Accept 0012 and 0013 with their evidence.
 - [x] After "Kill the process", the run view and Backstage both follow the new system with no reload
 - [x] A rate limit during a rush of text at 4× keeps the page responsive: no frame over 50 ms in Chromium's `long-animation-frame` entries, run as its own Playwright project, as Troupe's T5 found it must be
 - [x] Playwright covers the tree, each button, the approval card across a kill, the timeline from mouse and keyboard, and the phone width
-- [ ] Someone non-technical can say what it shows without help (you check this)
+- [x] Someone non-technical can say what it shows without help (you check this; checked 2026-11-29)
 
 Notes from T4 (open questions answered in planning, 2026-11-28):
 
@@ -406,13 +406,13 @@ Notes from T7 (planned 2026-11-29):
 
 ## Definition of done
 
-- [ ] T1 to T7 are complete.
+- [x] T1 to T7 are complete.
 - [x] `npm run lint`, `typecheck`, `test`, `coverage` and `build` all pass, locally and in CI, and so do the Playwright job and `check:package`.
 - [x] Line coverage is at least 90% for `src/`.
 - [x] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
 - [x] `src/` builds with no Node types and imports no Node built-ins, and `inspector/` and `demo/` import none either.
 - [x] `@kylewillett/steadfast` 0.1.0 is on npm with provenance.
-- [ ] The demo and the write-up are live, and linked from the README and the portfolio.
+- [x] The demo and the write-up are live, and linked from the README and the portfolio.
 - [x] Records 0012 to 0014 are Accepted, each with its evidence.
 
 ## Decision records
