@@ -218,7 +218,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. Troupe: faults and history entries of a scenario's own | Not started | |
+| T1. Troupe: faults and history entries of a scenario's own | Done | |
 | T2. Recordings | Not started | |
 | T3. Replay against a changed agent | Not started | |
 | T4. Fault injection on Rehearsal, and planted bugs | Not started | |
@@ -234,9 +234,20 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 **Done when:**
 
-- [ ] Troupe has released a version whose scenarios can declare faults of their own, which are drawn, shrunk and replayed with Rehearsal's, and add entries of their own to the history
-- [ ] A Troupe test runs a scenario of one node with no shards
-- [ ] Steadfast's dev dependency is on that release, and lint, typecheck and test pass on it
+- [x] Troupe has released a version whose scenarios can declare faults of their own, which are drawn, shrunk and replayed with Rehearsal's, and add entries of their own to the history
+- [x] A Troupe test runs a scenario of one node with no shards
+- [x] Steadfast's dev dependency is on that release, and lint, typecheck and test pass on it
+
+Notes from T1:
+
+- Troupe 1.1.0 (2026-11-29, tag `v1.1.0` on Troupe's `d782f5a`, with provenance) adds it, recorded in [Troupe's 0049](https://github.com/Fours/troupe/blob/main/docs/decisions/0049-a-scenario-can-declare-faults-and-history-entries-of-its-own.md), Accepted. It was released from Troupe's `main`, beside its milestone 6, which adds no runtime features, so that milestone's release becomes 1.1.1 or 1.2.0. Its smoke test passed from npm on Node 22, 24 and 26.
+- **Declaring faults:** `faults.own`, a map from a kind's name to `{ nodes, weight, lastingMs, draw }`. Every option is optional: `nodes` defaults to every host, `weight` to 1 (how many times as often as one built-in kind it's picked), `lastingMs` to the scenario's range, and `draw(chance)` gives a JSON payload from the plan stream. A name can't be a built-in kind's. Own kinds are drawn whenever they're declared, and `only` still names built-in kinds alone. A scenario with no own kinds draws exactly the plans it did on 1.0.0.
+- **In a plan:** `{ at, own, node, ms, data }`, which shrinking removes, halves and moves later like any fault, never editing `data`, and which the replay line carries as it is. `checkPlan` checks each against the declared kinds and their nodes.
+- **On the node:** `SetupContext.faults` is a `NodeFaults`, with `active()`, the own faults under way on the node now, in plan order, and `on(listener)`, which hears `(fault, 'begin' | 'end')` on the incarnation's clock, so a paused node hears it when it wakes and a killed one never does. A fault outlives a kill: the next incarnation finds it in `active()` and hears it end. A listener that throws is logged at `error`. So T4's model and tool wrappers read `active()` when a call is made, and listen for a hang's end.
+- **History entries:** `SetupContext.note(name, data)` adds `{ kind: 'note', time, node, inc, name, data }`, a `NoteEntry`. It's one fixed `kind` with a free `name`, so a `switch` over `kind` still narrows. `data` is checked as JSON and copied, and a note from an ended incarnation is dropped. T4's `noRepeatedCalls`, `atMostOnceEffects` and `stableIdempotencyKeys` read them.
+- **One node:** a node fault can now land on a scenario's only host. Before, a one-host scenario with `nodes: true` drew no kill, pause, leave, drift or cut at all, so T4's kills would never have been drawn. Troupe's `test/rehearsal/own.test.ts` runs a one-node scenario with no shards through kills and leaves.
+- The history's last entry, `journal`, already holds every stored event, so T4's journal-only invariants need nothing new.
+- The Troupe dev dependency is `^1.1.0`. The peer range stays `^1.0.0`, since the main entry doesn't need 1.1.0. T4 moves it, if `/evals` does, and CI's lowest-Troupe job tests the floor either way.
 
 ### T2. Recordings
 
