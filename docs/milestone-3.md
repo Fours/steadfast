@@ -208,7 +208,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T2. What the run view reads: requests, and the store | Done | 85b6447 |
 | T3. Demo foundation: incident 4211 in the browser | Done | 58b7f07 |
 | T4. The run view, with Backstage beside it | Done, but for your check | 396dcf5 |
-| T5. API review and the 0.1.0 release | In progress: waiting on your npm setup and the tag | |
+| T5. API review and the 0.1.0 release | In progress: waiting on the tag | |
 | T6. The write-up | Not started | |
 | T7. Deploy and link | Not started | |
 
@@ -337,10 +337,10 @@ Write [0014](decisions/0014-publish-from-ci-with-provenance.md), Proposed until 
 
 - [x] Every export of every entry point has TSDoc, and a package test checks each entry point's exact export list. Anything removed from the public API is listed in this section
 - [x] `publint`, `attw --pack --profile esm-only` and `check-pack.ts` pass, and run in CI
-- [ ] CI passes on the lowest Troupe in the peer range and on the locked one
+- [x] CI passes on the lowest Troupe in the peer range and on the locked one
 - [x] `package.json` has no `private`, and version 0.1.0. `CHANGELOG.md` has a dated 0.1.0 entry
 - [ ] `release.yml` publishes on a `v*` tag only after every CI check passes, and refuses a tag that doesn't match the version, has no dated changelog entry, or isn't on `main`
-- [ ] Trusted publishing is set up on npmjs.com (by you), and no workflow has an npm token
+- [x] Trusted publishing is set up on npmjs.com (by you), and no workflow has an npm token
 - [x] The quick start works from a tarball on Node 22, 24 and 26 before anything is published
 - [ ] After your approval in chat, `v0.1.0` is tagged and published, npm shows its provenance, and the quick start works from npm on Node 22, 24 and 26
 - [x] AGENTS.md and the README no longer say the package is unpublished
