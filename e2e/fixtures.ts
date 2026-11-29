@@ -3,6 +3,7 @@
 // run view's and Backstage's parts, as a visitor would, by role and name.
 
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { SITE_HOST } from './site.ts';
 
 export { expect };
 
@@ -15,7 +16,7 @@ async function opened(page: Page, use: (page: Page) => Promise<void>) {
   const errors: string[] = [];
   // The demo has no backend: record and block anything that leaves the site.
   await page.route(
-    (url) => url.hostname !== 'localhost',
+    (url) => url.hostname !== SITE_HOST,
     async (route) => {
       offsite.push(route.request().url());
       await route.abort();

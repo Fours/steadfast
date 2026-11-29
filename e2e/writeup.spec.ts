@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { SITE_HOST } from './site.ts';
 
 // The write-up, "How Steadfast works", at how-it-works/ (milestone 3, T6). It opens with a
 // summary, cites a decision record in every section, draws its three diagrams, carries the checked
@@ -20,7 +21,7 @@ async function open(page: Page) {
   const scripts: string[] = [];
   const errors: string[] = [];
   await page.route(
-    (url) => url.hostname !== 'localhost',
+    (url) => url.hostname !== SITE_HOST,
     async (route) => {
       offsite.push(route.request().url());
       await route.abort();

@@ -2,6 +2,10 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version can break the API, and the API will move in milestones 4 and 5. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
+## 0.1.1 (2026-11-29)
+
+- The package's `homepage` is the demo site, <https://steadfast.kylewillett.com/>, where the README's links to the demo and to the design write-up, "How Steadfast works", now lead. No code changed.
+
 ## 0.1.0 (2026-11-28)
 
 The first release: milestones 1 and 2, and what milestone 3's run view reads. Durable agent runs on Troupe actors, in one process, with adapters for Claude and OpenAI. No runtime dependencies: Troupe is the one required peer, and each provider's SDK is an optional peer for its adapter.

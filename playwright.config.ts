@@ -1,13 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import { BASE_URL, LOCAL, PORT } from './e2e/site.ts';
 
-/**
- * Where `npm run demo:preview` serves the built site for the tests. Not Vite's default, 4173,
- * which Troupe's demo uses, so a Troupe preview left running isn't mistaken for this one.
- */
-const PORT = 4174;
-const BASE_URL = `http://localhost:${String(PORT)}/`;
-
-// The built demo in Chromium. `npm run test:e2e` builds it first.
+// The built demo in Chromium. `npm run test:e2e` builds it first. With E2E_BASE_URL set, the
+// tests run against that site instead, and nothing is served locally.
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: process.env.CI !== undefined,
@@ -35,10 +30,12 @@ export default defineConfig({
       dependencies: ['chromium', 'phone'],
     },
   ],
-  webServer: {
-    command: `npm run demo:preview -- --port ${String(PORT)} --strictPort`,
-    url: BASE_URL,
-    reuseExistingServer: process.env.CI === undefined,
-    timeout: 30_000,
-  },
+  webServer: LOCAL
+    ? {
+        command: `npm run demo:preview -- --port ${String(PORT)} --strictPort`,
+        url: BASE_URL,
+        reuseExistingServer: process.env.CI === undefined,
+        timeout: 30_000,
+      }
+    : [],
 });

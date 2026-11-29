@@ -39,6 +39,7 @@ npm run check:package   # the tarball's files, publint and attw, after a build
 npm run smoke -- <version or .tgz>   # the README's quick start, on Node 22, 24 and 26, in Docker
 npm run demo:dev    # the demo site on Vite
 npm run test:e2e    # builds the demo, then Playwright in Chromium
+npm run deploy      # the demo site to steadfast.kylewillett.com; needs AWS, see DEPLOY.md
 ```
 
 Before you say a task is done, run lint, typecheck, test, coverage and build, and make sure they all pass. Run `check:package` too when a change touches `package.json`, an entry point or what ships.

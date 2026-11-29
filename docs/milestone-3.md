@@ -209,8 +209,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T3. Demo foundation: incident 4211 in the browser | Done | 58b7f07 |
 | T4. The run view, with Backstage beside it | Done, but for your check | 396dcf5 |
 | T5. API review and the 0.1.0 release | Done | 239d603 |
-| T6. The write-up | Done | |
-| T7. Deploy and link | Not started | |
+| T6. The write-up | Done | ef45986 |
+| T7. Deploy and link | In progress | |
 
 ### T1. Troupe: Backstage's UI for a page to embed
 
@@ -392,6 +392,15 @@ Notes from T6 (open questions answered in planning, 2026-11-28):
 - [ ] The site is live at `steadfast.kylewillett.com`, with both pages, and the Playwright suite passes against it
 - [ ] The README and the npm page link to the site, and `homepage` is the site
 - [ ] The portfolio links to it (a commit in the portfolio repo)
+
+Notes from T7 (planned 2026-11-29):
+
+- **The deploy** is Troupe's, with the prefix `steadfast`: `scripts/deploy.sh`, `scripts/deploy.config.local.example`, `deploy/iam-policy.json` and `DEPLOY.md`. The brand files (`favicon.svg`, `apple-touch-icon.png` and `steadfast-*`) get a day's cache, hashed assets a year's, and both pages `no-cache`. The script refuses to run without `demo/.env.local`, which reuses the portfolio's PostHog project.
+- **PostHog** starts on idle from `demo/src/site/analytics.ts`, a pure function with its environment injected, so `test/demo/analytics.test.ts` runs it under Node. It never loads without a key or under `navigator.webdriver`. posthog-js is a chunk of its own, which `e2e/site.spec.ts` checks neither page preloads or requests.
+- **Both pages** have a canonical link and `og:url`, and the demo page has the `og:` title, type and description the write-up already had.
+- **`E2E_BASE_URL`** runs the Playwright suite against a deployed site, with nothing served locally (`e2e/site.ts`). Against it, `e2e/site.spec.ts` also checks that the shared chunk carries a PostHog key.
+- **0.1.1** carries `homepage` and the README to npm. The README already linked to the site.
+- Broken on purpose, each failed its test: the webdriver guard (the analytics test and `e2e/site.spec.ts`, with a key in the build), and a static posthog-js import (`e2e/site.spec.ts`).
 
 ## Definition of done
 

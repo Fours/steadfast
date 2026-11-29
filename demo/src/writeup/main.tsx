@@ -2,6 +2,7 @@
 // fast for a reader who came for the text.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { initAnalytics } from '../site/browser-analytics.ts';
 import { WriteUp } from './WriteUp.tsx';
 import './writeup.css';
 
@@ -12,3 +13,4 @@ createRoot(root).render(
     <WriteUp />
   </StrictMode>,
 );
+initAnalytics();

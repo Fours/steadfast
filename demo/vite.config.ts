@@ -28,13 +28,15 @@ export default defineConfig({
         demo: here('index.html'),
         howItWorks: here('how-it-works/index.html'),
       },
-      // Named chunks, so the build says what each one is: what both pages share (React and the
+      // Named chunks, so the build says what each one is: posthog-js on its own, loaded only when
+      // the page is idle (demo/src/site/browser-analytics.ts), what both pages share (React and the
       // site bar), and Backstage's UI, which carries a React of its own (Troupe's 0045). The
       // package, the run view and the demo's domain stay in the demo's own chunk, which the
       // write-up never loads.
       output: {
         codeSplitting: {
           groups: [
+            { name: 'posthog', test: /node_modules[\\/]posthog-js[\\/]/ },
             {
               name: 'site',
               test: /node_modules[\\/](react|react-dom|scheduler)[\\/]|demo[\\/]src[\\/]site[\\/]|modulepreload-polyfill/,
