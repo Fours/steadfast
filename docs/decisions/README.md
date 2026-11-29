@@ -35,3 +35,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0013](0013-the-demo-runs-the-package-in-the-browser.md) | The demo runs the real package in the browser, on scripted models paced on virtual time, with no backend and no key | Accepted | 3 |
 | [0014](0014-publish-from-ci-with-provenance.md) | Releases are published from CI with trusted publishing and provenance, from 0.1.0, with Troupe's peer range tested at both ends | Accepted | 3 |
 | [0015](0015-a-recording-is-a-run-trees-journals-and-its-agents.md) | A recording is a run tree's journals and the agents they ran with, checked by a hash journaled in `runStarted` | Proposed | 4 |
+| [0016](0016-replay-answers-from-the-recording-until-a-request-departs.md) | Replay answers from the recording until a request departs from it, says where and why, and never guesses what a model would say | Proposed | 4 |

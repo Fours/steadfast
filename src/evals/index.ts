@@ -4,3 +4,5 @@ export { agentHash } from '../run/fingerprint.js';
 export { foldRecording, recordedAgents } from './fold-recording.js';
 export { record, type RecordOptions } from './record.js';
 export type { AgentSpec, RecordedRun, RecordedTool, Recording } from './recording.js';
+export { replay, type ReplayOptions, type ReplayResult, type ReplayStep } from './replay.js';
+export type { Divergence, Ending, ReplayAssumption } from './compare.js';

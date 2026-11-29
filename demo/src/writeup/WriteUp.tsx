@@ -222,7 +222,9 @@ export function WriteUp() {
               The same view can show a run that isn’t running anywhere. A recording is a copy of a
               run tree’s journals and of the agents that wrote them, as one JSON value, and each
               run’s first event holds a hash of what its model was asked, so a recording knows it
-              holds the agent its run ran with <Record id="0015" />.
+              holds the agent its run ran with <Record id="0015" />. Replayed against a changed
+              agent, with no model at all, a recording answers each step for as long as the request
+              matches the recorded one, and says where and why the run left it <Record id="0016" />.
             </p>
           </section>
 

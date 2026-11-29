@@ -102,6 +102,13 @@ export interface ModelCallOptions {
    * stream never calls it. Only the final response is journaled: this is a preview.
    */
   readonly onText?: (text: string) => void;
+  /**
+   * The run the call is for. A run always sets it. Optional, so code that calls a model directly
+   * needn't: a replay model answers from the run's recording by it (decision 0016).
+   */
+  readonly runId?: string;
+  /** The step the call is for, from 1. A run always sets it, with `runId`. */
+  readonly step?: number;
 }
 
 /** A model, behind a provider adapter or scripted for tests. */

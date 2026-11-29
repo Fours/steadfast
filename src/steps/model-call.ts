@@ -13,6 +13,8 @@ import type { ApprovalCheckResult, ModelCallReport } from '../run/types.js';
 export interface ModelCallChildOptions {
   readonly model: Model;
   readonly request: ModelRequest;
+  /** The run the call is for, passed on to the model. */
+  readonly runId: string;
   /** The step this call answers: one more than the steps answered so far. */
   readonly step: number;
   readonly replyTo: ActorRef<ModelCallReport>;
@@ -67,7 +69,7 @@ function messageOf(error: unknown): string {
  * `restartWithBackoff`.
  */
 export function modelCall(options: ModelCallChildOptions): ActorDef<ModelCallMsg, ModelCallState> {
-  const { model, request, step, replyTo, onText, checkApprovals } = options;
+  const { model, request, runId, step, replyTo, onText, checkApprovals } = options;
   // Per incarnation, and not in state, since a controller isn't a plain value (Troupe's 0001).
   let attempts = 0;
   let controller = new AbortController();
@@ -82,9 +84,11 @@ export function modelCall(options: ModelCallChildOptions): ActorDef<ModelCallMsg
       // The attempt goes with each piece, so a listener can drop what a failed attempt streamed.
       const callOptions =
         onText === undefined
-          ? { signal }
+          ? { signal, runId, step }
           : {
               signal,
+              runId,
+              step,
               onText: (text: string) => {
                 // A stopped attempt's late pieces aren't wanted.
                 if (!signal.aborted) onText(text, n);

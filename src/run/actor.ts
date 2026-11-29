@@ -219,6 +219,7 @@ export function runActor(
       const child = modelCall({
         model: agent.model,
         request,
+        runId,
         step,
         replyTo: ctx.self,
         ...(onText === undefined ? {} : { onText }),

@@ -33,14 +33,18 @@ afterEach(async () => {
 /** A model whose calls answer in turn from `answers`, recording each call's signal. */
 function modelOf(
   ...answers: ((signal: AbortSignal) => Promise<ModelResponse>)[]
-): Model & { signals: AbortSignal[]; requests: ModelRequest[] } {
+): Model & { signals: AbortSignal[]; requests: ModelRequest[]; options: ModelCallOptions[] } {
   const signals: AbortSignal[] = [];
+  const options: ModelCallOptions[] = [];
   const requests: ModelRequest[] = [];
   return {
     name: 'test-model',
     signals,
     requests,
-    call(req, { signal }) {
+    options,
+    call(req, opts) {
+      const { signal } = opts;
+      options.push(opts);
       signals.push(signal);
       requests.push(req);
       const answer = answers[signals.length - 1];
@@ -55,7 +59,7 @@ function start(
   onText?: (text: string, attempt: number) => void,
 ): { parent: TestProbe<ModelCallReport>; ref: ActorRef<ModelCallMsg> } {
   const parent = kit.probe<ModelCallReport>('run');
-  const options = { model, request, step: 2, replyTo: parent.ref };
+  const options = { model, request, runId: 'incident-1', step: 2, replyTo: parent.ref };
   const ref = kit.system.spawn(
     modelCall(onText === undefined ? options : { ...options, onText }),
     'model-2',
@@ -79,6 +83,8 @@ describe('the model-call child', () => {
     parent.expectNoMessage();
     parent.expectTerminated(ref);
     expect(model.requests).toEqual([request]);
+    // The model is told which run and step it answers, so a replay model can find its recording.
+    expect(model.options[0]).toMatchObject({ runId: 'incident-1', step: 2 });
     // Its signal is aborted as it stops, so nothing it started keeps running.
     expect(model.signals[0]?.aborted).toBe(true);
   });

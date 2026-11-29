@@ -1,6 +1,7 @@
 // Type tests: the checks happen in `npm run typecheck`, and vitest runs them as no-ops.
 import type { ActorDef, ActorRef, JsonValue as TroupeJsonValue } from '@kylewillett/troupe';
 import { describe, expectTypeOf, it } from 'vitest';
+import type { Divergence, ReplayResult, ReplayStep } from '../src/evals/index.ts';
 import {
   inMemoryPersistence,
   type PersistentState,
@@ -302,5 +303,17 @@ describe('types', () => {
     expectTypeOf<TimelineToolCall['subRun']>().toEqualTypeOf<
       { readonly agent: string; readonly runId: string } | undefined
     >();
+  });
+});
+
+describe('replay results', () => {
+  it('narrow by kind, and a divergence by its kind', () => {
+    type Diverged = Extract<ReplayResult, { kind: 'diverged' }>;
+    expectTypeOf<Diverged['via']>().toEqualTypeOf<readonly ReplayStep[]>();
+    expectTypeOf<Extract<ReplayResult, { kind: 'matched' }>['report']>().toEqualTypeOf<RunReport>();
+    expectTypeOf<Extract<Divergence, { kind: 'toolResult' }>['now']>().toEqualTypeOf<ToolResult>();
+    expectTypeOf<Divergence['message']>().toEqualTypeOf<string>();
+    expectTypeOf<ModelCallOptions['runId']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<ModelCallOptions['step']>().toEqualTypeOf<number | undefined>();
   });
 });

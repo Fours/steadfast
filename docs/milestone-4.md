@@ -219,8 +219,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | Task | Status | Commit |
 | --- | --- | --- |
 | T1. Troupe: faults and history entries of a scenario's own | Done | 087252c |
-| T2. Recordings | Done | |
-| T3. Replay against a changed agent | Not started | |
+| T2. Recordings | Done | aad8d22 |
+| T3. Replay against a changed agent | Done | |
 | T4. Fault injection on Rehearsal, and planted bugs | Not started | |
 | T5. The eval harness, and the example's evals | Not started | |
 | T6. The evals page and the write-up | Not started | |
@@ -286,11 +286,24 @@ Write [0016](decisions/0016-replay-answers-from-the-recording-until-a-request-de
 
 **Done when** tests cover:
 
-- [ ] Replaying an unchanged agent matches at every step, with the same journal but for timestamps, for a scripted run with sub-runs, approvals and failed attempts
-- [ ] Each change is found at the right step with the right kind: a tool's result, a tool's schema rejecting a recorded input, a tool removed, approval now needed and no longer needed, a budget the run would break, the system prompt, and a tool's description
-- [ ] With `assume: ['system', 'tools']`, a changed system prompt or description replays to the end, and a changed tool result still stops it
-- [ ] A changed sub-agent is found in the sub-run, and reported with the step in the parent that delegated to it
-- [ ] Replay makes no call to any model but the replay model, checked with a model that throws
+- [x] Replaying an unchanged agent matches at every step, with the same journal but for timestamps, for a scripted run with sub-runs, approvals and failed attempts
+- [x] Each change is found at the right step with the right kind: a tool's result, a tool's schema rejecting a recorded input, a tool removed, approval now needed and no longer needed, a budget the run would break, the system prompt, and a tool's description
+- [x] With `assume: ['system', 'tools']`, a changed system prompt or description replays to the end, and a changed tool result still stops it
+- [x] A changed sub-agent is found in the sub-run, and reported with the step in the parent that delegated to it
+- [x] Replay makes no call to any model but the replay model, checked with a model that throws
+
+Notes from T3:
+
+- [0016](decisions/0016-replay-answers-from-the-recording-until-a-request-departs.md) is Proposed, with T3's evidence, and cited in the write-up's "Watching a run" beside 0015 for now. T6 moves both citations to "Evals on replay".
+- **`ModelCallOptions` gains `runId` and `step`**, which the run always passes. They're optional, so code that calls a model directly needn't. The replay model answers by them, and T4's call notes can too.
+- **`replay(recording, agents, { assume? })`** takes `agents[0]` as the root, as `record` does. `assume` takes `'model'` as well as `'system'` and `'tools'`, since a different model's name is a request no recorded response answers. Both results carry `assumed` and `recording`, the replayed tree recorded with the current agents, beyond the spec's sketch. `diverged` also has `via`: the runs above the one that left, root first, with the step in each that delegated.
+- **Twelve `Divergence` kinds**, each with data and a `message` that reads after "left its recording at step 2: ". They are `toolResult`, `inputRejected`, `toolRemoved`, `approvalNeeded`, `approvalNotNeeded`, `budget`, `system`, `tools` (description, input, added, removed or order), `model`, `pastRecording`, `ending` and `transcript`.
+- **Where each is found.** A request's differences, and how the new agent would treat the recorded response, are found in the replay model before it answers, so no tool runs that the recording didn't. A changed tool result is reported at the request that departs, as the Outcome's demo says (step 2 for `query_metrics`), with the call in the data. A delegation's different result is traced into its sub-run. Endings are compared when the root finishes, deepest run first.
+- **Removing a tool or changing its schema changes the specs the model is told about**, so without `assume: ['tools']` the replay stops at step 1 with `tools`. With it, the replay reaches the call and reports `toolRemoved`. A `parse` change isn't in the specs, so it's found at the call.
+- **Pacing.** Virtual time starts at the recorded root's `startedAt`. Each answer and failed attempt comes no sooner than its recorded time from the root's start, so deadlines and approval waits keep their recorded order. Tools take what they take now. T4 adds streaming through the wait.
+- **A person's cancels** are replayed at the recorded time. A sub-run cancelled by its parent's end is left to its parent. A run that ended on the model's failure has it thrown again.
+- **A recording whose root hasn't finished** is refused at once.
+- A tool's failed attempts that don't recur aren't divergences, since the model never saw them. So "the same journal" holds only for tools that behave the same each time.
 
 ### T4. Fault injection on Rehearsal, and planted bugs
 
