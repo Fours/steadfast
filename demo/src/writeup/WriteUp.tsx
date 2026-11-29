@@ -218,6 +218,12 @@ export function WriteUp() {
               <TroupeRecord id="0045" />, rather than copying it: the run view shows what each agent
               did, and Backstage shows the actors doing it, with each restart and its backoff.
             </p>
+            <p>
+              The same view can show a run that isn’t running anywhere. A recording is a copy of a
+              run tree’s journals and of the agents that wrote them, as one JSON value, and each
+              run’s first event holds a hash of what its model was asked, so a recording knows it
+              holds the agent its run ran with <Record id="0015" />.
+            </p>
           </section>
 
           <section id="providers" aria-labelledby="providers-h">

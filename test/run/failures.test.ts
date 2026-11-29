@@ -107,6 +107,8 @@ describe('a model call', () => {
     expect(third - second).toBeGreaterThanOrEqual(2_000);
     expect(third - second).toBeLessThanOrEqual(2_400);
 
+    // Each failure is journaled when the run hears of it, on the agent's clock: here, as soon as
+    // the attempt is made.
     const events = await journalOf(persistence, a);
     expect(attemptsOf(events)).toEqual([
       {
@@ -114,12 +116,14 @@ describe('a model call', () => {
         step: 1,
         target: { kind: 'model' },
         error: { message: 'Rate limited (429)' },
+        failedAt: 0,
       },
       {
         type: 'attemptFailed',
         step: 1,
         target: { kind: 'model' },
         error: { message: 'Rate limited (429)' },
+        failedAt: second,
       },
     ]);
     reporter.expectMessage((m) => m.outcome === 'completed' && m.text === 'Found it.');

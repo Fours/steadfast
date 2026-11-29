@@ -28,7 +28,8 @@
       "@kylewillett/steadfast": ["./src/index.ts"],
       "@kylewillett/steadfast/testkit": ["./src/testkit/index.ts"],
       "@kylewillett/steadfast/anthropic": ["./src/anthropic/index.ts"],
-      "@kylewillett/steadfast/openai": ["./src/openai/index.ts"]
+      "@kylewillett/steadfast/openai": ["./src/openai/index.ts"],
+      "@kylewillett/steadfast/evals": ["./src/evals/index.ts"]
     }
   },
   "include": ["src", "test", "examples", "scripts", "*.config.ts", "demo/vite.config.ts"],

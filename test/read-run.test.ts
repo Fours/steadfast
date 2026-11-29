@@ -178,7 +178,7 @@ describe('readRun', () => {
             callId: 'toolu_1b',
             name: 'query_metrics',
             input: { metric: '5xx' },
-            attempts: [{ seq: 4, error: { message: 'metrics store unavailable' } }],
+            attempts: [{ seq: 4, error: { message: 'metrics store unavailable' }, failedAt: 0 }],
             result: { ok: true, output: { rate: 0.31 } },
             resultSeq: 5,
           },
@@ -187,7 +187,14 @@ describe('readRun', () => {
       {
         step: 2,
         request: expect.any(Object) as never,
-        attempts: [{ seq: 6, error: { message: expect.stringContaining('ate limit') as never } }],
+        attempts: [
+          {
+            seq: 6,
+            error: { message: expect.stringContaining('ate limit') as never },
+            // The step's first call, after the tool's one retry with its seeded backoff.
+            failedAt: 1_125,
+          },
+        ],
         response: SCRIPT[1] as never,
         responseSeq: 7,
         tools: [

@@ -65,6 +65,7 @@ describe('Rate limit', () => {
         step: 1,
         target: { kind: 'model' },
         error: { message: 'Rate limited (429), retry-after: 5 s' },
+        failedAt: expect.any(Number) as never,
       },
     ]);
     // The model-call child is restarted once, after at least the retry-after, not its usual 1 s.
@@ -95,12 +96,14 @@ describe('Tool outage', () => {
         step: 1,
         target: { kind: 'tool', callId: 'toolu_01' },
         error: { message },
+        failedAt: expect.any(Number) as never,
       },
       {
         type: 'attemptFailed',
         step: 1,
         target: { kind: 'tool', callId: 'toolu_01' },
         error: { message },
+        failedAt: expect.any(Number) as never,
       },
     ]);
     expect(triage.find((e) => e.type === 'toolFinished')).toMatchObject({

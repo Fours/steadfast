@@ -9,6 +9,7 @@ const ENTRIES = [
   `${root}src/testkit/index.ts`,
   `${root}src/anthropic/index.ts`,
   `${root}src/openai/index.ts`,
+  `${root}src/evals/index.ts`,
 ];
 
 function documented(symbol: ts.Symbol, checker: ts.TypeChecker): boolean {

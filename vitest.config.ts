@@ -31,6 +31,7 @@ export default defineConfig({
         'src/testkit/index.ts',
         'src/anthropic/index.ts',
         'src/openai/index.ts',
+        'src/evals/index.ts',
         'src/**/*.d.ts',
       ],
       thresholds: { lines: 90 },

@@ -218,8 +218,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. Troupe: faults and history entries of a scenario's own | Done | |
-| T2. Recordings | Not started | |
+| T1. Troupe: faults and history entries of a scenario's own | Done | 087252c |
+| T2. Recordings | Done | |
 | T3. Replay against a changed agent | Not started | |
 | T4. Fault injection on Rehearsal, and planted bugs | Not started | |
 | T5. The eval harness, and the example's evals | Not started | |
@@ -259,12 +259,23 @@ Write [0015](decisions/0015-a-recording-is-a-run-trees-journals-and-its-agents.m
 
 **Done when** tests cover:
 
-- [ ] A recording of a two-level run with an approval folds, with `foldRecording`, to the same timeline `readRun` gives, at every `seq`
-- [ ] `agentHash` changes when the system prompt, a tool's name, description or schema, their order, or the model's name changes, and not when a tool's body or the budget does
-- [ ] `record` refuses an agent whose hash doesn't match its journal, and a journal with no hash records as unchecked
-- [ ] A journal written before this milestone, with no `agentHash` or `failedAt`, still folds and records
-- [ ] A recording survives `JSON.stringify` and `JSON.parse` unchanged, and `foldRecording` refuses a `format` it doesn't know
-- [ ] The run view's store, given `foldRecording` as `read`, shows a recorded run with no live system
+- [x] A recording of a two-level run with an approval folds, with `foldRecording`, to the same timeline `readRun` gives, at every `seq`
+- [x] `agentHash` changes when the system prompt, a tool's name, description or schema, their order, or the model's name changes, and not when a tool's body or the budget does
+- [x] `record` refuses an agent whose hash doesn't match its journal, and a journal with no hash records as unchecked
+- [x] A journal written before this milestone, with no `agentHash` or `failedAt`, still folds and records
+- [x] A recording survives `JSON.stringify` and `JSON.parse` unchanged, and `foldRecording` refuses a `format` it doesn't know
+- [x] The run view's store, given `foldRecording` as `read`, shows a recorded run with no live system
+
+Notes from T2:
+
+- [0015](decisions/0015-a-recording-is-a-run-trees-journals-and-its-agents.md) is Proposed, with T2's evidence. It's cited for now in the write-up's "Watching a run", since `test/demo/records.test.ts` needs every record cited. T6 moves the citation to "Evals on replay".
+- **`/evals` is an entry point now**, in `package.json`, `tsconfig.json`'s paths and `test/package.test.ts`'s lists, since the example imports `record` by name from `dist/`. It exports `agentHash`, `record`, `foldRecording`, `recordedAgents`, and the `Recording`, `RecordedRun`, `AgentSpec`, `RecordedTool` and `RecordOptions` types. T7 still adds the changelog, the README and the check that the main entry and `/testkit` load no Rehearsal. The demo's Vite alias for it waits for T6.
+- **`recordedAgents(recording)`** is new to the design: stand-in agents built from the specs, which `foldRecording` folds through, and which the run view's store takes as its `agents`. Their models, tools and journals refuse to be used.
+- **`record(agents, runId, { unchecked? })`** takes `agents[0]` as the root and finds sub-agents through its delegations, so a case's list can be passed as it is. Agents the tree doesn't reach aren't recorded. Every agent the tree can reach is, even one with no run yet, and so is a sub-run whose journal is still empty.
+- **An `AgentSpec`** is name, model name, hash, `unchecked?`, system prompt, budget and tools. Each tool keeps its name, description, input schema, idempotence, timeout, `needsApproval` (`true`, `false` or `'byInput'`), `approvalTimeoutMs` and `delegatesTo` by name.
+- **The hash** is 16 hex digits with no algorithm prefix, computed once per agent. `foldRecording` is synchronous, and the store's `read` wraps it in a promise.
+- `failedAt` is in `TimelineAttempt` too. The run view doesn't show a failed attempt's wait yet: that's for T6's run view on a seed's journal.
+- `npm run example -- --record <file>` writes the tree's recording once the run finishes, and `example:check` checks that the file folds to a completed run.
 
 ### T3. Replay against a changed agent
 

@@ -12,12 +12,14 @@
 //   npm run example -- --show incident-4211      print the tree from its journals, with no model calls
 //   npm run example -- --model anthropic         run on Claude (needs ANTHROPIC_API_KEY)
 //   npm run example -- --model openai            run on OpenAI (needs OPENAI_API_KEY and OPENAI_MODEL)
+//   npm run example -- --record <file>           once the run finishes, write the tree's recording
 //
 // Run it again after a crash and it resumes from the journals: the same command starts a run and
 // recovers one. Steps are counted across the tree in the order they finish, so `--cancel-after 2`
 // lands while the log analyst is working, and `--crash-after 3` crashes inside it.
 
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -31,6 +33,7 @@ import {
   type RunHandle,
   type TimelineToolCall,
 } from '@kylewillett/steadfast';
+import { record } from '@kylewillett/steadfast/evals';
 import { scriptedModel } from '@kylewillett/steadfast/testkit';
 import { incidentAgents, INPUT } from './incident/agents.ts';
 import { waitingApprovals } from './incident/narrate.ts';
@@ -55,6 +58,7 @@ const { values } = parseArgs({
     'crash-during': { type: 'string' },
     'cancel-after': { type: 'string' },
     show: { type: 'string' },
+    record: { type: 'string' },
   },
 });
 
@@ -264,6 +268,13 @@ const handle: RunHandle = startRun(system, triage, RUN_ID, {
 const report = await handle.done;
 prompt?.close();
 await system.terminate();
+if (values.record !== undefined) {
+  // The run is in its journals, so the recording is read from them, as anyone else would read it.
+  const file = resolve(values.record);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(await record([triage, analyst], RUN_ID), null, 2)}\n`);
+  console.log(`recorded ${RUN_ID} to ${file}`);
+}
 persistence.close();
 // The narration has shown how the run finished, unless it finished in an earlier process.
 if (before.state.phase === 'finished') console.log(report.text);

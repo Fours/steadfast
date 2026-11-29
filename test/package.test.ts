@@ -124,11 +124,16 @@ const OPENAI_TYPES = [
   'OpenAIStreamEvent',
 ];
 
+// Milestone 4's /evals. T7 reviews it before 0.2.0.
+const EVALS_VALUES = ['agentHash', 'foldRecording', 'record', 'recordedAgents'];
+const EVALS_TYPES = ['AgentSpec', 'RecordOptions', 'RecordedRun', 'RecordedTool', 'Recording'];
+
 const ENTRY_POINTS = {
   main: { specifier: '@kylewillett/steadfast', dts: 'dist/index.d.ts' },
   testkit: { specifier: '@kylewillett/steadfast/testkit', dts: 'dist/testkit/index.d.ts' },
   anthropic: { specifier: '@kylewillett/steadfast/anthropic', dts: 'dist/anthropic/index.d.ts' },
   openai: { specifier: '@kylewillett/steadfast/openai', dts: 'dist/openai/index.d.ts' },
+  evals: { specifier: '@kylewillett/steadfast/evals', dts: 'dist/evals/index.d.ts' },
 } as const;
 type Entry = keyof typeof ENTRY_POINTS;
 const ENTRIES = Object.keys(ENTRY_POINTS) as Entry[];
@@ -138,6 +143,7 @@ const EXPECTED: Record<Entry, { values: string[]; types: string[] }> = {
   testkit: { values: TESTKIT_VALUES, types: TESTKIT_TYPES },
   anthropic: { values: ANTHROPIC_VALUES, types: ANTHROPIC_TYPES },
   openai: { values: OPENAI_VALUES, types: OPENAI_TYPES },
+  evals: { values: EVALS_VALUES, types: EVALS_TYPES },
 };
 
 const sorted = (names: Iterable<string>) => [...names].sort((a, b) => a.localeCompare(b));
@@ -219,6 +225,7 @@ describe('the built package', () => {
       urls.filter((url) => /\/dist\/(anthropic|openai)\//.test(url));
     expect(adapters(loadedBy(ENTRY_POINTS.main.specifier))).toEqual([]);
     expect(adapters(loadedBy(ENTRY_POINTS.testkit.specifier))).toEqual([]);
+    expect(adapters(loadedBy(ENTRY_POINTS.evals.specifier))).toEqual([]);
     expect(
       adapters(loadedBy(ENTRY_POINTS.anthropic.specifier)).every((u) => u.includes('/anthropic/')),
     ).toBe(true);

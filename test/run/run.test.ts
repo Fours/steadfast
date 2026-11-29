@@ -1,5 +1,6 @@
 import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { agentHash } from '../../src/evals/index.ts';
 import type { JsonValue, ModelResponse, RunEvent, Turn } from '../../src/index.ts';
 import {
   callTool,
@@ -49,7 +50,14 @@ describe('a run', () => {
     await kit.settle();
 
     expect(await journalOf(recorded.persistence, a)).toEqual<RunEvent[]>([
-      { type: 'runStarted', agent: 'triage', model: 'scripted', input: INPUT, startedAt: 1_700 },
+      {
+        type: 'runStarted',
+        agent: 'triage',
+        model: 'scripted',
+        input: INPUT,
+        startedAt: 1_700,
+        agentHash: agentHash(a),
+      },
       { type: 'modelResponded', step: 1, response: answer },
       { type: 'runFinished', outcome: 'completed', text: 'The cause is a bad deploy.' },
     ]);

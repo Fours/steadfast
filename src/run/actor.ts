@@ -34,6 +34,7 @@ import {
   TIMEOUT_BY,
   timedOut,
 } from './approvals.js';
+import { agentHash } from './fingerprint.js';
 import { requestOf, toolSpecsOf } from './request.js';
 import { continues, finalText, initialState, onEvent, outcomeOf } from './state.js';
 import {
@@ -486,6 +487,7 @@ export function runActor(
     input,
     startedAt: agent.clock(),
     ...(limits === undefined ? {} : { limits: { ...limits } satisfies RunLimits }),
+    agentHash: agentHash(agent),
   });
 
   const onCommand = (state: RunState, msg: RunMsg, ctx: Ctx): Effect<RunEvent, RunState> => {
@@ -678,6 +680,7 @@ export function runActor(
           step: msg.step,
           target,
           error: msg.error,
+          failedAt: agent.clock(),
         };
         const count = (state.attempts[attemptKey(msg.step, target)] ?? 0) + 1;
         if (!attemptsRunOut(agent.budget, count)) return persist(ctx, failed);

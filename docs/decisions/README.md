@@ -34,3 +34,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0012](0012-the-run-view-reads-progress-and-journals.md) | The run view is built from progress and journals alone, only watches, and sits beside Backstage | Accepted | 3 |
 | [0013](0013-the-demo-runs-the-package-in-the-browser.md) | The demo runs the real package in the browser, on scripted models paced on virtual time, with no backend and no key | Accepted | 3 |
 | [0014](0014-publish-from-ci-with-provenance.md) | Releases are published from CI with trusted publishing and provenance, from 0.1.0, with Troupe's peer range tested at both ends | Accepted | 3 |
+| [0015](0015-a-recording-is-a-run-trees-journals-and-its-agents.md) | A recording is a run tree's journals and the agents they ran with, checked by a hash journaled in `runStarted` | Proposed | 4 |

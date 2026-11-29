@@ -3,7 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { foldRecording, type Recording } from '@kylewillett/steadfast/evals';
 
 const MAIN = fileURLToPath(new URL('../examples/incident-triage/main.ts', import.meta.url));
 const CRASHED = 137;
@@ -180,6 +182,28 @@ check('a finished run reports again, and calls nothing', () => {
   assert.match(again.out, /has already finished/);
   assert.deepEqual(narration(again.out), []);
   assert.match(again.out, /reported: completed$/m);
+});
+
+check('--record writes the tree as a recording, which folds with no journal', () => {
+  const file = fileURLToPath(new URL('../.steadfast/incident-4211.json', import.meta.url));
+  const run = example('--approve', 'yes', '--record', file);
+  assert.equal(run.status, 0, run.out);
+  assert.match(run.out, /^recorded incident-4211 to /m);
+  const recording = JSON.parse(readFileSync(file, 'utf8')) as Recording;
+  assert.deepEqual(
+    recording.runs.map((r) => r.runId),
+    ['incident-4211', ANALYST],
+  );
+  // This run's journals hold the hash of the agents that recorded them.
+  assert.deepEqual(
+    recording.agents.map((a) => [a.name, a.unchecked]),
+    [
+      ['triage', undefined],
+      ['log-analyst', undefined],
+    ],
+  );
+  assert.equal(foldRecording(recording, 'incident-4211').state.outcome, 'completed');
+  assert.equal(foldRecording(recording, ANALYST).state.outcome, 'completed');
 });
 
 check(

@@ -20,6 +20,7 @@ export const RECORDS = {
   '0012': '0012-the-run-view-reads-progress-and-journals',
   '0013': '0013-the-demo-runs-the-package-in-the-browser',
   '0014': '0014-publish-from-ci-with-provenance',
+  '0015': '0015-a-recording-is-a-run-trees-journals-and-its-agents',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

@@ -1,0 +1,6 @@
+// The /evals entry point (milestone 4): recordings of run trees, to read, replay and rehearse them
+// with no model and no live system.
+export { agentHash } from '../run/fingerprint.js';
+export { foldRecording, recordedAgents } from './fold-recording.js';
+export { record, type RecordOptions } from './record.js';
+export type { AgentSpec, RecordedRun, RecordedTool, Recording } from './recording.js';

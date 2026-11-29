@@ -35,6 +35,11 @@ export interface TimelineAttempt {
   readonly seq: number;
   /** Why the attempt failed. */
   readonly error: StepError;
+  /**
+   * When the run heard of the failure, in ms on the agent's clock. Missing in a journal from
+   * before milestone 4.
+   */
+  readonly failedAt?: number;
 }
 
 /** The sub-run a delegation started: its agent's name and its run id. */
@@ -318,7 +323,11 @@ function stepsOf(
       }
       case 'attemptFailed': {
         const draft = stepFor(event.step);
-        const attempt = { seq, error: event.error };
+        const attempt: TimelineAttempt = {
+          seq,
+          error: event.error,
+          ...(event.failedAt === undefined ? {} : { failedAt: event.failedAt }),
+        };
         if (event.target.kind === 'model') draft.attempts.push(attempt);
         else toolFor(draft, event.target.callId).attempts.push(attempt);
         break;

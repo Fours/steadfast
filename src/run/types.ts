@@ -54,6 +54,12 @@ export type RunEvent =
       readonly startedAt: number;
       /** The limits the run was started with. Missing when there were none. */
       readonly limits?: RunLimits;
+      /**
+       * A fingerprint of what the run's model calls are built from: the model's name, the system
+       * prompt and the tools the model is told about (decision 0015). Missing in a journal from
+       * before milestone 4.
+       */
+      readonly agentHash?: string;
     }
   | { readonly type: 'modelResponded'; readonly step: number; readonly response: ModelResponse }
   | {
@@ -69,6 +75,11 @@ export type RunEvent =
       readonly step: number;
       readonly target: StepTarget;
       readonly error: StepError;
+      /**
+       * Wall-clock ms from the agent's clock, when the run heard of the failure, so a recording keeps
+       * how long a failed attempt took. Missing in a journal from before milestone 4.
+       */
+      readonly failedAt?: number;
     }
   /**
    * A call needs a person's approval, journaled with the response that made it, so the wait

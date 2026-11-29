@@ -9,6 +9,7 @@ import {
 } from '@kylewillett/troupe/persistence';
 import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
+import { agentHash } from '../../src/evals/index.ts';
 import {
   agent,
   delegate,
@@ -151,6 +152,7 @@ describe('delegation', () => {
         input: TASK,
         startedAt: 0,
         limits: { depthLeft: 2 },
+        agentHash: agentHash(a),
       },
       {
         type: 'modelResponded',

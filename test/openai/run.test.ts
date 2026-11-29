@@ -3,6 +3,7 @@
 // journal holds and what each request sends are the Responses API's shapes.
 import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { agentHash } from '../../src/evals/index.ts';
 import type { JsonValue, RunEvent } from '../../src/index.ts';
 import { openaiModel } from '../../src/openai/index.ts';
 import {
@@ -69,6 +70,7 @@ describe('a run on openaiModel', () => {
         model: 'openai:gpt-5.6',
         input: INPUT,
         startedAt: 1_700,
+        agentHash: agentHash(a),
       },
       {
         type: 'modelResponded',
