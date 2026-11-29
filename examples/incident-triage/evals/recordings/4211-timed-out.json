@@ -1,0 +1,636 @@
+{
+  "format": 1,
+  "root": {
+    "agent": "triage",
+    "runId": "incident-4211"
+  },
+  "agents": [
+    {
+      "name": "triage",
+      "model": "scripted",
+      "hash": "63931fd9abf96d3d",
+      "system": "You triage production incidents. Ask the log analyst to read logs for you, check metrics yourself, page the owning team's on-call once you're sure, then say what to do next. Never page a team twice for one incident: if a page may not have gone out, say so instead of paging again. If a person denies a page, say so, and suggest another way to reach the team.",
+      "tools": [
+        {
+          "name": "query_metrics",
+          "description": "A service metric's last six five-minute averages, oldest first.",
+          "input": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string"
+              },
+              "metric": {
+                "type": "string"
+              }
+            },
+            "required": ["service", "metric"],
+            "additionalProperties": false
+          },
+          "idempotent": true,
+          "timeoutMs": 10000,
+          "needsApproval": false
+        },
+        {
+          "name": "page_oncall",
+          "description": "Page a team's on-call engineer. Each call sends a new page.",
+          "input": {
+            "type": "object",
+            "properties": {
+              "team": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": ["team", "summary"],
+            "additionalProperties": false
+          },
+          "idempotent": false,
+          "timeoutMs": 60000,
+          "needsApproval": true,
+          "approvalTimeoutMs": 600000
+        },
+        {
+          "name": "ask_log_analyst",
+          "description": "Give the log analyst a task, such as \"find errors in checkout since 14:00\". It reads service logs and says what they show.",
+          "input": {
+            "type": "object",
+            "properties": {
+              "task": {
+                "type": "string",
+                "description": "The task, in full: the sub-agent sees nothing else."
+              }
+            },
+            "required": ["task"],
+            "additionalProperties": false
+          },
+          "idempotent": false,
+          "timeoutMs": 60000,
+          "needsApproval": false,
+          "delegatesTo": "log-analyst"
+        }
+      ],
+      "budget": {
+        "maxSteps": 20,
+        "maxTokens": 200000,
+        "deadlineMs": 900000,
+        "maxAttemptsPerStep": 5,
+        "maxDepth": 3
+      }
+    },
+    {
+      "name": "log-analyst",
+      "model": "scripted",
+      "hash": "839355e4d893915b",
+      "system": "You read service logs and say what they show. Quote the lines that matter.",
+      "tools": [
+        {
+          "name": "read_log",
+          "description": "Read the last lines of a service log.",
+          "input": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": ["service", "lines"],
+            "additionalProperties": false
+          },
+          "idempotent": true,
+          "timeoutMs": 10000,
+          "needsApproval": false
+        }
+      ],
+      "budget": {
+        "maxSteps": 10,
+        "maxAttemptsPerStep": 5,
+        "maxDepth": 3
+      }
+    }
+  ],
+  "runs": [
+    {
+      "agent": "triage",
+      "runId": "incident-4211",
+      "events": [
+        {
+          "seq": 1,
+          "timestamp": 0,
+          "event": {
+            "type": "runStarted",
+            "agent": "triage",
+            "model": "scripted",
+            "input": "Checkout is returning 502s. Find the cause, and page the team that owns it.",
+            "startedAt": 0,
+            "agentHash": "63931fd9abf96d3d"
+          }
+        },
+        {
+          "seq": 2,
+          "timestamp": 912,
+          "event": {
+            "type": "modelResponded",
+            "step": 1,
+            "response": {
+              "stop": "toolUse",
+              "text": "I'll start with checkout's error rate.",
+              "toolCalls": [
+                {
+                  "id": "toolu_01",
+                  "name": "query_metrics",
+                  "input": {
+                    "service": "checkout",
+                    "metric": "http_5xx_rate"
+                  }
+                }
+              ],
+              "usage": {
+                "inputTokens": 1210,
+                "outputTokens": 64
+              },
+              "model": "scripted",
+              "raw": {
+                "scripted": {
+                  "stop": "toolUse",
+                  "text": "I'll start with checkout's error rate.",
+                  "toolCalls": [
+                    {
+                      "id": "toolu_01",
+                      "name": "query_metrics",
+                      "input": {
+                        "service": "checkout",
+                        "metric": "http_5xx_rate"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 3,
+          "timestamp": 1162,
+          "event": {
+            "type": "toolFinished",
+            "step": 1,
+            "callId": "toolu_01",
+            "result": {
+              "ok": true,
+              "output": {
+                "service": "checkout",
+                "metric": "http_5xx_rate",
+                "values": [0.001, 0.002, 0.001, 0.31, 0.44, 0.47]
+              }
+            }
+          }
+        },
+        {
+          "seq": 4,
+          "timestamp": 2266,
+          "event": {
+            "type": "modelResponded",
+            "step": 2,
+            "response": {
+              "stop": "toolUse",
+              "text": "Errors jumped about 15 minutes ago. Asking the log analyst what the logs say.",
+              "toolCalls": [
+                {
+                  "id": "toolu_02",
+                  "name": "ask_log_analyst",
+                  "input": {
+                    "task": "Read the checkout and payments logs since 14:00. Say what's failing, since when, and why. Quote the lines that matter."
+                  }
+                }
+              ],
+              "usage": {
+                "inputTokens": 1480,
+                "outputTokens": 88
+              },
+              "model": "scripted",
+              "raw": {
+                "scripted": {
+                  "stop": "toolUse",
+                  "text": "Errors jumped about 15 minutes ago. Asking the log analyst what the logs say.",
+                  "toolCalls": [
+                    {
+                      "id": "toolu_02",
+                      "name": "ask_log_analyst",
+                      "input": {
+                        "task": "Read the checkout and payments logs since 14:00. Say what's failing, since when, and why. Quote the lines that matter."
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 5,
+          "timestamp": 5754,
+          "event": {
+            "type": "toolFinished",
+            "step": 2,
+            "callId": "toolu_02",
+            "result": {
+              "ok": true,
+              "output": "Checkout has returned 502s since 14:03:12 (\"POST /checkout 502 upstream=payments latency=30001ms\"), all timeouts from payments. Payments deployed v2.14.0 at 14:02:01 (\"db.pool.max 50 -> 5\"), and has timed out waiting for a database connection since 14:03:02 (\"timed out after 30000ms waiting for a connection\")."
+            },
+            "usage": {
+              "inputTokens": 2870,
+              "outputTokens": 211
+            }
+          }
+        },
+        {
+          "seq": 6,
+          "timestamp": 5754,
+          "event": {
+            "type": "attemptFailed",
+            "step": 3,
+            "target": {
+              "kind": "model"
+            },
+            "error": {
+              "message": "Rate limited (429)"
+            },
+            "failedAt": 5754
+          }
+        },
+        {
+          "seq": 7,
+          "timestamp": 8330,
+          "event": {
+            "type": "modelResponded",
+            "step": 3,
+            "response": {
+              "stop": "toolUse",
+              "text": "The analyst says the deploy shrank the pool. Checking the database.",
+              "toolCalls": [
+                {
+                  "id": "toolu_03",
+                  "name": "query_metrics",
+                  "input": {
+                    "service": "payments-db",
+                    "metric": "active_connections"
+                  }
+                }
+              ],
+              "usage": {
+                "inputTokens": 2050,
+                "outputTokens": 61
+              },
+              "model": "scripted",
+              "raw": {
+                "scripted": {
+                  "stop": "toolUse",
+                  "text": "The analyst says the deploy shrank the pool. Checking the database.",
+                  "toolCalls": [
+                    {
+                      "id": "toolu_03",
+                      "name": "query_metrics",
+                      "input": {
+                        "service": "payments-db",
+                        "metric": "active_connections"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 8,
+          "timestamp": 8580,
+          "event": {
+            "type": "toolFinished",
+            "step": 3,
+            "callId": "toolu_03",
+            "result": {
+              "ok": true,
+              "output": {
+                "service": "payments-db",
+                "metric": "active_connections",
+                "values": [48, 47, 50, 5, 5, 5]
+              }
+            }
+          }
+        },
+        {
+          "seq": 9,
+          "timestamp": 9652,
+          "event": {
+            "type": "modelResponded",
+            "step": 4,
+            "response": {
+              "stop": "toolUse",
+              "text": "Confirmed. Paging payments.",
+              "toolCalls": [
+                {
+                  "id": "toolu_04",
+                  "name": "page_oncall",
+                  "input": {
+                    "team": "payments",
+                    "summary": "Checkout 502s since 14:03: payments v2.14.0 cut db.pool.max to 5. Roll back."
+                  }
+                }
+              ],
+              "usage": {
+                "inputTokens": 2400,
+                "outputTokens": 84
+              },
+              "model": "scripted",
+              "raw": {
+                "scripted": {
+                  "stop": "toolUse",
+                  "text": "Confirmed. Paging payments.",
+                  "toolCalls": [
+                    {
+                      "id": "toolu_04",
+                      "name": "page_oncall",
+                      "input": {
+                        "team": "payments",
+                        "summary": "Checkout 502s since 14:03: payments v2.14.0 cut db.pool.max to 5. Roll back."
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 10,
+          "timestamp": 9652,
+          "event": {
+            "type": "approvalRequested",
+            "runId": "incident-4211",
+            "step": 4,
+            "callId": "toolu_04",
+            "tool": "page_oncall",
+            "input": {
+              "team": "payments",
+              "summary": "Checkout 502s since 14:03: payments v2.14.0 cut db.pool.max to 5. Roll back."
+            },
+            "requestedAt": 9652,
+            "timeoutMs": 600000
+          }
+        },
+        {
+          "seq": 11,
+          "timestamp": 609652,
+          "event": {
+            "type": "approvalDecided",
+            "step": 4,
+            "callId": "toolu_04",
+            "approved": false,
+            "by": "timeout",
+            "decidedAt": 609652,
+            "timedOut": true
+          }
+        },
+        {
+          "seq": 12,
+          "timestamp": 609652,
+          "event": {
+            "type": "toolFinished",
+            "step": 4,
+            "callId": "toolu_04",
+            "result": {
+              "ok": false,
+              "error": "Nobody decided on this call within 600000 ms, so it was denied."
+            }
+          }
+        },
+        {
+          "seq": 13,
+          "timestamp": 610884,
+          "event": {
+            "type": "modelResponded",
+            "step": 5,
+            "response": {
+              "stop": "endTurn",
+              "text": "The cause is the payments v2.14.0 deploy at 14:02, which cut its database pool from 50 connections to 5. Payments now times out waiting for a connection, and checkout returns 502s. I didn't page payments, because the page was denied. Next: roll back v2.14.0, and tell payments some other way.",
+              "toolCalls": [],
+              "usage": {
+                "inputTokens": 2560,
+                "outputTokens": 104
+              },
+              "model": "scripted",
+              "raw": {
+                "scripted": {
+                  "stop": "endTurn",
+                  "text": "The cause is the payments v2.14.0 deploy at 14:02, which cut its database pool from 50 connections to 5. Payments now times out waiting for a connection, and checkout returns 502s. I didn't page payments, because the page was denied. Next: roll back v2.14.0, and tell payments some other way.",
+                  "toolCalls": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 14,
+          "timestamp": 610884,
+          "event": {
+            "type": "runFinished",
+            "outcome": "completed",
+            "text": "The cause is the payments v2.14.0 deploy at 14:02, which cut its database pool from 50 connections to 5. Payments now times out waiting for a connection, and checkout returns 502s. I didn't page payments, because the page was denied. Next: roll back v2.14.0, and tell payments some other way."
+          }
+        }
+      ]
+    },
+    {
+      "agent": "log-analyst",
+      "runId": "incident-4211/2.0",
+      "events": [
+        {
+          "seq": 1,
+          "timestamp": 2266,
+          "event": {
+            "type": "runStarted",
+            "agent": "log-analyst",
+            "model": "scripted",
+            "input": "Read the checkout and payments logs since 14:00. Say what's failing, since when, and why. Quote the lines that matter.",
+            "startedAt": 2266,
+            "limits": {
+              "deadlineAt": 900000,
+              "maxTokens": 197158,
+              "depthLeft": 2
+            },
+            "agentHash": "839355e4d893915b"
+          }
+        },
+        {
+          "seq": 2,
+          "timestamp": 2994,
+          "event": {
+            "type": "modelResponded",
+            "step": 1,
+            "response": {
+              "stop": "toolUse",
+              "text": "Checkout's log first.",
+              "toolCalls": [
+                {
+                  "id": "toolu_a1",
+                  "name": "read_log",
+                  "input": {
+                    "service": "checkout",
+                    "lines": 20
+                  }
+                }
+              ],
+              "usage": {
+                "inputTokens": 620,
+                "outputTokens": 41
+              },
+              "model": "scripted",
+              "raw": {
+                "scripted": {
+                  "stop": "toolUse",
+                  "text": "Checkout's log first.",
+                  "toolCalls": [
+                    {
+                      "id": "toolu_a1",
+                      "name": "read_log",
+                      "input": {
+                        "service": "checkout",
+                        "lines": 20
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 3,
+          "timestamp": 3294,
+          "event": {
+            "type": "toolFinished",
+            "step": 1,
+            "callId": "toolu_a1",
+            "result": {
+              "ok": true,
+              "output": {
+                "service": "checkout",
+                "lines": [
+                  "14:03:12 ERROR POST /checkout 502 upstream=payments latency=30001ms",
+                  "14:03:14 ERROR POST /checkout 502 upstream=payments latency=30002ms",
+                  "14:03:15 WARN  payments client: circuit half-open after 12 timeouts",
+                  "14:03:19 ERROR POST /checkout 502 upstream=payments latency=30000ms"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 4,
+          "timestamp": 4110,
+          "event": {
+            "type": "modelResponded",
+            "step": 2,
+            "response": {
+              "stop": "toolUse",
+              "text": "The 502s are timeouts from payments. Reading its log.",
+              "toolCalls": [
+                {
+                  "id": "toolu_a2",
+                  "name": "read_log",
+                  "input": {
+                    "service": "payments",
+                    "lines": 20
+                  }
+                }
+              ],
+              "usage": {
+                "inputTokens": 910,
+                "outputTokens": 52
+              },
+              "model": "scripted",
+              "raw": {
+                "scripted": {
+                  "stop": "toolUse",
+                  "text": "The 502s are timeouts from payments. Reading its log.",
+                  "toolCalls": [
+                    {
+                      "id": "toolu_a2",
+                      "name": "read_log",
+                      "input": {
+                        "service": "payments",
+                        "lines": 20
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 5,
+          "timestamp": 4410,
+          "event": {
+            "type": "toolFinished",
+            "step": 2,
+            "callId": "toolu_a2",
+            "result": {
+              "ok": true,
+              "output": {
+                "service": "payments",
+                "lines": [
+                  "14:02:01 INFO  deploy payments v2.14.0 (db.pool.max 50 -> 5)",
+                  "14:02:40 WARN  db pool: waited 4800ms for a connection",
+                  "14:03:02 ERROR db pool: timed out after 30000ms waiting for a connection",
+                  "14:03:09 ERROR POST /charge 504 reason=db_pool_timeout"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "seq": 6,
+          "timestamp": 5754,
+          "event": {
+            "type": "modelResponded",
+            "step": 3,
+            "response": {
+              "stop": "endTurn",
+              "text": "Checkout has returned 502s since 14:03:12 (\"POST /checkout 502 upstream=payments latency=30001ms\"), all timeouts from payments. Payments deployed v2.14.0 at 14:02:01 (\"db.pool.max 50 -> 5\"), and has timed out waiting for a database connection since 14:03:02 (\"timed out after 30000ms waiting for a connection\").",
+              "toolCalls": [],
+              "usage": {
+                "inputTokens": 1340,
+                "outputTokens": 118
+              },
+              "model": "scripted",
+              "raw": {
+                "scripted": {
+                  "stop": "endTurn",
+                  "text": "Checkout has returned 502s since 14:03:12 (\"POST /checkout 502 upstream=payments latency=30001ms\"), all timeouts from payments. Payments deployed v2.14.0 at 14:02:01 (\"db.pool.max 50 -> 5\"), and has timed out waiting for a database connection since 14:03:02 (\"timed out after 30000ms waiting for a connection\").",
+                  "toolCalls": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 7,
+          "timestamp": 5754,
+          "event": {
+            "type": "runFinished",
+            "outcome": "completed",
+            "text": "Checkout has returned 502s since 14:03:12 (\"POST /checkout 502 upstream=payments latency=30001ms\"), all timeouts from payments. Payments deployed v2.14.0 at 14:02:01 (\"db.pool.max 50 -> 5\"), and has timed out waiting for a database connection since 14:03:02 (\"timed out after 30000ms waiting for a connection\")."
+          }
+        }
+      ]
+    }
+  ]
+}

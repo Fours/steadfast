@@ -1,0 +1,135 @@
+// Rehearses the incident-triage example's recorded cases, and hunts its planted bugs, on as many
+// seeds as you like (milestone 4, T4, decision 0017). CI runs 200 seeds a case and 500 a bug in
+// `npm test`. This runs more on demand, against dist/: `npm run rehearse` builds first.
+//
+//   npm run rehearse                                every case on seeds 1..200
+//   npm run rehearse -- --seeds 10000 --from 1      more seeds
+//   npm run rehearse -- --case 4211-approved        one case
+//   npm run rehearse -- --plant retry-unsafe-tool   hunt one planted bug (or --plant all)
+//   npm run rehearse -- --case 4211-approved --replay '<line>'   replay one run's line
+//
+// Exits 1 if a case fails a seed, or a planted bug isn't found by its invariant.
+
+import { parseArgs } from 'node:util';
+import { rehearse, replay, type Scenario } from '@kylewillett/troupe/rehearsal';
+import {
+  caseAgents,
+  CASES,
+  recordCase,
+  type CaseName,
+} from '../examples/incident-triage/evals/cases.ts';
+import { INVARIANTS } from '../dist/evals/invariants.js';
+import { rehearseRun, rehearseRunWith } from '../dist/evals/rehearse-run.js';
+import { PLANTS, type Plant } from '../dist/internal/plants.js';
+import { readFileSync } from 'node:fs';
+import type { Recording } from '@kylewillett/steadfast/evals';
+
+const { values } = parseArgs({
+  options: {
+    seeds: { type: 'string', default: '200' },
+    from: { type: 'string', default: '1' },
+    case: { type: 'string' },
+    plant: { type: 'string' },
+    replay: { type: 'string' },
+  },
+});
+
+function fail(message: string): never {
+  console.error(message);
+  process.exit(2);
+}
+
+const count = Number(values.seeds);
+const from = Number(values.from);
+if (!Number.isInteger(count) || count < 1) fail('--seeds takes a number of seeds, from 1');
+if (!Number.isInteger(from) || from < 1) fail('--from takes a seed, from 1');
+const names: readonly CaseName[] = values.case === undefined ? CASES : [values.case as CaseName];
+for (const name of names)
+  if (!CASES.includes(name)) fail(`--case takes one of ${CASES.join(', ')}`);
+const plants: readonly Plant[] =
+  values.plant === undefined
+    ? []
+    : values.plant === 'all'
+      ? (Object.keys(PLANTS) as Plant[])
+      : [values.plant as Plant];
+for (const p of plants)
+  if (!(p in PLANTS)) fail(`--plant takes all, or one of ${Object.keys(PLANTS).join(', ')}`);
+
+/** A planted bug's hunt has its case: a deadline that fires, for `ignore-deadline`. */
+const DEADLINE_MS = 120_000;
+
+function load(name: CaseName): Recording {
+  const file = new URL(
+    `../examples/incident-triage/evals/recordings/${name}.json`,
+    import.meta.url,
+  );
+  return JSON.parse(readFileSync(file, 'utf8')) as Recording;
+}
+
+async function scenarioFor(plant?: Plant): Promise<Scenario> {
+  if (plant === 'ignore-deadline') {
+    const recording = await recordCase('4211-timed-out', { deadlineMs: DEADLINE_MS });
+    return rehearseRunWith(
+      { recording, agents: caseAgents({ deadlineMs: DEADLINE_MS }) },
+      { plant },
+    );
+  }
+  const recording = load(names[0] ?? '4211-approved');
+  const agents = caseAgents();
+  return plant === undefined
+    ? rehearseRun({ recording, agents })
+    : rehearseRunWith({ recording, agents }, { plant });
+}
+
+let failed = false;
+
+if (values.replay !== undefined) {
+  const s = await scenarioFor(plants[0]);
+  const result = await replay(s, values.replay);
+  console.log(result.message);
+  process.exit(result.reproduced ? 0 : 1);
+}
+
+if (plants.length === 0) {
+  for (const name of names) {
+    const started = performance.now();
+    const s = rehearseRun({ recording: load(name), agents: caseAgents() });
+    const report = await rehearse(s, { seeds: { from, count }, determinismEvery: 100 });
+    const ms = Math.round(performance.now() - started);
+    console.log(
+      `${name}: ${String(report.seeds)} seeds in ${String(ms)} ms, ${String(report.failures.length)} failures, ` +
+        `${String(report.expected)} ended as expected, ${String(report.nondeterministic.length)} not deterministic`,
+    );
+    for (const f of report.failures) {
+      console.log(`  seed ${String(f.seed)} fails ${f.invariant}: ${f.shrunk.violation.message}`);
+      console.log(
+        `  shrunk to ${String(f.shrunk.plan.length)} faults: ${JSON.stringify(f.shrunk.plan)}`,
+      );
+      console.log(`  replay: ${f.replay}`);
+    }
+    if (report.failures.length > 0 || report.nondeterministic.length > 0) failed = true;
+  }
+}
+
+for (const plant of plants) {
+  const invariant = PLANTS[plant];
+  const report = await rehearse(await scenarioFor(plant), {
+    seeds: { from, count },
+    ignore: INVARIANTS.filter((i) => i !== invariant),
+    maxFailures: 1,
+  });
+  const [f] = report.failures;
+  if (f === undefined) {
+    console.log(`${plant}: not found by ${invariant} in ${String(count)} seeds`);
+    failed = true;
+    continue;
+  }
+  console.log(`${plant}: seed ${String(f.seed)} fails ${invariant}: ${f.shrunk.violation.message}`);
+  console.log(
+    `  shrunk from ${String(f.plan.length)} faults to ${String(f.shrunk.plan.length)}: ${JSON.stringify(f.shrunk.plan)}`,
+  );
+  console.log(`  replay: ${f.replay}`);
+}
+
+console.log(failed ? 'failures' : '0 failures');
+process.exit(failed ? 1 : 0);

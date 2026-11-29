@@ -125,8 +125,18 @@ const OPENAI_TYPES = [
 ];
 
 // Milestone 4's /evals. T7 reviews it before 0.2.0.
-const EVALS_VALUES = ['agentHash', 'foldRecording', 'record', 'recordedAgents', 'replay'];
+const EVALS_VALUES = [
+  'INVARIANTS',
+  'STEP_FAULTS',
+  'agentHash',
+  'foldRecording',
+  'record',
+  'recordedAgents',
+  'rehearseRun',
+  'replay',
+];
 const EVALS_TYPES = [
+  'AgentRunInvariant',
   'AgentSpec',
   'Divergence',
   'Ending',
@@ -134,10 +144,13 @@ const EVALS_TYPES = [
   'RecordedRun',
   'RecordedTool',
   'Recording',
+  'RehearsalFaults',
+  'RehearseRunOptions',
   'ReplayAssumption',
   'ReplayOptions',
   'ReplayResult',
   'ReplayStep',
+  'StepFault',
 ];
 
 const ENTRY_POINTS = {

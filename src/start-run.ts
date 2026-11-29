@@ -4,6 +4,7 @@
 
 import { actor, type ActorRef, type ActorSystem } from '@kylewillett/troupe';
 import type { Agent } from './agent.js';
+import { RUN_BACKOFF } from './run/actor.js';
 import { ACTOR_NAME } from './run/sub-run.js';
 import type { DecideReply, RunLimits, RunMsg, RunProgress, RunReport } from './run/types.js';
 
@@ -119,6 +120,9 @@ export function startRun(
       run = ctx.spawn(
         agent.run(runId, { ...runOptions, reportTo: ctx.self, progressTo: ctx.self }),
         'run',
+        // A write that fails, as a journal that's down makes it, restarts the run from its journal
+        // instead of stopping it for good, as a sub-run is.
+        { supervision: RUN_BACKOFF },
       );
       ctx.watch(run);
       return null;

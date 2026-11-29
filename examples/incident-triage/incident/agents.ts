@@ -34,6 +34,8 @@ export interface IncidentAgentsOptions {
   readonly persistence: Persistence;
   /** The agents' wall clock. Default: the real one. */
   readonly clock?: () => number;
+  /** The triage agent's deadline, in ms. Default {@link DEADLINE_MS}. */
+  readonly deadlineMs?: number;
 }
 
 /** The two agents of the incident's tree. */
@@ -69,7 +71,7 @@ export function incidentAgents(options: IncidentAgentsOptions): IncidentAgents {
           'service logs and says what they show.',
       }),
     ],
-    budget: { maxSteps: 20, maxTokens: 200_000, deadlineMs: DEADLINE_MS },
+    budget: { maxSteps: 20, maxTokens: 200_000, deadlineMs: options.deadlineMs ?? DEADLINE_MS },
     persistence,
     ...clock,
   });

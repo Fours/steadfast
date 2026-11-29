@@ -11,6 +11,7 @@ import {
   type PersistentState,
 } from '@kylewillett/troupe/persistence';
 import type { Agent, RunOptions } from '../agent.js';
+import { isPlanted } from '../internal/plants.js';
 import { modelCall, retryAfterOf } from '../steps/model-call.js';
 import { mayHaveRun, toolCall } from '../steps/tool-call.js';
 import {
@@ -72,10 +73,12 @@ const STEP_BACKOFF = supervise.restartWithBackoff({
   minDelayFor: retryAfterOf,
 });
 /**
- * Sub-runs are persistent actors, restarted with backoff as Troupe recommends for them: a bug or a
- * journal that's down won't clear up at once, and every restart reads the stream again.
+ * Runs are persistent actors, restarted with backoff as Troupe recommends for them: a bug or a
+ * journal that's down won't clear up at once, and every restart reads the stream again. Sub-runs
+ * are spawned with it, and so is a root run by `startRun` (decision 0017: its rehearsal found a
+ * root that stopped for good on one failed write).
  */
-const SUB_RUN_BACKOFF = supervise.restartWithBackoff({
+export const RUN_BACKOFF = supervise.restartWithBackoff({
   minMs: 1_000,
   maxMs: 60_000,
   randomFactor: 0.2,
@@ -231,10 +234,23 @@ export function runActor(
     if (pending.kind === 'tools') {
       const last = state.transcript.at(-1);
       const calls = last?.role === 'assistant' ? last.response.toolCalls : [];
+      if (resuming && isPlanted(agent, 'forget-response')) {
+        // Planted for a test: asks the model for the step whose response is already journaled.
+        const asked = requestOf(agent, specs, state.transcript.slice(0, -1));
+        const again = modelCall({
+          model: agent.model,
+          request: asked,
+          runId,
+          step: state.step,
+          replyTo: ctx.self,
+        });
+        ctx.spawn(again, modelChildName(state.step), { supervision: STEP_BACKOFF });
+      }
       calls.forEach((call, index) => {
         if (!pending.callIds.includes(call.id)) return;
         // Waiting for a person: nothing starts until the decision is journaled (decision 0007).
-        if (state.approvals[call.id]?.status === 'waiting') return;
+        const forgot = resuming && isPlanted(agent, 'forget-approval');
+        if (state.approvals[call.id]?.status === 'waiting' && !forgot) return;
         const t = tools.get(call.name);
         if (t !== undefined && isDelegation(t)) {
           // A sub-run is started again on recovery, never reported as interrupted: it has a
@@ -277,7 +293,7 @@ export function runActor(
           known(`Invalid input for ${t.name}: ${call.inputError}`);
           return;
         }
-        if (resuming && !t.idempotent) {
+        if (resuming && !t.idempotent && !isPlanted(agent, 'retry-unsafe-tool')) {
           // It isn't safe to repeat, so it doesn't run again, and the model decides what to do
           // (decision 0003). Through the mailbox, since onSignal can't persist.
           ctx.self.tell({
@@ -295,6 +311,7 @@ export function runActor(
           callId: call.id,
           input: call.input,
           replyTo: ctx.self,
+          ...(isPlanted(agent, 'key-per-attempt') ? { keyPerAttempt: true } : {}),
         });
         ctx.spawn(child, name, { supervision: STEP_BACKOFF });
       });
@@ -362,8 +379,12 @@ export function runActor(
    * clock, so it holds across restarts. Returns false if it has already passed, having told the
    * run so: onSignal can't persist, so finishing is a command like any other.
    */
-  const armDeadline = (state: RunState, ctx: ActorContext<RunMsg>): boolean => {
-    const left = timeLeft(agent.budget, state.limits, state.startedAt, agent.clock());
+  const armDeadline = (
+    state: RunState,
+    ctx: ActorContext<RunMsg>,
+    from = state.startedAt,
+  ): boolean => {
+    const left = timeLeft(agent.budget, state.limits, from, agent.clock());
     if (left === undefined) return true;
     if (left === 0) {
       ctx.self.tell({ type: 'deadline' });
@@ -434,7 +455,7 @@ export function runActor(
     // Everything here is derived from the journal and checked definitions, so `agent.run`'s
     // checks would pass. Called directly, since only the run itself may spawn one closing.
     const def = runActor(sub.agent, sub.runId, subOptions, closing);
-    return ctx.spawn(def, sub.childName, { supervision: SUB_RUN_BACKOFF });
+    return ctx.spawn(def, sub.childName, { supervision: RUN_BACKOFF });
   };
 
   /** The live child of the sub-run `target` is, or is under, if there's one. */
@@ -748,7 +769,9 @@ export function runActor(
         });
       }
       // A deadline that has passed while the run was down finishes it before anything starts.
-      if (state.phase === 'running' && !armDeadline(state, ctx)) return;
+      // Planted for a test, the deadline is measured from this incarnation's start instead.
+      const from = isPlanted(agent, 'ignore-deadline') ? agent.clock() : state.startedAt;
+      if (state.phase === 'running' && !armDeadline(state, ctx, from)) return;
       // Calls still waiting go on waiting, for what's left of their timeouts. Nothing starts for
       // them, and the model isn't asked again.
       if (state.phase === 'running') armApprovals(state, ctx);

@@ -11,6 +11,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL('./src/testkit/index.ts', import.meta.url)),
       },
       {
+        find: /^@kylewillett\/steadfast\/evals$/,
+        replacement: fileURLToPath(new URL('./src/evals/index.ts', import.meta.url)),
+      },
+      {
         find: /^@kylewillett\/steadfast$/,
         replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
       },

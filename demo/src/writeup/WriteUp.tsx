@@ -225,6 +225,10 @@ export function WriteUp() {
               holds the agent its run ran with <Record id="0015" />. Replayed against a changed
               agent, with no model at all, a recording answers each step for as long as the request
               matches the recorded one, and says where and why the run left it <Record id="0016" />.
+              Rehearsed on Troupe’s simulated node, the same recording runs seed after seed under
+              kills, a failing journal and drifting clocks, with rate limits, hung calls and crashed
+              tools drawn into the same plan, and each seed is checked for what must hold for an
+              agent run, such as a page that’s never sent twice <Record id="0017" />.
             </p>
           </section>
 

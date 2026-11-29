@@ -305,6 +305,46 @@ describe('startRun', () => {
     }).toThrow('cancel: runId must be a string');
   });
 
+  it('restarts the run from its journal after a write fails, instead of stopping it', async () => {
+    // Decision 0017: a rehearsal found a root run that stopped for good on one failed write.
+    const kit = newKit();
+    const base = inMemoryPersistence({ clock: () => kit.scheduler.now() });
+    let failures = 1;
+    const persistence = {
+      ...base,
+      journal: {
+        ...base.journal,
+        append: (
+          id: string,
+          expectedSeq: number,
+          events: Parameters<typeof base.journal.append>[2],
+        ) => {
+          // The second write, the step's response, fails once, as a journal that's down does.
+          if (expectedSeq === 1 && failures > 0) {
+            failures -= 1;
+            return Promise.reject(new Error('the journal is down'));
+          }
+          return base.journal.append(id, expectedSeq, events);
+        },
+      },
+    };
+    // The response that wasn't written is asked for again, once the run has recovered.
+    const model = scriptedModel([say('Lost.'), say('All done.')]);
+    const a = makeAgent(kit, persistence, model);
+    const run = startRun(kit.system, a, RUN_ID, { input: INPUT });
+    let report: RunReport | undefined;
+    void run.done.then((r) => (report = r));
+    await kit.settle();
+    await kit.advance(2_000);
+    expect(failures).toBe(0);
+    expect(report).toMatchObject({ outcome: 'completed', text: 'All done.' });
+    expect((await journalOf(persistence, a)).map((e) => e.type)).toEqual([
+      'runStarted',
+      'modelResponded',
+      'runFinished',
+    ]);
+  });
+
   it('is typed', () => {
     expectTypeOf(startRun).returns.toEqualTypeOf<RunHandle>();
     expectTypeOf<RunHandle['done']>().toEqualTypeOf<Promise<RunReport>>();

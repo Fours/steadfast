@@ -10,24 +10,30 @@ import { agent, isAgent, type Agent } from '../agent.js';
 import { delegate } from '../delegate.js';
 import { ModelError, type Model, type ModelRequest, type ModelResponse } from '../model.js';
 import { readRun, type RunTimeline, type TimelineStep } from '../read-run.js';
-import { checkApprovals } from '../run/approvals.js';
-import { wantsTools } from '../run/state.js';
 import type { RunReport } from '../run/types.js';
 import { startRun, type RunHandle } from '../start-run.js';
-import { checkInput } from '../steps/tool-call.js';
 import type { Tool } from '../tool.js';
 import {
   departureDivergence,
   endingChange,
-  toolsChange,
   transcriptDeparture,
   type Divergence,
-  type Ending,
   type ReplayAssumption,
 } from './compare.js';
 import { foldRecording, recordedAgents } from './fold-recording.js';
 import { record } from './record.js';
-import type { AgentSpec, Recording } from './recording.js';
+import type { Recording } from './recording.js';
+import {
+  endedAsking,
+  endingOf,
+  eventAt,
+  hang,
+  pastRecording,
+  requestChanges,
+  responseDeparture,
+  waitUntil,
+  type RecordedRunFold,
+} from './replay-model.js';
 
 /** What {@link replay} takes. */
 export interface ReplayOptions {
@@ -77,12 +83,6 @@ export type ReplayResult =
       /** The assumptions the replay needed before it left. */
       readonly assumed: readonly ReplayAssumption[];
     };
-
-/** A recorded run, folded once. */
-interface RecordedRunFold {
-  readonly agent: string;
-  readonly timeline: RunTimeline;
-}
 
 /** Where the replay found the run leaving, before the result is put together. */
 interface Found {
@@ -201,38 +201,16 @@ async function run(
     if (found !== undefined) return hang(signal);
     const now = rebuilt.get(name) as Agent;
     const recorded = folds.get(runId);
-    if (recorded?.agent !== name) {
-      diverge({
-        runId,
-        agent: name,
-        step,
-        reason: {
-          kind: 'pastRecording',
-          message: `the recording has no run ${runId} of ${name}`,
-        },
-      });
+    const was =
+      recorded?.agent === name
+        ? (recorded.timeline.steps.find((s) => s.step === step) ??
+          endedAsking(recorded.timeline, step, specs.get(name)))
+        : undefined;
+    if (recorded === undefined || was === undefined) {
+      diverge({ runId, agent: name, step, reason: pastRecording(recorded, name, runId, step) });
       return hang(signal);
     }
     const { timeline } = recorded;
-    const was =
-      timeline.steps.find((s) => s.step === step) ?? endedAsking(timeline, step, specs.get(name));
-    if (was === undefined) {
-      const ending = endingOf(timeline);
-      diverge({
-        runId,
-        agent: name,
-        step,
-        reason: {
-          kind: 'pastRecording',
-          message:
-            ending === undefined
-              ? `the recording ends before step ${String(step)}`
-              : `the recording ends before step ${String(step)}: it finished ${ending.outcome}`,
-          ...(ending === undefined ? {} : { recorded: ending }),
-        },
-      });
-      return hang(signal);
-    }
     const departed = await requestDeparture(runId, step, was, request, now);
     if (departed !== undefined) {
       diverge(departed);
@@ -243,7 +221,7 @@ async function run(
     attempts.set(key, attempt);
     const failed = was.attempts[attempt - 1];
     if (failed !== undefined) {
-      await waitUntil(kit, at(eventAt(timeline, failed.seq)), signal);
+      await waitUntil(kit.scheduler, at(eventAt(timeline, failed.seq)), signal);
       throw new ModelError(failed.error.message, { retryable: true });
     }
     const { response } = was;
@@ -253,7 +231,7 @@ async function run(
       const ending = endingOf(timeline);
       if (ending?.outcome === 'failed' && ending.text.startsWith(MODEL_FAILED)) {
         const last = timeline.events.at(-1);
-        await waitUntil(kit, at(last?.timestamp ?? 0), signal);
+        await waitUntil(kit.scheduler, at(last?.timestamp ?? 0), signal);
         throw new ModelError(ending.text.slice(MODEL_FAILED.length), { retryable: false });
       }
       return hang(signal);
@@ -263,7 +241,7 @@ async function run(
       diverge({ runId, agent: name, step, reason: treated });
       return hang(signal);
     }
-    await waitUntil(kit, at(eventAt(timeline, was.responseSeq ?? 0)), signal);
+    await waitUntil(kit.scheduler, at(eventAt(timeline, was.responseSeq ?? 0)), signal);
     return response;
   };
 
@@ -284,34 +262,8 @@ async function run(
       const below = subRun === undefined ? undefined : await firstEnding(subRun);
       return below ?? { runId, agent: now.name, step, reason: departureDivergence(departure) };
     }
-    const spec = specs.get(now.name);
-    const parts: [ReplayAssumption, Divergence | undefined][] = [
-      [
-        'system',
-        recorded.system === request.system
-          ? undefined
-          : {
-              kind: 'system',
-              message: 'the system prompt has changed',
-              recorded: recorded.system,
-              now: request.system,
-            },
-      ],
-      ['tools', toolsChange(recorded.tools, request.tools)],
-      [
-        'model',
-        spec === undefined || spec.model === now.model.name
-          ? undefined
-          : {
-              kind: 'model',
-              message: `the model is now ${now.model.name}, not ${spec.model}`,
-              recorded: spec.model,
-              now: now.model.name,
-            },
-      ],
-    ];
+    const parts = requestChanges(recorded, request, now, specs.get(now.name));
     for (const [part, divergence] of parts) {
-      if (divergence === undefined) continue;
       if (!assume.has(part)) return { runId, agent: now.name, step, reason: divergence };
       if (!assumed.includes(part)) assumed.push(part);
     }
@@ -452,96 +404,6 @@ async function run(
   }
 }
 
-/**
- * How the recorded response would be treated by the agent as it is now, if not as it was: a tool
- * that's gone, an input its `parse` now rejects, or a call whose need for approval has changed.
- * Checked with the run's own functions before the response is given, so nothing runs that the
- * recording didn't.
- */
-async function responseDeparture(
-  was: TimelineStep,
-  response: ModelResponse,
-  now: Agent,
-  spec: AgentSpec | undefined,
-): Promise<Divergence | undefined> {
-  if (!wantsTools(response)) return undefined;
-  const tools = new Map(now.tools.map((t) => [t.name, t]));
-  const asked = new Set(
-    ((await checkApprovals(tools, response)) ?? []).flatMap((c) => ('ask' in c ? [c.callId] : [])),
-  );
-  for (const call of response.toolCalls) {
-    const recorded = was.tools.find((t) => t.callId === call.id);
-    const tool = tools.get(call.name);
-    const ids = { callId: call.id, tool: call.name };
-    if (tool === undefined) {
-      if (spec?.tools.some((t) => t.name === call.name) === true) {
-        return { kind: 'toolRemoved', message: `the agent no longer has ${call.name}`, ...ids };
-      }
-      continue;
-    }
-    if (tool.delegatesTo === undefined && call.inputError === undefined) {
-      const checked = await checkInput(tool, call.input);
-      const result = recorded?.result;
-      const same =
-        result !== undefined && !result.ok && result.error === (checked.ok ? '' : checked.error);
-      if (!checked.ok && !same) {
-        return {
-          kind: 'inputRejected',
-          message: `${call.name} now rejects the recorded input: ${checked.error}`,
-          ...ids,
-          error: checked.error,
-        };
-      }
-    }
-    const waited = recorded?.approval !== undefined;
-    if (asked.has(call.id) && !waited) {
-      return {
-        kind: 'approvalNeeded',
-        message: `${call.name} now needs a person's approval, and the recorded call had none`,
-        ...ids,
-      };
-    }
-    if (!asked.has(call.id) && waited) {
-      return {
-        kind: 'approvalNotNeeded',
-        message: `${call.name} no longer needs approval, and the recorded call waited for one`,
-        ...ids,
-      };
-    }
-  }
-  return undefined;
-}
-
-/**
- * The step a recorded run ended while asking the model for, before anything about it was journaled,
- * such as a first call that failed outright: what it asked, and nothing more. Undefined when the run
- * wasn't asking the model for `step` when it finished.
- */
-function endedAsking(
-  timeline: RunTimeline,
-  step: number,
-  spec: AgentSpec | undefined,
-): TimelineStep | undefined {
-  const { state } = timeline;
-  const last = state.transcript.at(-1);
-  const asking =
-    last !== undefined && (last.role !== 'assistant' || last.response.stop === 'paused');
-  if (state.phase !== 'finished' || step !== state.step + 1 || !asking || spec === undefined) {
-    return undefined;
-  }
-  const tools = spec.tools.map((t) => ({
-    name: t.name,
-    description: t.description,
-    input: t.input,
-  }));
-  return {
-    step,
-    request: { system: spec.system, transcript: state.transcript, tools },
-    attempts: [],
-    tools: [],
-  };
-}
-
 /** Decides a call as its recording did: the same decision, by the same person, after the same wait. */
 function decideAsRecorded(
   kit: TestKit,
@@ -632,48 +494,4 @@ function subRunOf(
     if (call?.subRun !== undefined) return call.subRun.runId;
   }
   return undefined;
-}
-
-function endingOf(timeline: RunTimeline): Ending | undefined {
-  const { state } = timeline;
-  if (state.phase !== 'finished' || state.outcome === undefined) return undefined;
-  return { outcome: state.outcome, text: state.text ?? '' };
-}
-
-/** The journal timestamp of the event at `seq`. */
-function eventAt(timeline: RunTimeline, seq: number): number {
-  return timeline.events[seq - 1]?.timestamp ?? 0;
-}
-
-/** Waits on the replay's clock until `time`, or rejects when the call is aborted. */
-function waitUntil(kit: TestKit, time: number, signal: AbortSignal): Promise<void> {
-  const delay = time - kit.scheduler.now();
-  if (delay <= 0) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const cancel = kit.scheduler.setTimer(() => {
-      signal.removeEventListener('abort', aborted);
-      resolve();
-    }, delay);
-    const aborted = () => {
-      cancel();
-      reject(signal.reason as Error);
-    };
-    signal.addEventListener('abort', aborted, { once: true });
-  });
-}
-
-/** A call that never answers: it waits until it's aborted, as the run stops it. */
-function hang(signal: AbortSignal): Promise<never> {
-  return new Promise((_, reject) => {
-    if (signal.aborted) reject(signal.reason as Error);
-    else {
-      signal.addEventListener(
-        'abort',
-        () => {
-          reject(signal.reason as Error);
-        },
-        { once: true },
-      );
-    }
-  });
 }

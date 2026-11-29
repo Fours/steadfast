@@ -220,8 +220,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | --- | --- | --- |
 | T1. Troupe: faults and history entries of a scenario's own | Done | 087252c |
 | T2. Recordings | Done | aad8d22 |
-| T3. Replay against a changed agent | Done | |
-| T4. Fault injection on Rehearsal, and planted bugs | Not started | |
+| T3. Replay against a changed agent | Done | d2ab2a3 |
+| T4. Fault injection on Rehearsal, and planted bugs | Done | |
 | T5. The eval harness, and the example's evals | Not started | |
 | T6. The evals page and the write-up | Not started | |
 | T7. 0.2.0 | Not started | |
@@ -315,12 +315,29 @@ Write [0017](decisions/0017-faults-on-models-and-tools-are-drawn-shrunk-and-repl
 
 **Done when:**
 
-- [ ] The example's recorded cases hold on 200 seeds each, with every fault kind drawn at least once across them
-- [ ] Each planted bug is found within 500 seeds by the invariant named for it, and its shrunk plan replays from its line and breaks the same invariant
-- [ ] A seed's run replayed from its line gives the same history, byte for byte, and `determinismEvery` finds no difference over 200 seeds
-- [ ] A kill during `page_oncall` ends as expected, counted apart, and every other kill ends as recorded
-- [ ] A rate limit's wait is at least its `retry-after`, and a model or tool fault is retried with backoff and never journaled as the step's result
-- [ ] Each invariant fails on a hand-made history that breaks it, in a unit test of its own
+- [x] The example's recorded cases hold on 200 seeds each, with every fault kind drawn at least once across them
+- [x] Each planted bug is found within 500 seeds by the invariant named for it, and its shrunk plan replays from its line and breaks the same invariant
+- [x] A seed's run replayed from its line gives the same history, byte for byte, and `determinismEvery` finds no difference over 200 seeds
+- [x] A kill during `page_oncall` ends as expected, counted apart, and every other kill ends as recorded
+- [x] A rate limit's wait is at least its `retry-after`, and a model or tool fault is retried with backoff and never journaled as the step's result
+- [x] Each invariant fails on a hand-made history that breaks it, in a unit test of its own
+
+Notes from T4:
+
+- [0017](decisions/0017-faults-on-models-and-tools-are-drawn-shrunk-and-replayed-by-rehearsal.md) is Proposed, with T4's evidence, and cited in the write-up's "Watching a run" beside 0015 and 0016 until T6 moves them.
+- **Troupe needed two more things,** which Troupe 1.2.0 added (tag `v1.2.0`, released from Troupe's `main` with its milestone 6) as [Troupe's 0050](https://github.com/Fours/troupe/blob/main/docs/decisions/0050-setup-gets-its-clock-and-an-invariant-can-expect-a-violation.md):
+  - `SetupContext.scheduler`, the incarnation's clock, since setup had no way to give agents a clock or let the replay model wait
+  - `Violation.expected`, so `endsAsRecorded` counts its expected endings apart in `Run.expected`, as Rehearsal counts lease overlaps
+  
+  The Troupe dev dependency and the peer range are both `^1.2.0` now, since `/evals` needs it, so CI's lowest-Troupe job tests 1.2.0.
+- **`rehearseRun({ recording, agents, assume?, faults?, finishWithinMs? })`**, `STEP_FAULTS` and `INVARIANTS` are in `/evals`. It takes `agents` as `replay` does. Scenarios come from a recording only, as agreed when T4 was planned: a script is recorded first. `faults` has Rehearsal's three groups or `only`, `steps` for Steadfast's own kinds, `unsurvivable`, and Rehearsal's rates.
+- **The example's recorded cases moved here from T5:** `examples/incident-triage/evals/cases.ts` records 4211 approved, denied and left to time out on the testkit, with model calls and tools that take time. `npm run example:record` writes them to `recordings/`, and `test/incident/recordings.test.ts` checks the committed files are current and replay to a match. T5 adds their scorers. `incidentAgents` takes a `deadlineMs`, which `ignore-deadline`'s hunt uses.
+- **Pacing:** each answer waits the recorded time from the run's event before it, and recorded failed attempts aren't replayed, since the plan's faults take their place. Tools act at once and hold their result for the call's recorded time.
+- **Expected endings** are a cut-off call to a tool that isn't idempotent, by a kill or a hang (both end in an interrupted result, per 0003), and a step whose attempts ran out.
+- **What the rehearsal found:** `startRun` spawned the root run with Troupe's default supervision, so one failed journal write stopped it for good. It now restarts with the backoff sub-runs have, tested in `test/start-run.test.ts`. The approvals driver's own journal reads also needed retrying.
+- **Planted bugs** are hunted with every other invariant in `ignore`, since `key-per-attempt` changes the page's result and would otherwise be "found" by `endsAsRecorded` first. Each is found at seed 1 to 142, and shrunk to one or three faults.
+- **Seeds in CI (open question 8):** 200 per case and 500 per bug run in `npm test` and take seconds, so they stay there. `npm run rehearse` runs more.
+- **Open question 9:** a crash after the effect of a tool that isn't idempotent is reported to the model, so the recording no longer follows. That's why `toolCrash` lands on idempotent tools only by default, and the question stays open.
 
 ### T5. The eval harness, and the example's evals
 

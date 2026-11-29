@@ -19,6 +19,8 @@ export interface ToolCallOptions {
   /** The model's input, as it came. */
   readonly input: JsonValue;
   readonly replyTo: ActorRef<ToolCallReport>;
+  /** Planted for a test (`key-per-attempt`): the idempotency key includes the attempt. */
+  readonly keyPerAttempt?: boolean;
 }
 
 /** How one attempt went, short of `run` throwing. */
@@ -98,7 +100,7 @@ async function runAttempt(tool: Tool, input: JsonValue, ctx: ToolContext): Promi
  * `restartWithBackoff`: the parent counts attempts and stops the child when they run out.
  */
 export function toolCall(options: ToolCallOptions): ActorDef<ToolCallMsg, ToolCallState> {
-  const { tool, runId, step, callId, input, replyTo } = options;
+  const { tool, runId, step, callId, input, replyTo, keyPerAttempt = false } = options;
   const key = idempotencyKey(runId, step, callId);
   // Per incarnation, and not in state, since a controller isn't a plain value (Troupe's 0001).
   // Only the latest incarnation's is live: each one aborts it as it ends.
@@ -126,7 +128,7 @@ export function toolCall(options: ToolCallOptions): ActorDef<ToolCallMsg, ToolCa
       const toolCtx: ToolContext = Object.freeze({
         runId,
         callId,
-        idempotencyKey: key,
+        idempotencyKey: keyPerAttempt ? `${key}:${String(n)}` : key,
         signal: controller.signal,
       });
       ctx.timers.startSingle('timeout', { type: 'timedOut' }, tool.timeoutMs);

@@ -68,6 +68,8 @@
     "coverage": "vitest run --coverage",
     "example": "npm run build --silent && node examples/incident-triage/main.ts",
     "example:check": "node scripts/check-example.ts",
+    "example:record": "npm run build --silent && node examples/incident-triage/evals/record.ts",
+    "rehearse": "npm run build --silent && node scripts/rehearse.ts",
     "demo:dev": "vite --config demo/vite.config.ts",
     "demo:build": "vite build --config demo/vite.config.ts",
     "demo:preview": "vite preview --config demo/vite.config.ts",
@@ -78,7 +80,7 @@
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "@kylewillett/troupe": "^1.0.0",
+    "@kylewillett/troupe": "^1.2.0",
     "openai": "^7.65.0"
   },
   "peerDependenciesMeta": {
@@ -93,7 +95,7 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "@arethetypeswrong/cli": "^0.18.5",
     "@eslint/js": "^10.0.1",
-    "@kylewillett/troupe": "^1.1.0",
+    "@kylewillett/troupe": "^1.2.0",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
