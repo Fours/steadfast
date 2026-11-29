@@ -208,7 +208,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T2. What the run view reads: requests, and the store | Done | 85b6447 |
 | T3. Demo foundation: incident 4211 in the browser | Done | 58b7f07 |
 | T4. The run view, with Backstage beside it | Done, but for your check | 396dcf5 |
-| T5. API review and the 0.1.0 release | In progress: waiting on the tag | |
+| T5. API review and the 0.1.0 release | Done | 239d603 |
 | T6. The write-up | Not started | |
 | T7. Deploy and link | Not started | |
 
@@ -339,10 +339,10 @@ Write [0014](decisions/0014-publish-from-ci-with-provenance.md), Proposed until 
 - [x] `publint`, `attw --pack --profile esm-only` and `check-pack.ts` pass, and run in CI
 - [x] CI passes on the lowest Troupe in the peer range and on the locked one
 - [x] `package.json` has no `private`, and version 0.1.0. `CHANGELOG.md` has a dated 0.1.0 entry
-- [ ] `release.yml` publishes on a `v*` tag only after every CI check passes, and refuses a tag that doesn't match the version, has no dated changelog entry, or isn't on `main`
+- [x] `release.yml` publishes on a `v*` tag only after every CI check passes, and refuses a tag that doesn't match the version, has no dated changelog entry, or isn't on `main`
 - [x] Trusted publishing is set up on npmjs.com (by you), and no workflow has an npm token
 - [x] The quick start works from a tarball on Node 22, 24 and 26 before anything is published
-- [ ] After your approval in chat, `v0.1.0` is tagged and published, npm shows its provenance, and the quick start works from npm on Node 22, 24 and 26
+- [x] After your approval in chat, `v0.1.0` is tagged and published, npm shows its provenance, and the quick start works from npm on Node 22, 24 and 26
 - [x] AGENTS.md and the README no longer say the package is unpublished
 
 Notes from T5 (open questions answered in planning, 2026-11-28):
@@ -353,7 +353,7 @@ Notes from T5 (open questions answered in planning, 2026-11-28):
 - **The quick start runs.** It's on `scriptedModel` with in-memory persistence and `startRun`, and prints `completed Payments is timing out. Roll back its last deploy.`. The Claude version, with a real log and SQLite, follows it. The README gained an Install section. `scripts/smoke.sh` runs the first block as written, in Docker, on Node 22.23.5, 24.22.3 and 26.13.1, from the tarball.
 - `CHANGELOG.md`'s 0.1.0 entry covers milestones 1 and 2, whose later entries the changelog had been missing, and is dated 2026-11-28. Move the date if the tag lands later.
 - Broken on purpose, each check failed its test: a tag matched by prefix, source maps allowed, a required SDK allowed, a missing Troupe peer allowed, the first `||` alternative read as the floor, an extra export, a dropped type, the main entry importing the Anthropic adapter, and an undocumented member.
-- **What's left, in order.** You publish the placeholder from your machine: `npm publish --tag placeholder` of an empty `@kylewillett/steadfast@0.0.0-placeholder.0`, then `npm deprecate` it. You add the trusted publisher on npmjs.com (owner `Fours`, repository `steadfast`, workflow `release.yml`, environment `npm`), and create the `npm` environment on GitHub, deployable from `v*` tags only. Then, with your approval in chat, `v0.1.0` is tagged and pushed, and the release run, its provenance and `scripts/smoke.sh 0.1.0` fill in 0014's evidence and accept it. The CI box ticks once CI is green on both Troupe jobs, and the `release.yml` box once the release run has shown it.
+- **The release, 2026-11-28.** The placeholder `0.0.0-placeholder.0` was published by hand and deprecated, the trusted publisher added on npmjs.com, and the `npm` environment limited to `v*` tags. `v0.1.0` was tagged on `37e6f00`, with approval in chat, and [release run 46205022536](https://github.com/Fours/steadfast/actions/runs/46205022536) ran all of CI before its publish job. The first attempt's publish got a 404 from npm, since the trusted publisher's settings didn't match yet. Once they were fixed, rerunning the publish job alone published 0.1.0 with provenance. npm also lists `0.0.0-stage`, a placeholder its staged-publishing setup made, which isn't deprecated. T5's code is `239d603`, and the tag is on `37e6f00`.
 
 ### T6. The write-up
 
@@ -388,9 +388,9 @@ Notes from T5 (open questions answered in planning, 2026-11-28):
 - [ ] Line coverage is at least 90% for `src/`.
 - [ ] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
 - [ ] `src/` builds with no Node types and imports no Node built-ins, and `inspector/` and `demo/` import none either.
-- [ ] `@kylewillett/steadfast` 0.1.0 is on npm with provenance.
+- [x] `@kylewillett/steadfast` 0.1.0 is on npm with provenance.
 - [ ] The demo and the write-up are live, and linked from the README and the portfolio.
-- [ ] Records 0012 to 0014 are Accepted, each with its evidence.
+- [x] Records 0012 to 0014 are Accepted, each with its evidence.
 
 ## Decision records
 

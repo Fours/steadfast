@@ -1,6 +1,6 @@
 # 0014. Publish from CI with trusted publishing and provenance, starting at 0.1.0, with the peer range tested at both ends
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-28
 - **Milestone:** 3
 
@@ -39,7 +39,7 @@ Steadfast goes on npm for the first time in milestone 3. Publishing from a lapto
 
 ## Evidence
 
-Proposed until 0.1.0 is on npm. Before the tag, on 2026-11-28:
+Before the tag, on 2026-11-28:
 
 - **The API review** removed nothing. `test/package.test.ts` lists 104 names on four entry points and checks them against `dist/`, at runtime from a separate Node process and in the `.d.ts` files. It also checks that no entry point loads a Node built-in or anything outside `dist/` but Troupe's own `dist/`, and that the main entry and `/testkit` load no adapter. `test/tsdoc.test.ts` found no undocumented export and 113 undocumented members, which all have TSDoc now.
 - **What ships:** `check-pack.ts`, `publint` and `attw --pack --profile esm-only` pass, on 68 files. `test/scripts/check-pack.test.ts` covers a source map, a declaration map, source, a test, a stray top-level file, a stray file in `dist/`, a missing entry point file and a missing licence, each kind of dependency, a peer that shouldn't be there, a required SDK, an optional Troupe and a missing one.
@@ -47,7 +47,12 @@ Proposed until 0.1.0 is on npm. Before the tag, on 2026-11-28:
 - **The peer range:** typecheck, the demo's included, and all of the unit tests passed on Troupe 1.0.0 before the range moved to it. `test/scripts/lowest-troupe.test.ts` covers the ranges `lowestVersion` reads, the ones it refuses, and what the script prints for `package.json`.
 - **What users get:** `scripts/smoke.sh` on the `npm pack` tarball installed it with Troupe 1.0.0 and ran the README's quick start on Node 22.23.5, 24.22.3 and 26.13.1, and each printed `completed Payments is timing out. Roll back its last deploy.`
 
-Still to prove: the release run that publishes 0.1.0, the provenance statement npm shows for it, and the same smoke on the published version.
+The release, on 2026-11-28:
+
+- **The release run.** `v0.1.0` on `37e6f00` started [run 46205022536](https://github.com/Fours/steadfast/actions/runs/46205022536). Its `ci` jobs, `check` on Node 22, 24 and 26, `troupe-lowest` and `demo`, all passed before the publish job started, and the publish job passed the npm version, tag and `main` checks and `check:package` again.
+- **Trusted publishing refuses a mismatch.** The first attempt's `npm publish` got a 404 from npm, with nothing published, because the trusted publisher's settings on npmjs.com didn't match the run yet. Once they were corrected, rerunning the publish job alone published 0.1.0 from the same tag, as Consequences says it can. No npm token was involved either time.
+- **Provenance.** npm signed a provenance statement and published it to Sigstore's transparency log ([entry 4167817986](https://search.sigstore.dev/?logIndex=4167817986)). The registry shows 0.1.0 with 68 files, `gitHead` `37e6f001f7a883154b35bd16c2d4847cc5beaea6`, and an `https://slsa.dev/provenance/v1` attestation, and `npm audit signatures` verifies its registry signature and attestation. `latest` moved from the placeholder to 0.1.0.
+- **What users get.** `scripts/smoke.sh 0.1.0`, from npm, printed `completed Payments is timing out. Roll back its last deploy.` on Node 22.23.5, 24.22.3 and 26.13.1.
 
 ## Consequences
 
@@ -55,5 +60,5 @@ Still to prove: the release run that publishes 0.1.0, the provenance statement n
 - A failed publish job can be rerun on its own, on the same tag, once its cause is fixed.
 - The trusted publisher's settings on npmjs.com must match exactly: owner `Fours`, repository `steadfast`, workflow `release.yml`, environment `npm`. Renaming any of them stops publishing until it's set up again.
 - Raising Troupe's floor is a change to the peer range, which the `troupe-lowest` job then tests. Moving the locked version alone leaves the floor tested.
-- `0.0.0-placeholder.0` stays on npm, deprecated.
+- `0.0.0-placeholder.0` stays on npm, deprecated, and `0.0.0-stage`, which npm's staged-publishing setup made when the package was created, stays too.
 - Removing something public now costs a minor version, and after 1.0 a major one. A name added to or dropped from an entry point fails `test/package.test.ts` until its list changes, so each change to the API is made on purpose.
