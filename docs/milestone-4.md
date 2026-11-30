@@ -223,7 +223,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T3. Replay against a changed agent | Done | d2ab2a3 |
 | T4. Fault injection on Rehearsal, and planted bugs | Done | 09ee74a |
 | T5. The eval harness, and the example's evals | Done | 1bbd7af |
-| T6. The evals page and the write-up | Done | |
+| T6. The evals page and the write-up | Done | fc8fe6f |
 | T7. 0.2.0 | Not started | |
 | T8. log-triage on Steadfast | Not started | |
 
@@ -397,6 +397,7 @@ Notes from T6 (open questions answered in planning, 2026-11-30):
 - **The build** names a `run-view` chunk the demo and the evals page share: the package, the run view, the incident and the demo's stylesheet. The write-up still loads only its own chunk and the site's. The worker is 248 KB, and the page's own chunk 17 KB.
 - **Tests:** `test/demo/evals-rehearser.test.ts`, `evals-seed-run.test.ts` and `evals-page.test.ts`, and `e2e/evals.spec.ts`, `e2e/evals-phone.spec.ts`, a second test in `e2e/frames.spec.ts`, and `/evals/` in `e2e/site.spec.ts`. Seeds on the main thread as well fail the frame test with 11 long frames, and breaking the break point's time or turning shrinking off fails the unit tests.
 - **Deployed, 2026-11-30,** with `npm run deploy`. `/evals/` serves `no-cache`, and all 29 Playwright tests pass with `E2E_BASE_URL=https://steadfast.kylewillett.com/`. On the first run against it, `/how-it-works/`'s PostHog check failed once under load. It passed on its own and in the next full run.
+- **What happened, in order (2026-11-30, after T6).** A first look at seed 142's run found no second `page_oncall` in it, which is right: the journal holds what the run learned, and the first page's result was never written down, since the kill came first. The second page was visible only in the history's notes, which the invariants read. The Run tab now opens with a list of what happened in the run that broke: each event written down, each model call and each tool doing its work, and the process killed, shut down or started again. The run's own happening at the violation's time is marked as where it broke: seed 142's second page, `forget-response`'s second call for step 4, and `forget-approval`'s result with no decision. A written event scrubs the run view to it. `demo/src/evals/domain/happenings.ts` builds it in the worker, tested in `test/demo/evals-happenings.test.ts` and `e2e/evals.spec.ts`. Leaving out the tools' effects, or marking the last happening before the violation instead of the one at it, fails the unit tests.
 - The last box is yours: someone non-technical says what the page shows, without help.
 
 ### T7. 0.2.0

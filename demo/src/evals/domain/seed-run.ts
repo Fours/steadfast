@@ -3,10 +3,11 @@
 // together as a recording, with the recorded agents' specs, the run view opens it with
 // `foldRecording` and `recordedAgents`, exactly as it opens any recording (decision 0015), with no
 // live system and nothing new in the package. The moment a run broke is the last event its journal
-// held at the violation's time.
+// held at the violation's time. What happened outside the journal comes with it (happenings.ts).
 import type { History, JournalEvent, Violation } from '@kylewillett/troupe/rehearsal';
 import type { Agent, RunEvent } from '@kylewillett/steadfast';
 import type { RecordedRun, Recording } from '@kylewillett/steadfast/evals';
+import { happenings, type Happening } from './happenings.ts';
 
 /** A seed's runs, and where the run view opens them. */
 export interface SeedRun {
@@ -18,6 +19,8 @@ export interface SeedRun {
   readonly seq: number;
   /** When it broke, in ms of the run. */
   readonly time: number;
+  /** What happened in that run, written down and not, in order, with where it broke marked. */
+  readonly happenings: readonly Happening[];
 }
 
 /**
@@ -37,9 +40,11 @@ export function seedRun(
   const named = [...agents].sort((a, b) => b.name.length - a.name.length);
   const order = new Map(recorded.runs.map((r, i) => [r.runId, i]));
   const runs: RecordedRun[] = [];
+  const streamOf = new Map<string, string>();
   for (const [stream, events] of streams) {
     const agent = named.find((a) => stream.startsWith(a.persistenceId('')));
     if (agent === undefined) continue;
+    streamOf.set(stream.slice(agent.persistenceId('').length), stream);
     runs.push({
       agent: agent.name,
       runId: stream.slice(agent.persistenceId('').length),
@@ -62,7 +67,13 @@ export function seedRun(
   const runId = violation === undefined ? rootId : brokenRun(violation.message, runs, rootId);
   const run = runs.find((r) => r.runId === runId);
   const held = run?.events.filter((e) => e.timestamp <= time).length ?? 0;
-  return { recording, runId, seq: Math.max(1, held), time };
+  const last = history.at(-1);
+  const stream = streamOf.get(runId);
+  const happened =
+    run === undefined || stream === undefined || last?.kind !== 'journal'
+      ? []
+      : happenings(history, recorded, { agent: run.agent, runId, stream }, last.events, violation);
+  return { recording, runId, seq: Math.max(1, held), time, happenings: happened };
 }
 
 /** The run a violation's message names, the longest id first so a sub-run isn't its parent. */

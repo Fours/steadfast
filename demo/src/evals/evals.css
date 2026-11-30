@@ -293,3 +293,105 @@ fieldset {
 .panel-run .steps-layout {
   margin-top: 1rem;
 }
+
+.happened {
+  margin: 0.5rem 0 1.25rem;
+}
+
+.happenings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 22rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  font-size: 0.9rem;
+}
+
+.happening {
+  display: grid;
+  grid-template-columns: 3.75rem 7rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.25rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  align-items: baseline;
+}
+
+.happening:last-child {
+  border-bottom: none;
+}
+
+.h-time {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.h-kind {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* What happened outside the journal stands out from what was written down. */
+.h-model .h-kind,
+.h-tool .h-kind,
+.h-process .h-kind {
+  font-weight: 600;
+}
+.h-tool .h-kind {
+  color: var(--g-tool);
+}
+.h-model .h-kind {
+  color: var(--g-model);
+}
+.h-process .h-kind {
+  color: var(--g-process);
+}
+
+.h-words {
+  overflow-wrap: anywhere;
+}
+
+.h-scrub {
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted var(--muted);
+}
+
+.happening[aria-current='step'] {
+  background: var(--mark);
+  color: var(--mark-fg);
+}
+
+.happening[data-broke] {
+  background: color-mix(in srgb, var(--broke) 14%, var(--card));
+  box-shadow: inset 3px 0 0 var(--broke);
+}
+
+.h-broke {
+  color: var(--broke);
+}
+
+.journal-title {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 30rem) {
+  .happening {
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+  }
+  .h-kind {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .h-words {
+    grid-column: 2;
+  }
+}

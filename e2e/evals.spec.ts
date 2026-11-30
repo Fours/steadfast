@@ -100,6 +100,22 @@ test('a planted bug is found, shrunk to one kill, shown with its replay line, an
   ).toBeVisible();
   await expect(run.getByText(/^Event 10 of \d+$/)).toBeVisible();
   await expect(run).toContainText('As it was after event 10: oncall-lead approved page_oncall');
+
+  // What happened outside the journal shows the bug: the page went out, the process was killed
+  // before its result was written down, and the page went out again, where it broke.
+  const happened = run.getByRole('list', { name: 'What happened' });
+  await expect(happened.getByText(/^page_oncall did its work/)).toHaveCount(2);
+  const broke = happened.locator('[data-broke]');
+  await expect(broke).toHaveCount(1);
+  await expect(broke).toContainText('page_oncall did its work again');
+  await expect(broke).toContainText('broke atMostOnceEffects');
+  await expect(happened.getByText('The process was killed')).toBeVisible();
+  // The event the run view shows is marked, and picking another written one scrubs to it.
+  await expect(happened.locator('[aria-current="step"]')).toContainText('10. oncall-lead approved');
+  await happened.getByRole('button', { name: /^11\. page_oncall’s result$/ }).click();
+  await expect(run.getByText(/^Event 11 of \d+$/)).toBeVisible();
+  await expect(happened.locator('[aria-current="step"]')).toContainText('11. page_oncall’s result');
+
   // The whole run is there to scrub, and the tree has both runs.
   await expect(page.getByRole('list', { name: 'Runs' }).getByRole('button')).toHaveCount(2);
   const slider = run.getByRole('slider', { name: 'Event' });

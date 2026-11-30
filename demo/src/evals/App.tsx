@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
@@ -25,6 +26,7 @@ import type { FaultGroup, FaultWords } from './domain/faults.ts';
 import { STEADY_PER_SECOND, type Pace } from './domain/messages.ts';
 import type { EvalsState } from './domain/page.ts';
 import { invariantFor, PAGE_PLANTS, PLANT_WORDS, type PagePlant } from './domain/plants.ts';
+import type { Happening } from './domain/happenings.ts';
 import type { Found, Opened, SeedResult, ToolChange } from './domain/rehearser.ts';
 import { CHECKS, invariantWords } from './domain/words.ts';
 import { useEvals } from './useEvals.ts';
@@ -517,8 +519,24 @@ function OpenedRun({
       <p className="explain">
         {opened.broke === undefined
           ? `Seed ${String(opened.seed)} held: every check passed. This is its run as its journal ended, with the faults it survived among its failed attempts.`
-          : `${invariantWords(opened.broke.invariant)} Here it didn’t: ${opened.broke.message}. The run opens at the last event it had written down at ${seconds(opened.run.time)}. Drag the timeline to see what came before and after.`}
+          : `${invariantWords(opened.broke.invariant)} Here it didn’t: ${opened.broke.message}.`}
         {opening === undefined ? '' : ` Running seed ${String(opening)} again…`}
+      </p>
+      <Happened
+        happenings={opened.run.happenings}
+        broke={opened.broke}
+        at={selected?.runId === runId ? selected.seq : undefined}
+        who={whoIs(runId)}
+        onScrub={(to) => {
+          store.select(runId, to);
+        }}
+      />
+      <h3 className="journal-title">What it wrote down</h3>
+      <p className="explain">
+        The run’s journal, step by step: what it learned, and nothing else.
+        {opened.broke === undefined
+          ? ''
+          : ` It opens at the last event written down when the run broke, at ${seconds(opened.run.time)}. Drag the timeline to see what came before and after.`}
       </p>
       <RunTree runs={model.runs} selected={selected?.runId} onSelect={select} nameOf={nameOf} />
       <div className="steps-layout">
@@ -532,6 +550,84 @@ function OpenedRun({
         </section>
       </div>
     </>
+  );
+}
+
+interface HappenedProps {
+  readonly happenings: readonly Happening[];
+  readonly broke: Opened['broke'];
+  /** The event the run view shows, if it's scrubbed back. */
+  readonly at: number | undefined;
+  /** Whose run it is, in words. */
+  readonly who: string;
+  readonly onScrub: (seq: number) => void;
+}
+
+const KIND_WORDS: Readonly<Record<Happening['kind'], string>> = {
+  written: 'Written down',
+  model: 'Model call',
+  tool: 'Tool',
+  process: 'Process',
+};
+
+/**
+ * What happened in the run, in order: what it wrote down, and what happened outside its journal,
+ * which the steps can't show. Where it broke is marked, and scrolled into view in the list alone.
+ */
+function Happened({ happenings, broke, at, who, onScrub }: HappenedProps) {
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const ol = list.current;
+    const mark = ol?.querySelector<HTMLElement>('[data-broke]');
+    if (ol === null || mark === null || mark === undefined) return;
+    // The list's own scroll, never the page's.
+    ol.scrollTop = mark.offsetTop - ol.offsetTop - ol.clientHeight / 2;
+  }, [happenings]);
+  return (
+    <section className="happened" aria-labelledby="happened-title">
+      <h3 id="happened-title">What happened, in order</h3>
+      <p className="explain">
+        {who}’s run, with what happened outside its journal too: each call to the model, each tool
+        doing its work, and the process stopping and starting. The checks read all of this. The
+        steps further down show only what was written down.
+        {broke === undefined ? '' : ' Where it broke is marked.'}
+      </p>
+      <ol className="happenings" ref={list} aria-label="What happened">
+        {happenings.map((h, i) => (
+          <li
+            key={i}
+            className={`happening h-${h.kind}`}
+            data-broke={h.broke === true ? '' : undefined}
+            aria-current={h.seq !== undefined && h.seq === at ? 'step' : undefined}
+          >
+            <span className="h-time">{seconds(h.time)}</span>
+            <span className="h-kind">{KIND_WORDS[h.kind]}</span>
+            <span className="h-words">
+              {h.seq === undefined ? (
+                h.words
+              ) : (
+                <button
+                  type="button"
+                  className="h-scrub"
+                  title={`Show the steps as they were after event ${String(h.seq)}`}
+                  onClick={() => {
+                    onScrub(h.seq ?? 1);
+                  }}
+                >
+                  {h.seq}. {h.words}
+                </button>
+              )}
+              {h.broke === true && broke !== undefined ? (
+                <strong className="h-broke">
+                  {' '}
+                  ← broke <code>{broke.invariant}</code>
+                </strong>
+              ) : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
