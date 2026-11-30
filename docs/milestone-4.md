@@ -383,7 +383,7 @@ Accept 0015 to 0018 with their evidence.
 - [x] The changed tool shows where the replay leaves the recording
 - [x] The write-up cites 0015 to 0018, which `test/demo/records.test.ts` checks, and the page works at 375 px with nothing scrolling sideways
 - [x] Playwright covers the page, and the deployed site passes the suite
-- [ ] Someone non-technical can say what the page shows without help (you check this)
+- [x] Someone non-technical can say what the page shows without help (you check this)
 
 Notes from T6 (open questions answered in planning, 2026-11-30):
 
@@ -398,7 +398,7 @@ Notes from T6 (open questions answered in planning, 2026-11-30):
 - **Tests:** `test/demo/evals-rehearser.test.ts`, `evals-seed-run.test.ts` and `evals-page.test.ts`, and `e2e/evals.spec.ts`, `e2e/evals-phone.spec.ts`, a second test in `e2e/frames.spec.ts`, and `/evals/` in `e2e/site.spec.ts`. Seeds on the main thread as well fail the frame test with 11 long frames, and breaking the break point's time or turning shrinking off fails the unit tests.
 - **Deployed, 2026-11-30,** with `npm run deploy`. `/evals/` serves `no-cache`, and all 29 Playwright tests pass with `E2E_BASE_URL=https://steadfast.kylewillett.com/`. On the first run against it, `/how-it-works/`'s PostHog check failed once under load. It passed on its own and in the next full run.
 - **What happened, in order (2026-11-30, after T6).** A first look at seed 142's run found no second `page_oncall` in it, which is right: the journal holds what the run learned, and the first page's result was never written down, since the kill came first. The second page was visible only in the history's notes, which the invariants read. The Run tab now opens with a list of what happened in the run that broke: each event written down, each model call and each tool doing its work, and the process killed, shut down or started again. The run's own happening at the violation's time is marked as where it broke: seed 142's second page, `forget-response`'s second call for step 4, and `forget-approval`'s result with no decision. A written event scrubs the run view to it. `demo/src/evals/domain/happenings.ts` builds it in the worker, tested in `test/demo/evals-happenings.test.ts` and `e2e/evals.spec.ts`. Leaving out the tools' effects, or marking the last happening before the violation instead of the one at it, fails the unit tests.
-- The last box is yours: someone non-technical says what the page shows, without help.
+- **The last box**, someone non-technical saying what the page shows without help, was checked by you on 2026-11-30, on the live page with the timeline.
 
 ### T7. 0.2.0
 
