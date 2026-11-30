@@ -124,7 +124,9 @@ const OPENAI_TYPES = [
   'OpenAIStreamEvent',
 ];
 
-// Milestone 4's /evals. T7 reviews it before 0.2.0.
+// Milestone 4's /evals. T7's review before 0.2.0 removed nothing. The evals page uses
+// recordedAgents and INVARIANTS by name. agentHash tells a reader whether an agent changed since
+// a recording's run, and STEP_FAULTS lists the kinds rehearseRun's `faults.steps` takes.
 const EVALS_VALUES = [
   'INVARIANTS',
   'STEP_FAULTS',
@@ -265,6 +267,16 @@ describe('the built package', () => {
       );
       expect(outside, entry).toEqual([]);
     }
+  });
+
+  it('loads Troupe’s Rehearsal only from /evals', () => {
+    const rehearsal = (urls: string[]) =>
+      urls.filter((url) => url.includes('/node_modules/@kylewillett/troupe/dist/rehearsal/'));
+    for (const entry of ENTRIES.filter((e) => e !== 'evals')) {
+      expect(rehearsal(loadedBy(ENTRY_POINTS[entry].specifier)), entry).toEqual([]);
+    }
+    // So the check above looks where Rehearsal really is.
+    expect(rehearsal(loadedBy(ENTRY_POINTS.evals.specifier))).not.toEqual([]);
   });
 
   it('loads an adapter only from its own entry point', () => {

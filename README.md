@@ -9,7 +9,7 @@ Durable AI agents for TypeScript, built on [Troupe](https://github.com/Fours/tro
 
 Watch it in the [demo](https://steadfast.kylewillett.com/): an agent triages an outage in your browser, and you can rate-limit it, take its tools down or kill the process. Then read [How Steadfast works](https://steadfast.kylewillett.com/how-it-works/), the design behind it.
 
-> **Status:** 0.1.0 is on npm, from milestones 1 and 2: durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; and adapters for Claude and OpenAI, all in one process. Under 0.x a minor version can break the API, and it will move in milestones 4 and 5. Milestone 3 adds a run inspector and a demo site. See the [roadmap](docs/roadmap.md), the [changelog](CHANGELOG.md) and the [decision records](docs/decisions/).
+> **Status:** 0.2.0 is on npm. Milestones 1 and 2 made durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; and adapters for Claude and OpenAI, all in one process. Milestone 3 added the run view and the demo site, and milestone 4 adds evals on replay: recordings, replay against a changed agent, rehearsal under faults, and scoring in code. Under 0.x a minor version can break the API, and it will move in milestone 5, which runs many agents across nodes. See the [roadmap](docs/roadmap.md), the [changelog](CHANGELOG.md) and the [decision records](docs/decisions/).
 
 ## Try it
 
@@ -435,6 +435,99 @@ reporter.expectMessage((report) => report.outcome === 'completed');
 - `faultyModel(inner, faults)` fails chosen steps' first attempts with chosen errors: `rateLimited`, `overloaded`, `timedOut` and `badRequest`.
 - Pass the kit's scheduler as the agent's `clock`, so deadlines run on virtual time too. The same seed gives the same run.
 
+## Evals on replay
+
+`@kylewillett/steadfast/evals` makes a run that happened once into a test that runs forever, for free. Record any run, scripted or on a real model. Then replay it against a changed agent with no model calls, rehearse it under faults drawn from seeds, and score it in code.
+
+This runs as it is, with no API key. It records the quick start's run, replays it and rehearses it under faults from 100 seeds, then changes what `read_log` returns and replays it again:
+
+```ts
+import { createActorSystem } from '@kylewillett/troupe';
+import { inMemoryPersistence } from '@kylewillett/troupe/persistence';
+import { agent, startRun, tool } from '@kylewillett/steadfast';
+import { evaluate, record, report, type AgentEnv, type EvalCase } from '@kylewillett/steadfast/evals';
+import { callTool, say, scriptedModel } from '@kylewillett/steadfast/testkit';
+
+// The triage agent on the model, persistence and clock it's given, with read_log saying `line`.
+function triage(env: AgentEnv, line: string) {
+  const readLog = tool({
+    name: 'read_log',
+    description: 'Read the last lines of a service log.',
+    input: {
+      type: 'object',
+      properties: { service: { type: 'string' }, lines: { type: 'integer' } },
+      required: ['service', 'lines'],
+      additionalProperties: false,
+    },
+    idempotent: true,
+    run: async ({ service }: { service: string; lines: number }) => [`${service}: ${line}`],
+  });
+  return agent({
+    name: 'triage',
+    model: env.model('triage'),
+    system: 'You triage production incidents. Find the cause, then say what to do next.',
+    tools: [readLog],
+    budget: { maxSteps: 30, maxTokens: 200_000, deadlineMs: 15 * 60_000 },
+    persistence: env.persistence,
+    clock: env.clock,
+  });
+}
+const TIMED_OUT = 'upstream payments timed out after 30000 ms';
+const INPUT = 'Checkout is returning 502s.';
+
+// Record a run. This one is scripted. On a real model, it's a run you want to keep.
+const model = scriptedModel([
+  callTool('read_log', { service: 'checkout', lines: 20 }),
+  say('Payments is timing out. Roll back its last deploy.'),
+]);
+const env: AgentEnv = { model: () => model, persistence: inMemoryPersistence(), clock: Date.now };
+const system = createActorSystem();
+await startRun(system, triage(env, TIMED_OUT), 'incident-4211', { input: INPUT }).done;
+const recording = await record([triage(env, TIMED_OUT)], 'incident-4211');
+await system.terminate();
+
+// A case: its recording, the agents to replay it against, and a score in code.
+const incident = (line: string): EvalCase => ({
+  name: '4211',
+  input: INPUT,
+  recording,
+  agents: (env) => [triage(env, line)],
+  score: (report) => ({ namesCause: /payments/i.test(report.text) }),
+});
+
+// Replay it with no model calls, and rehearse it under faults from 100 seeds.
+const rehearse = { seeds: { from: 1, count: 100 } };
+console.log(report(await evaluate([incident(TIMED_OUT)], { mode: 'replay', rehearse })));
+
+// Change what the tool returns, and replay it again.
+console.log(report(await evaluate([incident('payments timed out after 30 s')], { mode: 'replay' })));
+```
+
+The first report's case matched its recording and held on every seed:
+
+```
+| case | outcome | namesCause | tokens | rehearsal |
+|---|---|---:|---:|---:|
+| 4211 | matched | pass | 0 | 100 seeds, 0 failures |
+
+0 failures
+```
+
+The second says where the change took the run off its recording, and why:
+
+```
+- **4211** left its recording at step 2: read_log returned a different result. It needs recording again, with a live run.
+...
+1 to record again, 0 failures
+```
+
+- **`record(agents, runId)`** returns a run tree's journals, verbatim, and the agents they ran with, as one JSON value to keep beside your tests. Every run journals a hash of its agent, so a recording knows it holds the agent its run ran with ([0015](docs/decisions/0015-a-recording-is-a-run-trees-journals-and-its-agents.md)). `foldRecording` reads a recorded run back as `readRun` does, with no system at all.
+- **`replay(recording, agents)`** runs the current agents on virtual time and answers each model call from the recording while the request matches it. Tools really run, and approvals are decided as recorded. The first step that departs is reported as data and in a sentence: a tool that returns something else, an input the new schema rejects, a tool that's gone or now needs approval, a budget the run would break. A changed system prompt, tool description or model stops it too, since the model was never asked that request, unless `assume` says to carry on. Replay never guesses what a model would say ([0016](docs/decisions/0016-replay-answers-from-the-recording-until-a-request-departs.md)).
+- **`rehearseRun({ recording, agents })`** is a scenario for Troupe's Rehearsal (`@kylewillett/troupe/rehearsal`). Each seed draws a plan of faults: process kills, a slow or failing journal and drifting clocks, and on the model and tools, rate limits, overloads, hangs, cut-off streams and crashes. Every seed's history is checked against `INVARIANTS`, which include that the run ends as recorded, that no model call is made twice for one step, that a tool that isn't idempotent has its effect at most once, and that budgets and approvals hold. A failure is shrunk to the fewest faults that still break it, with one line that replays it exactly ([0017](docs/decisions/0017-faults-on-models-and-tools-are-drawn-shrunk-and-replayed-by-rehearsal.md)).
+- **`evaluate(cases, options)`** runs a set of cases and scores them with your code. `mode: 'replay'` makes no model calls, and with `rehearse` it rehearses each case too. `mode: 'live'` runs each case on a real model as a durable run tree, so a killed eval resumes, and returns a new recording for each case. `compare(before, after)` gives each score's paired difference with a 95% interval, and the cases that regressed. `report(results)` renders results as Markdown, misses first. There's no LLM judge, and only a person running a live eval ever calls a model ([0018](docs/decisions/0018-evals-score-with-code-and-compare-paired.md)).
+
+The incident-triage example has three recorded cases. `npm run example:eval` replays and rehearses them under 200 seeds each, `-- --change round-metrics` changes a tool, and `-- --plant retry-unsafe-tool` plants a bug for the rehearsal to find. The [evals page](https://steadfast.kylewillett.com/evals/) runs the same rehearsal in your browser, seed after seed.
+
 ## How it compares
 
 Durable agents are a crowded space. Steadfast's angle: a run is an actor with a journal, its steps are supervised children that fail alone, it's a library with no server or platform to adopt, and the model's responses are journaled verbatim, so a run can be read back exactly. Each row was checked against each project's own docs on 2026-11-28, and [How Steadfast works](https://steadfast.kylewillett.com/how-it-works/#others) carries the same table.
@@ -458,8 +551,9 @@ npm test
 npm run coverage       # 90% lines on src/
 npm run build
 npm run example:check  # every path of the example, crashes, approvals and cancelling included, against dist/
+npm run example:eval   # the example's cases, replayed and rehearsed under 200 seeds each, against dist/
 npm run check:package  # what npm users get: the tarball's files, publint and attw, after a build
-npm run smoke -- <version or .tgz>  # the quick start from npm or a tarball, on Node 22, 24 and 26, in Docker
+npm run smoke -- <version or .tgz>  # both quick starts from npm or a tarball, on Node 22, 24 and 26, in Docker
 ```
 
 Releases are published from CI when a `v*` tag is pushed, with provenance ([0014](docs/decisions/0014-publish-from-ci-with-provenance.md)).

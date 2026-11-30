@@ -224,7 +224,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T4. Fault injection on Rehearsal, and planted bugs | Done | 09ee74a |
 | T5. The eval harness, and the example's evals | Done | 1bbd7af |
 | T6. The evals page and the write-up | Done | fc8fe6f |
-| T7. 0.2.0 | Not started | |
+| T7. 0.2.0 | In progress: waiting on the tag | |
 | T8. log-triage on Steadfast | Not started | |
 
 ### T1. Troupe: faults and history entries of a scenario's own
@@ -407,10 +407,20 @@ Notes from T6 (open questions answered in planning, 2026-11-30):
 
 **Done when:**
 
-- [ ] `test/package.test.ts` lists `/evals`'s exports, and checks that the main entry and `/testkit` load no Rehearsal
-- [ ] `check:package` and the smoke test pass from a tarball on Node 22, 24 and 26, with the new quick start
+- [x] `test/package.test.ts` lists `/evals`'s exports, and checks that the main entry and `/testkit` load no Rehearsal
+- [x] `check:package` and the smoke test pass from a tarball on Node 22, 24 and 26, with the new quick start
 - [ ] CI passes on the lowest Troupe in the peer range and on the locked one
 - [ ] After your approval in chat, `v0.2.0` is tagged and published with provenance, and the quick start works from npm
+
+Notes from T7 (open questions answered in planning, 2026-11-30):
+
+- **The API review removed nothing from `/evals`.** Its 11 values and 34 types stay as T2 to T5 made them. The evals page uses `recordedAgents` and `INVARIANTS` by name, `agentHash` says whether an agent changed since a recording's run, and `STEP_FAULTS` lists the kinds `faults.steps` takes.
+- **Only `/evals` loads Rehearsal.** `test/package.test.ts` resolves each entry point in its own Node process and finds nothing under Troupe's `dist/rehearsal/` for the main entry, `/testkit` or the adapters, and something for `/evals`, so the check looks where Rehearsal really is.
+- **The README's "Evals on replay"** sits after "Testing agents". Its quick start records the first quick start's run on its scripted model, replays and rehearses it on 100 seeds, then changes what `read_log` returns and replays again. It runs as it is, in about 0.2 s, and the section cites 0015 to 0018 and links the evals page. The status line says 0.2.0 and milestones 3 and 4.
+- **The smoke test runs both quick starts.** The evals reports carry Steadfast's version, so rather than the whole output, `smoke.sh` checks for three whole lines: the matched case's row with `100 seeds, 0 failures`, the miss at step 2, and `1 to record again, 0 failures`.
+- **0.2.0's changelog** lists `/evals`, the journals' optional `agentHash` and `failedAt`, `ModelCallOptions`'s `runId` and `step`, `startRun`'s fix, and the peer range's rise to `^1.2.0`, which is the one breaking change.
+- **The lowest Troupe in the range is the locked one,** 1.2.0, so CI's `troupe-lowest` job runs on the same Troupe as `check` until a newer 1.x is locked. The job stays, so the floor is tested when they differ.
+- **The demo site** isn't redeployed: nothing it serves changed.
 
 ### T8. log-triage on Steadfast
 

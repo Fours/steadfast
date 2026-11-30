@@ -2,6 +2,21 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version can break the API, and the API will move in milestones 4 and 5. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
+## 0.2.0 (2026-11-30)
+
+Milestone 4: evals on replay. A run that happened once becomes a test that runs forever, with no model calls. The new entry point is `/evals`. Everything else is additive, but the Troupe peer range rises, which breaks an install on an older Troupe.
+
+- **`@kylewillett/steadfast/evals`**, runtime-agnostic like the core. It's the only entry point that loads Troupe's Rehearsal, which `test/package.test.ts` checks.
+  - **Recordings.** `record(agents, runId)` returns a run tree's journals, verbatim, and the specs of the agents they ran with, as one JSON value. `foldRecording` reads a recorded run as `readRun` does, and `recordedAgents` gives stand-in agents built from a recording's specs. `agentHash` is an agent's fingerprint ([0015](https://github.com/Fours/steadfast/blob/main/docs/decisions/0015-a-recording-is-a-run-trees-journals-and-its-agents.md)).
+  - **Replay against a changed agent.** `replay(recording, agents, { assume? })` answers each model call from the recording while its request matches, runs the tools for real, decides approvals as recorded, and reports the first step that departs, as one of twelve `Divergence` kinds with a sentence that says why. A changed system prompt, tool spec or model stops it unless `assume` says to carry on ([0016](https://github.com/Fours/steadfast/blob/main/docs/decisions/0016-replay-answers-from-the-recording-until-a-request-departs.md)).
+  - **Fault injection.** `rehearseRun({ recording, agents, faults? })` is a Rehearsal scenario on one node. Each seed draws Rehearsal's kills, journal faults and clock faults, and Steadfast's own `STEP_FAULTS` on models and tools, and checks the history against `INVARIANTS`: `endsAsRecorded`, `noRepeatedCalls`, `atMostOnceEffects`, `stableIdempotencyKeys`, `journalFolds`, `budgetsHold`, `finishes` and `approvalsSurvive`. A failure shrinks to the fewest faults that still break it, with a replay line ([0017](https://github.com/Fours/steadfast/blob/main/docs/decisions/0017-faults-on-models-and-tools-are-drawn-shrunk-and-replayed-by-rehearsal.md)).
+  - **The eval harness.** `evaluate(cases, options)` replays and rehearses cases offline, or runs them live on a real model as durable run trees that resume and re-record. Scores are code. `compare(before, after)` gives paired differences with seeded 95% bootstrap intervals and the cases that regressed, and `report(results)` renders Markdown, misses first ([0018](https://github.com/Fours/steadfast/blob/main/docs/decisions/0018-evals-score-with-code-and-compare-paired.md)).
+- **Journals carry more, optionally.** `runStarted` journals `agentHash`, and `attemptFailed` journals `failedAt`, which `readRun`'s attempts show. Journals from 0.1 have neither, and still fold.
+- **`ModelCallOptions` gains `runId` and `step`**, which a run always passes, so a model can tell which run and step it's answering. Both are optional for code that calls a model directly.
+- **Fixed:** `startRun` restarts its run from the journal, with backoff, when a journal write fails, as sub-runs already did. Before, one failed write stopped the run for good. The rehearsal found it.
+- **Troupe** `^1.2.0` is the peer range, for the faults and history entries of a scenario's own that `/evals` needs (Troupe's 1.1.0 and 1.2.0). CI tests the range's lowest version as well as the locked one.
+- The README has an "Evals on replay" section, whose quick start the smoke test runs from the tarball on Node 22, 24 and 26.
+
 ## 0.1.1 (2026-11-29)
 
 - The package's `homepage` is the demo site, <https://steadfast.kylewillett.com/>, where the README's links to the demo and to the design write-up, "How Steadfast works", now lead. No code changed.
