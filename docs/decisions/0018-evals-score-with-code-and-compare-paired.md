@@ -1,6 +1,6 @@
 # 0018. Evals score with code, compare results as paired differences, and call a real model only when a person runs them
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Milestone:** 4
 
@@ -37,7 +37,7 @@ A recording replays a run with no model ([0016](0016-replay-answers-from-the-rec
 
 ## Evidence
 
-To be proved in milestone 4's T5, and accepted in T6.
+Proved in milestone 4's T5, and accepted in T6.
 
 **T5 (2026-11-29),** Apple M5 Pro, darwin 25.4.0, Node 26.12.1, Troupe 1.2.0:
 
@@ -49,6 +49,10 @@ To be proved in milestone 4's T5, and accepted in T6.
 - `test/evals/paired.test.ts`: `compare` gives identical results on repeated runs, names a pass-to-fail case as a regression, doesn't call a difference that's half up and half down significant, and does call a consistent one. Cases pair by name, and unscored ones are listed apart.
 - `test/incident/evals.test.ts` and `npm run example:eval`: the three cases replay to a match and hold on 200 seeds each, 600 in about 2 s, and the report ends "0 failures". `--change round-metrics` gives three divergences at step 2. `--plant retry-unsafe-tool` fails seed 142 on `atMostOnceEffects`, shrunk from 10 faults to one kill while the page is going out, with its replay line.
 - Breaking each of these fails a test: a live run id that isn't stable across runs (resume, and new recordings replaying), a bootstrap seed that changes per call, the regression rule, the significance rule, the stop on an error every case hits, and scoring a diverged case.
+
+**T6 (2026-11-30):**
+
+- Accepted on T5's evidence. `npm run example:eval` runs in CI on every push, offline, and the evals page shows its offline half, replay and rehearsal, with no model.
 
 ## Consequences
 

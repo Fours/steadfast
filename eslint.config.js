@@ -104,7 +104,9 @@ export default tseslint.config(
   {
     // The demo's domain runs on virtual time and seeded chance, so the same presses at the same
     // virtual times tell the same story (decision 0013). Only the page's frames read real time.
-    files: ['demo/src/domain/**/*.ts'],
+    // The evals page's domain runs on Rehearsal's simulated time, and only its worker reads real
+    // time, to pace the seeds (decision 0019).
+    files: ['demo/src/domain/**/*.ts', 'demo/src/evals/domain/**/*.ts'],
     rules: {
       'no-restricted-properties': [
         'error',

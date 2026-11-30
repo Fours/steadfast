@@ -1,4 +1,4 @@
-// The bar both pages share: the logo, the pages, and GitHub and npm.
+// The bar every page shares: the logo, the pages, and GitHub and npm.
 import { NPM_URL, REPO_URL } from './links.ts';
 import { Logo } from './Logo.tsx';
 import './site.css';
@@ -6,6 +6,7 @@ import './site.css';
 /** Each page's folder under the site's root, and its label. */
 const PAGES = {
   demo: { label: 'Demo', folder: '' },
+  evals: { label: 'Evals', folder: 'evals/' },
   'how-it-works': { label: 'How it works', folder: 'how-it-works/' },
 } as const;
 

@@ -1,6 +1,6 @@
 # 0015. A recording is a run tree's journals and the agents they ran with, checked by a hash journaled in `runStarted`
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Milestone:** 4
 
@@ -42,7 +42,7 @@ Runs are named by agent and run id, never by node or actor, so a run recorded on
 
 ## Evidence
 
-To be proved in milestone 4's T2, and accepted in T6.
+Proved in milestone 4's T2, and accepted in T6.
 
 **T2 (2026-11-29):**
 
@@ -50,6 +50,10 @@ To be proved in milestone 4's T2, and accepted in T6.
 - `test/evals/fingerprint.test.ts`: `agentHash` changes with the system prompt, a tool's name, description or schema, the tools' order, a tool added, and the model's name, and not with a tool's body, idempotence or timeout, the budget, the clock, or the order of a schema's keys. FNV-1a matches its published test vectors.
 - `test/inspector/recording.test.ts`: the run view's store, given `recordedAgents` and `foldRecording` and nothing else, shows the recorded tree, each run's events and state as recorded, and scrubs it.
 - `npm run example:check`: `--record` writes the example's tree, and the file folds to a completed run for both agents.
+
+**T6 (2026-11-30):**
+
+- The evals page opens a rehearsed seed's runs as a recording, rebuilt from the seed's journal with the recorded agents' specs, through `recordedAgents` and `foldRecording` and nothing new in the package. `test/demo/evals-seed-run.test.ts` folds a history written from incident 4211's recording to exactly the recording's own timeline, and `e2e/evals.spec.ts` shows seed 142's two runs in the run view and scrubs them.
 
 ## Consequences
 

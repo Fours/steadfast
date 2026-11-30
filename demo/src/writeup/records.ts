@@ -24,6 +24,7 @@ export const RECORDS = {
   '0016': '0016-replay-answers-from-the-recording-until-a-request-departs',
   '0017': '0017-faults-on-models-and-tools-are-drawn-shrunk-and-replayed-by-rehearsal',
   '0018': '0018-evals-score-with-code-and-compare-paired',
+  '0019': '0019-the-evals-page-rehearses-in-a-worker-and-opens-seeds-as-recordings',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;
@@ -42,8 +43,11 @@ export const TROUPE_RECORDS = {
   '0021': '0021-backstage-only-watches',
   '0022': '0022-demo-drives-virtual-time',
   '0024': '0024-publish-from-ci-with-provenance',
+  '0040': '0040-planted-bugs-are-found-by-what-they-break',
   '0041': '0041-a-failure-can-raise-its-backoff-delay',
+  '0044': '0044-rehearsal-page-runs-in-a-worker-and-draws-recorded-runs',
   '0045': '0045-backstage-embeds-with-a-mount-function-and-react-inside',
+  '0049': '0049-a-scenario-can-declare-faults-and-history-entries-of-its-own',
 } as const;
 
 export type TroupeRecordId = keyof typeof TROUPE_RECORDS;

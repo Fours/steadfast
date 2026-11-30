@@ -1,6 +1,6 @@
 # 0016. Replay answers from the recording until a request departs from it, says where and why, and never guesses what a model would say
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Milestone:** 4
 
@@ -43,7 +43,7 @@ Each answer comes no sooner than its recorded time, measured from the root's sta
 
 ## Evidence
 
-To be proved in milestone 4's T3, and accepted in T6.
+Proved in milestone 4's T3, and accepted in T6.
 
 **T3 (2026-11-29):**
 
@@ -64,6 +64,10 @@ To be proved in milestone 4's T3, and accepted in T6.
   - With `assume: ['system', 'tools']`, a changed prompt and description replay to the end, and a changed result still stops the replay.
   - One-agent recordings replay a step-budget stop as `pastRecording` when the budget grows, and replay a model failure, a person's cancel at its recorded time, and a deadline that passed during an approval.
 - `test/evals/compare.test.ts`: the comparisons' every case.
+
+**T6 (2026-11-30):**
+
+- The evals page replays incident 4211's recording in the browser against `query_metrics` rounding its values, and shows the triage agent leaving its recording at step 2 with both results (`test/demo/evals-rehearser.test.ts`, `e2e/evals.spec.ts`).
 
 ## Consequences
 

@@ -46,7 +46,7 @@ test('opens with a summary anyone can read, before the first section', async ({ 
   await expect(summary.locator('code')).toHaveText(['npm install @kylewillett/steadfast']);
   const order = await page.locator('article h2').evaluateAll((hs) => hs.map((h) => h.textContent));
   expect(order[0]).toBe('In short');
-  expect(order).toHaveLength(12);
+  expect(order).toHaveLength(13);
   expect(offsite).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -54,7 +54,7 @@ test('opens with a summary anyone can read, before the first section', async ({ 
 test('cites a decision record in every section, and every record somewhere', async ({ page }) => {
   await open(page);
   const sections = page.locator('article section[id]');
-  await expect(sections).toHaveCount(11);
+  await expect(sections).toHaveCount(12);
   for (const section of await sections.all()) {
     await expect(section.locator('a[data-record]').first()).toBeAttached();
   }
@@ -71,7 +71,7 @@ test('cites a decision record in every section, and every record somewhere', asy
 test('the contents link to every section', async ({ page }) => {
   await open(page);
   const contents = page.getByRole('navigation', { name: 'Contents' }).getByRole('link');
-  await expect(contents).toHaveCount(11);
+  await expect(contents).toHaveCount(12);
   for (const link of await contents.all()) {
     const target = (await link.getAttribute('href')) ?? '';
     await expect(page.locator(`section${target}`)).toHaveCount(1);
@@ -102,7 +102,7 @@ test('carries the comparison, every row linked and dated', async ({ page }) => {
   }
 });
 
-test('loads none of the demo, and the site bar links the two pages', async ({ page }) => {
+test('loads none of the demo, and the site bar links the three pages', async ({ page }) => {
   const { scripts } = await open(page);
   expect(scripts.length).toBeGreaterThan(0);
   // Only its own chunk and what both pages share: a chunk of the demo's, or one the pages split
@@ -120,6 +120,13 @@ test('loads none of the demo, and the site bar links the two pages', async ({ pa
   );
   await bar.getByRole('link', { name: 'Demo' }).click();
   await expect(page.getByRole('button', { name: 'Start' })).toBeEnabled();
+  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Evals' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Steadfast: evals on replay' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Evals' }),
+  ).toHaveAttribute('aria-current', 'page');
   await page
     .getByRole('navigation', { name: 'Site' })
     .getByRole('link', { name: 'How it works' })

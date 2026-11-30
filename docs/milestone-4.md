@@ -223,7 +223,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T3. Replay against a changed agent | Done | d2ab2a3 |
 | T4. Fault injection on Rehearsal, and planted bugs | Done | 09ee74a |
 | T5. The eval harness, and the example's evals | Done | 1bbd7af |
-| T6. The evals page and the write-up | Not started | |
+| T6. The evals page and the write-up | Done | |
 | T7. 0.2.0 | Not started | |
 | T8. log-triage on Steadfast | Not started | |
 
@@ -378,12 +378,26 @@ Accept 0015 to 0018 with their evidence.
 
 **Done when:**
 
-- [ ] The page rehearses incident 4211 seed after seed in Chromium, with the page responsive throughout, as milestone 3's frame budget measures it
-- [ ] A planted bug is found, shrunk and shown with its replay line, and the run view opens the failing seed's run at the moment it broke
-- [ ] The changed tool shows where the replay leaves the recording
-- [ ] The write-up cites 0015 to 0018, which `test/demo/records.test.ts` checks, and the page works at 375 px with nothing scrolling sideways
-- [ ] Playwright covers the page, and the deployed site passes the suite
+- [x] The page rehearses incident 4211 seed after seed in Chromium, with the page responsive throughout, as milestone 3's frame budget measures it
+- [x] A planted bug is found, shrunk and shown with its replay line, and the run view opens the failing seed's run at the moment it broke
+- [x] The changed tool shows where the replay leaves the recording
+- [x] The write-up cites 0015 to 0018, which `test/demo/records.test.ts` checks, and the page works at 375 px with nothing scrolling sideways
+- [x] Playwright covers the page, and the deployed site passes the suite
 - [ ] Someone non-technical can say what the page shows without help (you check this)
+
+Notes from T6 (open questions answered in planning, 2026-11-30):
+
+- **[0015](decisions/0015-a-recording-is-a-run-trees-journals-and-its-agents.md) to [0018](decisions/0018-evals-score-with-code-and-compare-paired.md) are Accepted**, each with T6's evidence beside its task's. **[0019](decisions/0019-the-evals-page-rehearses-in-a-worker-and-opens-seeds-as-recordings.md)** is new and Accepted: the page's worker, its plants, and how a seed's run opens.
+- **The page** is `demo/evals/`, a third Vite entry. `demo/src/evals/domain/` holds what it runs and shows, with no React: `rehearser.ts` (seeds, hunts, a seed opened, the changed tool), `seed-run.ts` (a seed's history as a recording for the run view), `faults.ts` and `words.ts` (faults and invariants in plain words), `plants.ts`, `messages.ts` and `page.ts` (the page's state, from the worker's messages). The worker is `demo/src/evals/worker.ts`, which reads 4211-approved's recording as JSON, and the page is `App.tsx` on `useEvals.ts`.
+- **Seeds** go at twenty a second by default, or flat out, about 570 a second in headless Chromium. The strip shows the latest 24 seeds, each with its faults drawn where they happened and coloured by what they land on. The first 20 failing seeds are listed. Picking a seed runs it again and opens its own run.
+- **The plants** offered are `retry-unsafe-tool` (found at seed 142), `forget-response` and `forget-approval` (each found at seed 2). `ignore-deadline` needs its own case. `key-per-attempt` makes 284 of the first 300 seeds end differently from the recording, since the tools' results carry their keys, so its strip would say only that. With a bug planted, the page hunts the first seed that breaks the bug's own invariant, and shrinks with the others ignored, as T4's hunts do. The plant names were already in the demo's bundle, since `src/run/actor.ts` checks `isPlanted`.
+- **The first failing seed** is shrunk and opened on its own, so a visitor who plants a bug sees it found without knowing where to click. The run view opens the seed's own run, scrubbed to the last event it had journaled when it broke: for seed 142, event 10, the page's approval. The shrunk plan is listed beside it, with `npm run rehearse -- --plant retry-unsafe-tool --replay '<line>'`, which replays it.
+- **The layout.** Wider than 60rem, the seeds sit beside one pane at a time, picked with tabs: **Run**, **Change a tool** and **What's checked**. Narrower, the seeds are a tab too. The found card sits above the strip.
+- **The write-up** gains "Evals on replay" between watching a run and the providers, with the paragraph that was in "Watching a run" moved and grown, citing 0015 to 0019 and Troupe's 0040, 0044 and 0049. The summary says it in plain words and links the page. "What's next" swaps evals for log-triage. The site bar links all three pages.
+- **The build** names a `run-view` chunk the demo and the evals page share: the package, the run view, the incident and the demo's stylesheet. The write-up still loads only its own chunk and the site's. The worker is 248 KB, and the page's own chunk 17 KB.
+- **Tests:** `test/demo/evals-rehearser.test.ts`, `evals-seed-run.test.ts` and `evals-page.test.ts`, and `e2e/evals.spec.ts`, `e2e/evals-phone.spec.ts`, a second test in `e2e/frames.spec.ts`, and `/evals/` in `e2e/site.spec.ts`. Seeds on the main thread as well fail the frame test with 11 long frames, and breaking the break point's time or turning shrinking off fails the unit tests.
+- **Deployed, 2026-11-30,** with `npm run deploy`. `/evals/` serves `no-cache`, and all 29 Playwright tests pass with `E2E_BASE_URL=https://steadfast.kylewillett.com/`. On the first run against it, `/how-it-works/`'s PostHog check failed once under load. It passed on its own and in the next full run.
+- The last box is yours: someone non-technical says what the page shows, without help.
 
 ### T7. 0.2.0
 

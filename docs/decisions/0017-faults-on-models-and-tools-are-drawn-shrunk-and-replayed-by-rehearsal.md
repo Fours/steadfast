@@ -1,6 +1,6 @@
 # 0017. Faults on models and tools are drawn, shrunk and replayed by Rehearsal with its own, and invariants for agent runs read only the history
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Milestone:** 4
 
@@ -51,7 +51,7 @@ A recording ([0015](0015-a-recording-is-a-run-trees-journals-and-its-agents.md))
 
 ## Evidence
 
-To be proved in milestone 4's T4, and accepted in T6.
+Proved in milestone 4's T4, and accepted in T6.
 
 **T4 (2026-11-29),** Apple M5 Pro, darwin 25.4.0, Node 26.12.1, on Troupe 1.2.0, which has 0050:
 
@@ -75,6 +75,10 @@ To be proved in milestone 4's T4, and accepted in T6.
 - `npm run rehearse`: 200 seeds of each case in 360, 261 and 503 ms. The 500-seed plant hunts take under 0.4 s each, so all of it adds seconds to `npm test`, well under question 8's two minutes.
 - **What the rehearsal found.** On its first run over incident 4211, 23 of 200 seeds never finished. Each shrank to one or two faults: a failed journal append stopped the root run for good, since `startRun` spawned it with Troupe's default supervision. `test/start-run.test.ts` now fails a write once and checks the run restarts and finishes. Two more failures, 5 in 500 and then 2 in 2,000 seeds, were in the approvals driver: a journal read after a restart that failed, and one whose reply was lost. Each is now read again. After the fixes, 5,000 seeds of 4211 passed.
 - Breaking each invariant fails its unit test and its planted bug's hunt. Taking out the fix for `retry-unsafe-tool`, the root's restart, the tools' pacing, the `retry-after`, or the driver's read timeout fails `rehearse.test.ts`.
+
+**T6 (2026-11-30):**
+
+- The evals page rehearses incident 4211 in Chromium, about 570 seeds a second flat out, headless, on the Apple M5 Pro above. With `retry-unsafe-tool` planted it finds seed 142 on `atMostOnceEffects`, shrinks it from 10 faults to one kill in 65 runs, and shows the replay line, which `test/demo/evals-rehearser.test.ts` replays in Node to the same violation. `forget-response` and `forget-approval` are found at seed 2.
 
 ## Consequences
 

@@ -1,0 +1,295 @@
+/* The evals page's own styles, over the demo's (styles.css) and the run view's. Wide, the seeds
+   sit beside one pane at a time; on a phone, every panel is a tab, and nothing scrolls sideways. */
+
+:root {
+  --g-process: #c4362c;
+  --g-journal: #b77800;
+  --g-clock: #12857a;
+  --g-model: #7c4dff;
+  --g-tool: #2a6fdb;
+  --g-other: #8a877c;
+  --held: #2f7d32;
+  --broke: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-process: #ff7a6e;
+    --g-journal: #f0b43c;
+    --g-clock: #4fd1c2;
+    --g-model: #a98bff;
+    --g-tool: #73a7ff;
+    --g-other: #a6a49b;
+    --held: #7fd08a;
+    --broke: #ff8a80;
+  }
+}
+
+.g-process {
+  background: var(--g-process);
+}
+.g-journal {
+  background: var(--g-journal);
+}
+.g-clock {
+  background: var(--g-clock);
+}
+.g-model {
+  background: var(--g-model);
+}
+.g-tool {
+  background: var(--g-tool);
+}
+.g-other {
+  background: var(--g-other);
+}
+
+.evals-stage {
+  display: grid;
+  gap: 0 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'tabs' 'seeds' 'pane';
+  align-items: start;
+}
+
+.evals-stage .tabs {
+  grid-area: tabs;
+}
+
+.panel-seeds {
+  grid-area: seeds;
+  min-width: 0;
+}
+
+@media (max-width: 59.99rem) {
+  .evals-stage .tabs {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  /* The Seeds tab names this panel on a phone. */
+  #title-seeds {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 60rem) {
+  .evals-stage {
+    grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
+    /* The seeds span both rows, and their height goes to the pane's, never to the tabs'. */
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'seeds tabs'
+      'seeds pane';
+  }
+}
+
+.panel-run {
+  container-type: inline-size;
+}
+
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.plants legend,
+.speed legend {
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.plant-words {
+  max-width: 48rem;
+}
+
+.status-line {
+  font-variant-numeric: tabular-nums;
+  margin: 0.25rem 0 0;
+}
+
+.legend {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 0.15rem;
+  vertical-align: -0.05rem;
+}
+
+.strip {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.seed {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.25rem;
+  border: 1px solid transparent;
+  background: none;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.seed:hover {
+  border-color: var(--line);
+  background: var(--card);
+}
+
+.seed-n {
+  text-align: right;
+  color: var(--muted);
+}
+
+.track {
+  position: relative;
+  height: 0.7rem;
+  border-radius: 0.2rem;
+  background: var(--sub);
+  overflow: hidden;
+}
+
+.fault {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 1px;
+  opacity: 0.9;
+}
+
+.verdict {
+  color: var(--held);
+}
+
+.seed[data-broke] {
+  border-color: var(--broke);
+}
+
+.seed[data-broke] .verdict {
+  color: var(--broke);
+  font-weight: 600;
+}
+
+.found,
+.failing {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+.found {
+  border-color: var(--broke);
+}
+
+.found h3 {
+  margin-bottom: 0.5rem;
+}
+
+.found p {
+  margin: 0.5rem 0;
+}
+
+.fault-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.replay {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  font-size: 0.8rem;
+}
+
+.failing-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.failing-list button {
+  padding: 0.15rem 0.6rem;
+}
+
+.checks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.checks li {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.change-result {
+  margin-top: 1rem;
+}
+
+.change-result .left {
+  font-weight: 600;
+}
+
+.results {
+  margin: 0.5rem 0;
+}
+
+.results dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 0.5rem;
+}
+
+.results dd {
+  margin: 0.15rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.panel-run h2 {
+  margin-bottom: 0.25rem;
+}
+
+.panel-run .steps-layout {
+  margin-top: 1rem;
+}

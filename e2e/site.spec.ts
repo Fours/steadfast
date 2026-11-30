@@ -1,13 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LOCAL, SITE_HOST } from './site.ts';
 
-// Both pages as the deployed site serves them (milestone 3, T7): each names its own URL on
+// Every page as the deployed site serves them (milestone 3, T7): each names its own URL on
 // steadfast.kylewillett.com for search engines and link previews, and PostHog is a chunk of its
 // own that neither page waits for. Under automation it never loads.
 
 const SITE = 'https://steadfast.kylewillett.com/';
 const PAGES = [
   { path: '/', url: SITE },
+  { path: '/evals/', url: `${SITE}evals/` },
   { path: '/how-it-works/', url: `${SITE}how-it-works/` },
 ];
 
@@ -48,7 +49,7 @@ for (const { path, url } of PAGES) {
       .evaluateAll((els) => els.map((el) => el.getAttribute('src') ?? el.getAttribute('href')));
     expect(scripts.filter((s) => s?.includes('posthog'))).toEqual([]);
 
-    // The chunk both pages share imports it dynamically.
+    // The chunk the pages share imports it dynamically.
     const site = scripts.find((s) => s !== null && /\/assets\/site-[\w-]+\.js$/.test(s));
     expect(site, 'the shared site chunk').toBeDefined();
     const code = await (await request.get(site ?? '')).text();

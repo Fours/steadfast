@@ -17,6 +17,7 @@ const SECTIONS = [
   ['trees', 'Agent trees'],
   ['people', 'People: an approval is a wait in the journal'],
   ['watching', 'Watching a run'],
+  ['evals', 'Evals on replay'],
   ['providers', 'Two providers and no dependencies'],
   ['browser', 'Why the demo runs in your browser'],
   ['others', 'Where Steadfast sits among the others'],
@@ -62,10 +63,16 @@ export function WriteUp() {
               another agent, which keeps its own diary. And when it needs a person’s say-so, the
               question goes in the diary too, so it’s still waiting for an answer after a restart.
             </p>
+            <p>
+              Since the diary holds everything, a run that happened once can be played back as a
+              test, with no model: against a changed agent, to see where it would go differently, or
+              thousands of times over with things breaking on purpose, to check it never does what
+              it mustn’t, such as paging someone twice.
+            </p>
             <p className="wu-cta">
               <a href="../">Watch it in the demo</a>, where an agent triages an outage in your
-              browser and you can break it, or install it with{' '}
-              <code>npm install @kylewillett/steadfast</code>.
+              browser and you can break it, <a href="../evals/">see it tested</a> seed after seed,
+              or install it with <code>npm install @kylewillett/steadfast</code>.
             </p>
           </section>
 
@@ -218,20 +225,52 @@ export function WriteUp() {
               <TroupeRecord id="0045" />, rather than copying it: the run view shows what each agent
               did, and Backstage shows the actors doing it, with each restart and its backoff.
             </p>
+          </section>
+
+          <section id="evals" aria-labelledby="evals-h">
+            <h2 id="evals-h">Evals on replay</h2>
             <p>
-              The same view can show a run that isn’t running anywhere. A recording is a copy of a
-              run tree’s journals and of the agents that wrote them, as one JSON value, and each
-              run’s first event holds a hash of what its model was asked, so a recording knows it
-              holds the agent its run ran with <Record id="0015" />. Replayed against a changed
-              agent, with no model at all, a recording answers each step for as long as the request
-              matches the recorded one, and says where and why the run left it <Record id="0016" />.
+              A run that happened once can be a test that runs forever, for free. A recording is a
+              copy of a run tree’s journals and of the agents that wrote them, as one JSON value,
+              and each run’s first event holds a hash of everything its model was told, so a
+              recording knows it holds the agent its run ran with <Record id="0015" />. The run view
+              opens a recording as it opens a live run, with nothing running at all.
+            </p>
+            <p>
+              Replayed against a changed agent, with no model, a recording answers each step for as
+              long as the request matches the one recorded. The tools really run, so a changed tool
+              shows up where its result first reaches the model. Where the request no longer
+              matches, the replay stops and says where and why: a tool returned something else, an
+              input the new schema rejects, a call that now needs approval, a budget the run would
+              break <Record id="0016" />. It never guesses what the model would have said to
+              something it wasn’t asked. A changed prompt stops every replay at step 1, and only a
+              live run, which a person starts, says what happens next.
+            </p>
+            <p>
               Rehearsed on Troupe’s simulated node, the same recording runs seed after seed under
-              kills, a failing journal and drifting clocks, with rate limits, hung calls and crashed
-              tools drawn into the same plan, and each seed is checked for what must hold for an
-              agent run, such as a page that’s never sent twice <Record id="0017" />. An eval runs a
-              set of recorded cases that way and scores each finished run in code, with no model
-              judging it, and compares two sets of results case by case, so a change that made
-              things worse is named <Record id="0018" />.
+              faults drawn from each seed: kills, a slow or failing journal and drifting clocks, and
+              Steadfast’s own rate limits, hung model calls, cut-off answers and crashed tools,
+              declared to Rehearsal so they’re drawn, shrunk and replayed with its own{' '}
+              <TroupeRecord id="0049" /> <Record id="0017" />. Each seed is checked for what must
+              hold for an agent run, such as a page that’s never sent twice, by invariants that read
+              only what the run left behind. To prove they catch what they’re for, bugs are planted
+              in the run, each found by what it breaks, as Troupe’s are <TroupeRecord id="0040" />.
+              A failure is shrunk to the fewest faults that still break it, and one printed line
+              replays it exactly.
+            </p>
+            <p>
+              An eval runs a set of recorded cases that way and scores each finished run in code,
+              with no model judging it, so two results differ only because the agent did. It
+              compares two sets of results case by case, with intervals from a seeded random, so a
+              change that made things worse is named, and the same comparison gives the same answer
+              every time <Record id="0018" />.
+            </p>
+            <p>
+              <a href="../evals/">The evals page</a> does all of this in your browser: incident
+              4211’s recording, rehearsed in a worker seed after seed, so the page keeps every frame{' '}
+              <Record id="0019" />, as Troupe’s rehearsal page does <TroupeRecord id="0044" />.
+              Plant a bug, and it’s found, shrunk to one kill, and opened in the run view at the
+              moment it broke.
             </p>
           </section>
 
@@ -287,10 +326,11 @@ export function WriteUp() {
           <section id="next" aria-labelledby="next-h">
             <h2 id="next-h">What’s next</h2>
             <p>
-              <strong>Evals on replay.</strong> Since every response is journaled verbatim{' '}
-              <Record id="0010" />, a recorded run can be a test fixture: replayed offline, with
-              faults injected from a seed, and scored by an eval harness, on the same scripted,
-              virtual-time setup the demo uses <Record id="0013" />.
+              <strong>An agent built to be measured, on Steadfast.</strong> log-triage, an agent
+              that triages logs with an eval of its own, moves onto Steadfast from npm. Its 48 test
+              incidents are recorded once on a real model, and from then on every change to its
+              tools is checked against all 48 offline, under faults, with no model call{' '}
+              <Record id="0018" />.
             </p>
             <p>
               <strong>Many runs across nodes.</strong> A run is already an actor with a journal{' '}

@@ -1,4 +1,4 @@
-// The page keeps up: a rate limit during a rush of text at 4×, with the steps drawing and
+// The pages keep up. The demo: a rate limit during a rush of text at 4×, with the steps drawing and
 // Backstage keeping up behind its tab, and no animation frame takes longer than 50 ms. Chromium's long-animation-frame
 // entries time every frame that runs past 50 ms, from its first task to its paint, which is what
 // a visitor would feel as a stutter. Run as a project of its own, after the others, since frames
@@ -32,5 +32,37 @@ test(`a rate limit during a rush of text at 4× keeps every frame under ${String
     () => (window as unknown as { longFrames: number[] }).longFrames,
   );
   // Every entry is past 50 ms by definition, so there should be none.
+  expect(long).toEqual([]);
+});
+
+// The evals page keeps up too (decision 0019): seeds flat out in its worker, a planted bug found
+// and its run opened, while the page scrolls through the seeds, and no frame takes 50 ms or more.
+test(`the evals page rehearsing flat out keeps every frame under ${String(BUDGET_MS)} ms`, async ({
+  page,
+}) => {
+  await page.goto('evals/');
+  await expect(page.getByRole('status')).toHaveText(/seeds run/, { timeout: 10_000 });
+  await page.evaluate(() => {
+    const seen: number[] = [];
+    (window as unknown as { longFrames: number[] }).longFrames = seen;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) seen.push(Math.round(entry.duration));
+    }).observe({ type: 'long-animation-frame' });
+  });
+  await page.getByLabel('Flat out').check();
+  await page.getByLabel('Page twice after a crash').check();
+  await expect(
+    page.getByRole('heading', { name: 'Seed 142’s run, at the moment it broke' }),
+  ).toBeVisible({
+    timeout: 30_000,
+  });
+  // Seeds go on flat out while the page scrolls down through the strip and the run, and back.
+  for (let i = 0; i < 10; i++) {
+    await page.mouse.wheel(0, i < 5 ? 400 : -400);
+    await page.waitForTimeout(200);
+  }
+  const long = await page.evaluate(
+    () => (window as unknown as { longFrames: number[] }).longFrames,
+  );
   expect(long).toEqual([]);
 });

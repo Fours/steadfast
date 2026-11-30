@@ -21,11 +21,14 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "jsx": "react-jsx",
+    // The evals page's worker imports incident 4211's recording.
+    "resolveJsonModule": true,
     "types": ["vite/client"],
     // As in demo/vite.config.ts: the package by name is this checkout's src/.
     "paths": {
       "@kylewillett/steadfast": ["../src/index.ts"],
-      "@kylewillett/steadfast/testkit": ["../src/testkit/index.ts"]
+      "@kylewillett/steadfast/testkit": ["../src/testkit/index.ts"],
+      "@kylewillett/steadfast/evals": ["../src/evals/index.ts"]
     }
   },
   // The incident the demo shares with the example is checked here too, without Node.
