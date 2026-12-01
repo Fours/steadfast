@@ -2,7 +2,7 @@
 // reader needs it. Every claim cites its record with <Record>, and test/demo/records.test.ts
 // checks that every section cites one and every record is cited somewhere.
 import { SiteBar } from '../site/SiteBar.tsx';
-import { NPM_URL, REPO_URL } from '../site/links.ts';
+import { LOG_TRIAGE_URL, NPM_URL, REPO_URL } from '../site/links.ts';
 import { Comparison } from './Comparison.tsx';
 import { ApprovalDiagram, RecoveryDiagram, RunTreeDiagram } from './diagrams.tsx';
 import { Record, TroupeRecord } from './Record.tsx';
@@ -266,6 +266,17 @@ export function WriteUp() {
               every time <Record id="0018" />.
             </p>
             <p>
+              Steadfast’s first user outside its own examples is{' '}
+              <a href={LOG_TRIAGE_URL}>log-triage</a>, an agent that triages logs and is built to be
+              measured. It moved onto Steadfast from npm with its prompts, tools and scorer as they
+              were. Its 48 test incidents were recorded once on Haiku, for 22 cents, and it scored
+              as it had on its own loop, within the spread between identical runs. Now every change
+              to it is checked against all 48 recordings with no model call: replayed in 3 seconds,
+              and rehearsed under 200 seeds each, 9,600 runs, in under a minute. The move found two
+              things Steadfast lacked, text that reached the model as escaped JSON and prompt
+              caching, and 0.3.0 added both before anything was recorded.
+            </p>
+            <p>
               <a href="../evals/">The evals page</a> does all of this in your browser: incident
               4211’s recording, rehearsed in a worker seed after seed, so the page keeps every frame{' '}
               <Record id="0019" />, as Troupe’s rehearsal page does <TroupeRecord id="0044" />.
@@ -326,16 +337,15 @@ export function WriteUp() {
           <section id="next" aria-labelledby="next-h">
             <h2 id="next-h">What’s next</h2>
             <p>
-              <strong>An agent built to be measured, on Steadfast.</strong> log-triage, an agent
-              that triages logs with an eval of its own, moves onto Steadfast from npm. Its 48 test
-              incidents are recorded once on a real model, and from then on every change to its
-              tools is checked against all 48 offline, under faults, with no model call{' '}
-              <Record id="0018" />.
-            </p>
-            <p>
               <strong>Many runs across nodes.</strong> A run is already an actor with a journal{' '}
               <Record id="0001" />, so it can become one of Troupe’s sharded entities: each run on
               one node of a cluster, reachable by its id, and recovered on another when a node dies.
+            </p>
+            <p>
+              <strong>What log-triage asked for.</strong> Its agent ends by calling a tool with its
+              verdict, and a Steadfast run can only end when the model stops, so each investigation
+              takes one more turn, which is 12% of what it costs. A tool whose result can finish the
+              run would save it.
             </p>
             <p>
               The code, the roadmap and every record are <a href={REPO_URL}>on GitHub</a>.
