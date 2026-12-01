@@ -141,7 +141,7 @@ interface ShardedRuns {
 ```
 
 - **Routing by id.** A sub-run's id begins with its root's, `incident-4211/2.0`, so `decide` and `cancel` find the root by the id before the first `/`, and the root forwards them as it does now. Nothing is looked up.
-- **Asks are retried.** Remoting is at most once, so `start`, `decide` and `cancel` are asked with a timeout and asked again, with backoff, until answered or `timeoutMs` (30 s by default) passes. Each is safe to repeat: `start` is idempotent, the first decision wins and a later one says `notWaiting`, and cancelling a finished run changes nothing. Since Troupe 1.2.1's farewell, a graceful leave loses no ask, so the retries are for kills and broken connections.
+- **Asks are retried.** Remoting is at most once, so `start`, `decide` and `cancel` are asked with a timeout and asked again, with backoff, until answered or `timeoutMs` (60 s by default, since T4) passes. Each is safe to repeat: `start` is idempotent, the first decision wins and a later one says `notWaiting`, and cancelling a finished run changes nothing. Since Troupe 1.2.1's farewell, a graceful leave loses no ask, so the retries are for kills and broken connections.
 - **`done`** settles with the first report, as `startRun`'s does. Unlike `startRun`'s handle, it doesn't stop the run, which stops itself, and it never rejects because a node died: it waits for the run to come back. It rejects only if its system terminates.
 - `start` with a different input than the run started with rejects `done` with a `RunConflictError`, rather than following a run that isn't the one asked for.
 - `startRun` stays as it is, for a single system.
@@ -240,8 +240,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | --- | --- | --- |
 | T1. Troupe: a handoff that waits for the entity | Done | 1378ce0 |
 | T2. Runs as sharded entities | Done | 16c66c3 |
-| T3. Following a run on a cluster, and the handle | Done | |
-| T4. A graceful handoff | Not started | |
+| T3. Following a run on a cluster, and the handle | Done | bcc4e3a |
+| T4. A graceful handoff | Done | |
 | T5. Rehearsing runs across nodes, and planted bugs | Not started | |
 | T6. Real processes, the numbers and the Docker demo | Not started | |
 | T7. The cluster page and the write-up | Not started | |
@@ -338,11 +338,22 @@ Write 0022, Proposed. Needs T1's release.
 
 **Done when** tests cover:
 
-- [ ] A node that leaves while runs are calling the model and tools hands them off with no call repeated or interrupted, and each finishes as it would have
-- [ ] A call still going at `handoffMs` is stopped, and treated as a kill would treat it
-- [ ] An approval wait doesn't hold up a handoff, and is decided on the next node
-- [ ] Rebalancing to a new node drains the same way
-- [ ] A kill during a drain is a kill: the runs resume elsewhere from their journals
+- [x] A node that leaves while runs are calling the model and tools hands them off with no call repeated or interrupted, and each finishes as it would have
+- [x] A call still going at `handoffMs` is stopped, and treated as a kill would treat it
+- [x] An approval wait doesn't hold up a handoff, and is decided on the next node
+- [x] Rebalancing to a new node drains the same way
+- [x] A kill during a drain is a kill: the runs resume elsewhere from their journals
+
+Notes from T4:
+
+- **Where it is:** the `handoff` and `handoffTimedOut` messages in `src/run/actor.ts`, and `handoffMs` in `shardRuns`, 30,000 by default, with Troupe's `waitMs` 5,000 longer so the run's bound fires first. Recorded in [0022](decisions/0022-a-run-being-handed-off-finishes-its-calls-in-flight.md), Proposed. The peer range stays `^1.4.0`, which has 1.3.0's handoff option.
+- **Implementation answers** (recommended in T4's plan, and not changed): the handle's `timeoutMs` defaults to 60,000, up from 30,000, since Troupe holds asks to a draining run for up to `waitMs`; the margin over `handoffMs` is a fixed 5,000, not an option; a child waiting out a retry's backoff counts as in flight.
+- **Being handed off is held beside the state,** for the incarnation, not in a timer as `closing` is: a fired timer is no longer active, so a result queued ahead of the bound's message would start the next step.
+- **The run checks whether it can go through its mailbox,** each time a watched child stops, not in `onSignal`, so a result a child told before it stopped is journaled first.
+- **Sub-runs get `handoffMs` from their root,** and drain the same way when the root tells them.
+- **A run restarted mid-drain stops once it has recovered,** starting nothing. Breaking that branch fails nothing, since the check a stopped child queued survives the restart and does the same, so the branch is for a restart with no check queued.
+- **The tests' cluster** gained `addNode(name)`, for the rebalance. Hold points are handed out per node in turn, as runs first call the model there, so the leaving node holds runs at every point wherever sharding puts them.
+- **Broken to prove the tests fail:** `act` starting steps while handed off, stopping as soon as `handoff` arrives, not telling sub-runs, a bound that never fires, and no check when a child stops. Each fails at least one test.
 
 ### T5. Rehearsing runs across nodes, and planted bugs
 

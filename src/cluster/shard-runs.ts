@@ -47,9 +47,18 @@ export interface ShardRunsOptions {
   readonly watchMs?: number;
   /**
    * How long `start`, `decide` and `cancel` go on asking a run that doesn't answer, in ms, as a
-   * message or its answer can be lost across a kill. Default 30,000.
+   * message or its answer can be lost across a kill. A run being handed off answers nothing until
+   * it's on its next node, up to `handoffMs` and a margin later, so keep this well above that.
+   * Default 60,000.
    */
   readonly timeoutMs?: number;
+  /**
+   * How long a run whose shard is handed off, by a graceful leave or a rebalance, waits for its
+   * model and tool calls in flight to finish before it moves, in ms. It starts nothing new
+   * meanwhile. Calls still going then are stopped, and the next node treats them as it treats
+   * calls a kill cut off (decision 0022). Default 30,000.
+   */
+  readonly handoffMs?: number;
 }
 
 /** What {@link ShardedRuns.start} takes. */
@@ -134,12 +143,18 @@ export interface ShardedRuns {
   cancel(runId: string, reason: string): Promise<void>;
 }
 
-const KEYS = new Set(['type', 'shardCount', 'host', 'idleMs', 'watchMs', 'timeoutMs']);
+const KEYS = new Set(['type', 'shardCount', 'host', 'idleMs', 'watchMs', 'timeoutMs', 'handoffMs']);
 const START_KEYS = new Set(['input', 'limits', 'onProgress']);
 const FOLLOW_KEYS = new Set(['onProgress']);
 const DEFAULT_IDLE_MS = 60_000;
 const DEFAULT_WATCH_MS = 30_000;
-const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_HANDOFF_MS = 30_000;
+/**
+ * How much longer Troupe waits for a run to stop than the run waits for its calls, so the run's
+ * own bound fires first, and it has time to close its watchers and stop.
+ */
+const HANDOFF_MARGIN_MS = 5_000;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -188,11 +203,14 @@ function checkPositive(value: unknown, where: string): void {
  * a run a kill interrupted resumes with nobody sending it anything. It's supervised with the
  * backoff sub-runs have. A run stops itself once it has finished and reported, so Troupe forgets
  * it, and a message to it later starts it again as finished. Its sub-runs are its children, so a
- * run's whole tree lives on one node and moves with it (decision 0020).
+ * run's whole tree lives on one node and moves with it (decision 0020). When its shard moves, by
+ * a graceful leave or a rebalance, a run starts nothing new, lets the calls in flight in its tree
+ * finish, for `handoffMs` at most, and then moves (decision 0022).
  *
  * @throws TypeError for a cluster without sharding, something that isn't an agent, an unknown
  * option, a `type` that isn't an actor name, or a `host` that isn't a boolean.
- * @throws RangeError for a `shardCount` or `idleMs` that isn't a positive integer.
+ * @throws RangeError for a `shardCount`, `idleMs`, `watchMs`, `timeoutMs` or `handoffMs` that
+ * isn't a positive integer.
  * @throws Error if this node has registered the type already, as Troupe's `sharding.init` does.
  */
 export function shardRuns(
@@ -232,6 +250,7 @@ export function shardRuns(
   checkPositive(raw.idleMs, 'shardRuns: idleMs');
   checkPositive(raw.watchMs, 'shardRuns: watchMs');
   checkPositive(raw.timeoutMs, 'shardRuns: timeoutMs');
+  checkPositive(raw.handoffMs, 'shardRuns: handoffMs');
   if (raw.host !== undefined && typeof raw.host !== 'boolean') {
     throw new TypeError(`shardRuns: host must be a boolean, got ${describe(raw.host)}`);
   }
@@ -239,15 +258,18 @@ export function shardRuns(
   const idleMs = options.idleMs ?? DEFAULT_IDLE_MS;
   const watchMs = options.watchMs ?? DEFAULT_WATCH_MS;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const handoffMs = options.handoffMs ?? DEFAULT_HANDOFF_MS;
   // Helpers run on this node, beside the entities: a cluster belongs to one system (Troupe's 0054).
   const system: ActorSystem = cluster.system;
 
   const entities: EntityType<RunMsg> = cluster.sharding.init<RunMsg, PersistentState<RunState>>({
     type,
     // A run made from its id alone, as sharding makes entities: its input comes in `start`.
-    entity: (runId) => runActor(agent, runId, {}, { sharded: { idleMs } }),
+    entity: (runId) => runActor(agent, runId, {}, { sharded: { idleMs }, handoffMs }),
     supervision: RUN_BACKOFF,
     remember: true,
+    // A run being handed off finishes its calls in flight first, and stops itself (decision 0022).
+    handoff: { message: { type: 'handoff' }, waitMs: handoffMs + HANDOFF_MARGIN_MS },
     ...(shardCount === undefined ? {} : { shardCount }),
     ...(host === undefined ? {} : { host }),
   });

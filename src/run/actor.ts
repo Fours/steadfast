@@ -105,6 +105,8 @@ const DEADLINE = 'deadline';
 const CLOSING = 'closing';
 /** The key of a new run's timer on a cluster, while it waits for a `start`. */
 const IDLE = 'idle';
+/** The key of a run's timer while it's handed off: its bound, `handoffMs` (decision 0022). */
+const HANDOFF = 'handoff';
 /**
  * How long a finished run waits for its sub-runs to close before it reports anyway. One whose
  * journal is down restarts with backoff until it can write, and the run's caller shouldn't wait
@@ -163,6 +165,11 @@ export interface RunInternals {
    * entity a stray message woke isn't kept for good.
    */
   readonly sharded?: { readonly idleMs: number };
+  /**
+   * For a run on a cluster and its sub-runs: how long a handoff waits for its calls in flight
+   * before it stops them, in ms (decision 0022). A run without it ignores `handoff`.
+   */
+  readonly handoffMs?: number;
 }
 
 /**
@@ -176,7 +183,7 @@ export function runActor(
   internals: RunInternals = {},
 ): ActorDef<RunMsg, PersistentState<RunState>> {
   const { input, reportTo, progressTo, limits } = options;
-  const { closing, sharded } = internals;
+  const { closing, sharded, handoffMs } = internals;
   const tools = new Map(agent.tools.map((t) => [t.name, t]));
   const specs = toolSpecsOf(agent);
 
@@ -195,10 +202,43 @@ export function runActor(
     return { reportTo: w, progressTo: w };
   };
 
-  /** Whether a run on a cluster has nothing left to do: new, or finished and reported. */
+  /**
+   * Whether this incarnation is being handed off (decision 0022). It isn't the journal's, so it
+   * isn't in the state: it's what this incarnation was told. It's held here rather than in a
+   * timer, since a timer that has fired is no longer active, and a result ahead of the bound's
+   * message would then start the next step. A restart in the middle of a handoff keeps it, so the
+   * restarted run starts nothing either, and stops.
+   */
+  let handingOff = false;
+
+  /** Whether any call or sub-run is in flight: any child but the watchers. */
+  const inFlight = (ctx: ActorContext<RunMsg>): boolean => {
+    const watching = ctx.child(WATCHERS);
+    return ctx.children().some((child) => child !== watching);
+  };
+
+  /** Whether a run being handed off has nothing left in flight, so it can go. */
+  const drained = (ctx: ActorContext<RunMsg>): boolean => handingOff && !inFlight(ctx);
+
+  /**
+   * Whether a run on a cluster has nothing left to do: new, finished and reported, or handed off
+   * with nothing left in flight.
+   */
   const canStop = (state: RunState, ctx: ActorContext<RunMsg>): boolean =>
     sharded !== undefined &&
-    (state.phase === 'new' || (state.phase === 'finished' && !ctx.timers.isActive(CLOSING)));
+    (state.phase === 'new' ||
+      (state.phase === 'finished' && !ctx.timers.isActive(CLOSING)) ||
+      drained(ctx));
+
+  /**
+   * Stops a run that has nothing left to do. On a cluster, its watchers pass on what's ahead of
+   * this first, then stop, and the run stops when they have.
+   */
+  const stopOnceTold = (ctx: ActorContext<RunMsg>): void => {
+    const watching = ctx.child(WATCHERS) as ActorRef<WatchersMsg> | undefined;
+    if (watching === undefined) ctx.stop();
+    else watching.tell({ type: 'close' });
+  };
 
   const report = (state: RunState, ctx: ActorContext<RunMsg>): void => {
     const to = listeners(ctx).reportTo;
@@ -236,6 +276,9 @@ export function runActor(
    * started by an earlier incarnation and may or may not have run.
    */
   const act = (state: RunState, ctx: ActorContext<RunMsg>, resuming = false): void => {
+    // Being handed off, a run starts nothing: its next node starts what's next, from the journal.
+    // A run that has finished still closes its tree and reports.
+    if (handingOff && state.phase !== 'finished') return;
     if (state.phase === 'finished') {
       // The deadline, and every approval's timeout: a decision can't matter any more.
       ctx.timers.cancelAll();
@@ -516,12 +559,11 @@ export function runActor(
     };
     // Everything here is derived from the journal and checked definitions, so `agent.run`'s
     // checks would pass. Called directly, since only the run itself may spawn one closing.
-    const def = runActor(
-      sub.agent,
-      sub.runId,
-      subOptions,
-      closing === undefined ? {} : { closing },
-    );
+    const def = runActor(sub.agent, sub.runId, subOptions, {
+      ...(closing === undefined ? {} : { closing }),
+      // A sub-run is handed off with its root, so it drains with the same bound.
+      ...(handoffMs === undefined ? {} : { handoffMs }),
+    });
     return ctx.spawn(def, sub.childName, { supervision: RUN_BACKOFF });
   };
 
@@ -680,11 +722,52 @@ export function runActor(
         if (!canStop(state, ctx)) return ctx.none();
         // The watchers pass on what's ahead of this first, such as a report to a watch that woke
         // the run, then stop, and the run stops when they have.
-        const watching = ctx.child(WATCHERS) as ActorRef<WatchersMsg> | undefined;
-        if (watching === undefined) ctx.stop();
-        else watching.tell({ type: 'close' });
+        stopOnceTold(ctx);
         return ctx.none();
       }
+      case 'handoff': {
+        // Told by Troupe when the run's shard is handed off, by a leave or a rebalance, and by a
+        // run to its sub-runs (decision 0022). Told again by the run itself each time a child
+        // stops, so it goes once nothing is left in flight.
+        if (handoffMs === undefined) {
+          ctx.log.warn(`${ctx.persistenceId}: a handoff was ignored: the run isn't on a cluster`, {
+            runId,
+          });
+          return ctx.none();
+        }
+        if (!handingOff) {
+          handingOff = true;
+          ctx.timers.startSingle(HANDOFF, { type: 'handoffTimedOut' }, handoffMs);
+          // Each call in flight is watched, so the run hears when it stops. A call's result is
+          // told before its child stops, so it's ahead of the check its stop sends.
+          const watching = ctx.child(WATCHERS);
+          for (const child of ctx.children()) {
+            if (child !== watching) ctx.watch(child);
+          }
+          // Sub-runs drain the same way, so the deepest go first. A finished run's are closing,
+          // and only journal their cancel.
+          if (state.phase === 'running') {
+            for (const sub of subRunsOf(state)) {
+              (ctx.child(sub.childName) as ActorRef<RunMsg> | undefined)?.tell({ type: 'handoff' });
+            }
+          }
+        }
+        if (drained(ctx)) {
+          ctx.timers.cancel(HANDOFF);
+          stopOnceTold(ctx);
+        }
+        return ctx.none();
+      }
+      case 'handoffTimedOut':
+        if (!handingOff) return ctx.none();
+        // Stopping the run stops its calls, which abort their signals. Nothing they'd tell is
+        // journaled, so the next node treats them as it treats calls a kill cut off (decision 0003).
+        ctx.log.warn(
+          `${ctx.persistenceId}: a handoff's ${String(handoffMs)} ms passed with calls in flight, which are stopped`,
+          { runId },
+        );
+        ctx.stop();
+        return ctx.none();
       case 'watch':
         // A run spawned on one system has its listeners from its spawn.
         if (sharded === undefined) {
@@ -888,14 +971,23 @@ export function runActor(
         return;
       }
       if (signal.type === 'terminated') {
-        // Only sub-runs being closed are watched, and the watchers. The last sub-run to go lets
-        // the run report.
+        // Being handed off, every call in flight is watched, and each one that stops lets the run
+        // check whether it can go. Through the mailbox, so a result the child told before it
+        // stopped is journaled first.
+        if (handingOff) ctx.self.tell({ type: 'handoff' });
+        // Otherwise, only sub-runs being closed are watched, and the watchers. The last sub-run
+        // to go lets the run report.
         if (state.phase !== 'finished') return;
         const open = subRunsOf(state).some((r) => ctx.child(r.childName) !== undefined);
         if (!open) closed(state, ctx);
         return;
       }
       if (signal.type !== 'recoveryCompleted') return;
+      // Restarted in the middle of a handoff: nothing is in flight, so it goes.
+      if (handingOff) {
+        ctx.self.tell({ type: 'handoff' });
+        return;
+      }
       // On a cluster, the watchers come first, so they hear everything the incarnation tells.
       if (sharded !== undefined && ctx.child(WATCHERS) === undefined) spawnWatchers(ctx);
       // First, on every spawn, so a listener knows which events it will hear and which are in the

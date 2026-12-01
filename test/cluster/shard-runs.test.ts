@@ -64,6 +64,8 @@ describe('shardRuns', () => {
     expect(runs.type).toBe('run-triage');
     expect(inits).toHaveLength(1);
     expect(inits[0]).toMatchObject({ type: 'run-triage', remember: true });
+    // A handoff waits for the run to drain, 30 s, plus a margin for it to stop (decision 0022).
+    expect(inits[0]?.handoff).toEqual({ message: { type: 'handoff' }, waitMs: 35_000 });
     expect(inits[0]?.supervision).toBeDefined();
     expect(inits[0]).not.toHaveProperty('shardCount');
     expect(inits[0]).not.toHaveProperty('host');
@@ -77,6 +79,12 @@ describe('shardRuns', () => {
     const runs = shardRuns(cluster, triage, { type: 'incidents', shardCount: 12, host: false });
     expect(runs.type).toBe('incidents');
     expect(inits[0]).toMatchObject({ type: 'incidents', shardCount: 12, host: false });
+  });
+
+  it('waits a handoff for handoffMs plus a margin', () => {
+    const { cluster, inits } = fakeCluster();
+    shardRuns(cluster, triage, { handoffMs: 2_000 });
+    expect(inits[0]?.handoff).toEqual({ message: { type: 'handoff' }, waitMs: 7_000 });
   });
 
   it('makes each entity the run with its id, waiting for a start', () => {
@@ -115,6 +123,8 @@ describe('shardRuns', () => {
     bad(() => shardRuns(cluster, triage, { shardCount: 0 })).toThrow(RangeError);
     bad(() => shardRuns(cluster, triage, { shardCount: 1.5 })).toThrow(RangeError);
     bad(() => shardRuns(cluster, triage, { idleMs: -1 })).toThrow(/idleMs must be a positive/);
+    bad(() => shardRuns(cluster, triage, { handoffMs: 0 })).toThrow(/handoffMs must be a positive/);
+    bad(() => shardRuns(cluster, triage, { handoffMs: 2.5 })).toThrow(RangeError);
     bad(() => shardRuns(cluster, triage, { host: 'yes' as never })).toThrow(
       /host must be a boolean/,
     );

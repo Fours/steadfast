@@ -344,7 +344,10 @@ export function WriteUp() {
               killed node’s runs come back on the others with nobody asking, each with its whole
               tree of sub-runs <Record id="0020" />. A caller on any node follows a run by a watch
               it renews, so the run’s next incarnation, wherever it is, finds the caller again, and
-              any event lost on the way is read from the journal <Record id="0021" />.
+              any event lost on the way is read from the journal <Record id="0021" />. A node that
+              leaves for a deploy, or a shard that moves to a new node, lets each run’s calls in
+              flight finish before it goes, so a graceful move repeats no model call and interrupts
+              no tool <Record id="0022" />.
             </p>
             <p>
               <strong>What log-triage asked for.</strong> Its agent ends by calling a tool with its

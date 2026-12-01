@@ -360,6 +360,15 @@ export type RunMsg =
    * `idleMs`.
    */
   | { readonly type: 'idle' }
+  /**
+   * Internal, for a run on a cluster whose shard is being handed off (decision 0022): it starts
+   * nothing new, lets its calls in flight finish and journals them, tells its sub-runs the same,
+   * and stops once nothing is left in flight. Troupe tells it to the root, and the root to its
+   * sub-runs.
+   */
+  | { readonly type: 'handoff' }
+  /** A handoff's bound has passed: what's still in flight is stopped, as a kill would stop it. */
+  | { readonly type: 'handoffTimedOut' }
   /** The deadline timer, or a recovery that finds the deadline already past. */
   | { readonly type: 'deadline' }
   | ModelReplied

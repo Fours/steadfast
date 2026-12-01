@@ -78,6 +78,11 @@ export interface TestCluster {
   until<T>(promise: Promise<T>, maxMs?: number): Promise<T>;
   /** Advances until `check` holds, for at most `maxMs`. */
   untilTrue(check: () => boolean | Promise<boolean>, maxMs?: number): Promise<void>;
+  /**
+   * Starts a new node, which joins through the first nodes, runs `setup`, and resolves once it's
+   * up. Shards whose desired owner it is move to it, as a rebalance does.
+   */
+  addNode(name: string): Promise<TestNode>;
   /** Kills a node as `kill -9` would: no goodbye, no store, no journal. */
   kill(name: string): void;
   /**
@@ -182,7 +187,7 @@ export async function createTestCluster(opts: TestClusterOptions = {}): Promise<
     }
   };
 
-  const nodes = names.map((name, i): TestNode => {
+  const makeNode = (name: string, i: number): TestNode => {
     let dead = false;
     const isDead = (): boolean => dead;
     const system = createActorSystem({
@@ -218,7 +223,8 @@ export async function createTestCluster(opts: TestClusterOptions = {}): Promise<
     };
     opts.setup?.(node);
     return node;
-  });
+  };
+  const nodes = names.map(makeNode);
   await until(Promise.all(nodes.map((n) => n.cluster.whenUp)));
 
   const node = (name: string): TestNode => {
@@ -237,6 +243,12 @@ export async function createTestCluster(opts: TestClusterOptions = {}): Promise<
     advance,
     until,
     untilTrue,
+    async addNode(name) {
+      const added = makeNode(name, nodes.length);
+      nodes.push(added);
+      await until(added.cluster.whenUp);
+      return added;
+    },
     kill(name) {
       const n = node(name) as TestNode & { kill(): void };
       n.kill();
