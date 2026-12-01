@@ -22,7 +22,7 @@ Milestone 4 rehearsed one recorded run tree on one simulated node ([0017](0017-f
   - `drainsCleanly`: a node that leaves cuts off no call its runs had under way, judged by whether the call's result was journaled before the node stopped, and the call was then made again or its tool reported interrupted. A drain that ran to `handoffMs`, a leave with a disk fault or a pause on it, and a run that had already stopped on the node, as on a lost lease, aren't judged.
 - **The history's readings are Steadfast's own.** Troupe's invariants find entity instances and whether a run went past the margin, but Rehearsal exports neither, so `src/evals/history.ts` reads the same documented entries (milestone 5's open question 11).
 - **Plants for the cluster:** `forget-runs`, found by `failoverWithin`; `no-renewal`, found by `reportsReach`; `start-again`, found by `journalFolds`; and `drop-on-handoff`, found by `drainsCleanly`. `forget-runs` isn't found by `finishes`, as the spec first said: a handle's renewal is a message, which wakes a run that isn't remembered, so the run still finishes, only later than a failover may take.
-- **Seeds.** `npm test` rehearses each case on fewer seeds than 200, by its cost, each case in a file of its own, and hunts each plant on up to 500. `npm run rehearse -- --nodes 3` runs 200 seeds a case, checking every tenth for determinism, and `--plant all --seeds 500` hunts the plants.
+- **Seeds.** `npm test` rehearses each case on fewer seeds than 200, by its cost, each case in a file of its own, and hunts each plant on up to 500, `forget-runs` on kills alone. `npm run rehearse -- --nodes 3` runs 200 seeds a case, checking every tenth for determinism, and `--plant all --seeds 500` hunts the plants.
 
 ## Alternatives considered
 
@@ -64,9 +64,9 @@ The hunt took 34 s, and each shrunk line replays its violation.
 
 In `npm test`:
 
-- `test/evals/cluster-4211-*.test.ts`: approved and denied hold on 50 seeds, and timed-out on 20, checking every tenth for determinism.
+- `test/evals/cluster-4211-*.test.ts`: approved and denied hold on 25 seeds, and timed-out on 10, checking every tenth for determinism. CI's runners take about five times as long as the M5 Pro under coverage, so more would add minutes to every push.
 - `test/evals/rehearse-cluster.test.ts`: on a clean seed, the dispatcher starts all 30 copies, every host runs some, and each reports `completed`, as its journal ends. Every fault kind, Rehearsal's and Steadfast's own, is drawn across the three cases' 200 seeds. Seeds 3 and 7 replay from their lines byte for byte. Ten seeds of long pauses alone, every node paused past its lease more than once, have no violation, nodes that woke made calls, and no page went out twice. `nodes: 1` gives the same history as no `nodes`. Bad options throw at once.
-- `test/evals/cluster-plants.test.ts`: each plant found within 500 seeds by its invariant, its shrunk line replays it, and the same plan without the bug keeps that invariant.
+- `test/evals/cluster-plants.test.ts` and `cluster-plant-forget-runs.test.ts`: each plant found within 500 seeds by its invariant, its shrunk line replays it, and the same plan without the bug keeps that invariant. `forget-runs` is hunted on plans of kills alone, the only fault that shows it, which find it at seed 50.
 - `test/evals/cluster-invariants.test.ts`: each new invariant fails on a hand-made history that breaks it, and `oneLiveInstance` expects an overlap past the margin only while the journal held. A repeated call from a node that woke from a pause after its run moved is expected, and one from a node that wasn't paused is a violation.
 - Milestone 4's rehearsal and plant tests pass unchanged but for `nodes: 1`.
 
