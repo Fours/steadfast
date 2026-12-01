@@ -15,6 +15,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL('./src/evals/index.ts', import.meta.url)),
       },
       {
+        find: /^@kylewillett\/steadfast\/cluster$/,
+        replacement: fileURLToPath(new URL('./src/cluster/index.ts', import.meta.url)),
+      },
+      {
         find: /^@kylewillett\/steadfast$/,
         replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
       },
@@ -36,6 +40,7 @@ export default defineConfig({
         'src/anthropic/index.ts',
         'src/openai/index.ts',
         'src/evals/index.ts',
+        'src/cluster/index.ts',
         'src/**/*.d.ts',
       ],
       thresholds: { lines: 90 },

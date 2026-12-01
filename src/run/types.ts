@@ -336,8 +336,19 @@ export type RunMsg =
   | { readonly type: 'approvalTimedOut'; readonly step: number; readonly callId: string }
   /** A finished run's sub-runs haven't all closed in time. */
   | { readonly type: 'closingTimedOut' }
-  /** Sent to itself when recovery finds no events, so starting is a command that persists. */
-  | { readonly type: 'start' }
+  /**
+   * Starts a run that has no events, with this input and these limits, and journals `runStarted`.
+   * A run given `input` when it's spawned sends it to itself. One without waits for a caller's,
+   * as a run on a cluster does (decision 0020). Idempotent: a run with events journals nothing,
+   * and replies `alreadyStarted`.
+   */
+  | Start
+  /**
+   * Internal, for a run on a cluster: it has nothing left to do, so it stops itself if that's
+   * still true. Sent once a finished run has reported, and when a new run has had no `start` for
+   * `idleMs`.
+   */
+  | { readonly type: 'idle' }
   /** The deadline timer, or a recovery that finds the deadline already past. */
   | { readonly type: 'deadline' }
   | ModelReplied
@@ -346,6 +357,27 @@ export type RunMsg =
   | AttemptFailed
   /** A sub-run's report, which is its delegation's result. */
   | RunReport;
+
+/** Starts a run that has no events. See {@link RunMsg}. */
+export interface Start {
+  /** Always `start`. */
+  readonly type: 'start';
+  /** The run's input, journaled in `runStarted`. */
+  readonly input: string;
+  /** Limits on top of the agent's budget, as `agent.run`'s `limits` are. */
+  readonly limits?: RunLimits;
+  /** Told whether this `start` started the run. */
+  readonly replyTo?: ActorRef<StartReply>;
+}
+
+/**
+ * What `start` replies with. `alreadyStarted` when the run has events already, with whether it
+ * started with the same input. A run cancelled before it started has none, so its `sameInput` is
+ * false.
+ */
+export type StartReply =
+  | { readonly started: true }
+  | { readonly started: false; readonly reason: 'alreadyStarted'; readonly sameInput: boolean };
 
 /** The key `attempts` counts a step's target under. */
 export function attemptKey(step: number, target: StepTarget): string {

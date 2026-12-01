@@ -10,7 +10,7 @@ import {
   type PersistentContext,
   type PersistentState,
 } from '@kylewillett/troupe/persistence';
-import type { Agent, RunOptions } from '../agent.js';
+import { checkLimits, type Agent, type RunOptions } from '../agent.js';
 import { isPlanted } from '../internal/plants.js';
 import { modelCall, retryAfterOf } from '../steps/model-call.js';
 import { mayHaveRun, toolCall } from '../steps/tool-call.js';
@@ -56,6 +56,8 @@ import {
   type RunReport,
   type RunState,
   type RunStatus,
+  type Start,
+  type StartReply,
   type StepTarget,
   type SubRun,
 } from './types.js';
@@ -83,6 +85,11 @@ export const RUN_BACKOFF = supervise.restartWithBackoff({
   maxMs: 60_000,
   randomFactor: 0.2,
 });
+/**
+ * The tag on every `runStarted` and `runFinished`, so one projection hears every run start and
+ * finish, across every node, durably (the milestone 5 spec's "The outcomes projection").
+ */
+export const RUN_TAG = 'steadfast.run';
 /** Snapshot every this many events. Bump the version whenever `RunState` changes shape. */
 const SNAPSHOTS = { every: 100, version: 4 } as const;
 /** What the model is told about a tool call that wasn't safe to run again (decision 0003). */
@@ -94,6 +101,8 @@ const DEADLINE = 'deadline';
  * the run starts closing until it reports, so it also says the report hasn't been sent.
  */
 const CLOSING = 'closing';
+/** The key of a new run's timer on a cluster, while it waits for a `start`. */
+const IDLE = 'idle';
 /**
  * How long a finished run waits for its sub-runs to close before it reports anyway. One whose
  * journal is down restarts with backoff until it can write, and the run's caller shouldn't wait
@@ -139,18 +148,33 @@ interface LiveSubRun {
   readonly childName: string;
 }
 
+/** What only Steadfast itself spawns a run with, beside its {@link RunOptions}. */
+export interface RunInternals {
+  /**
+   * For a sub-run its finished parent spawns only to close it: the reason it's cancelled with.
+   * Such a run starts nothing, and cancels itself as soon as it has recovered.
+   */
+  readonly closing?: string;
+  /**
+   * For a run that's a sharded entity (decision 0020). It stops itself once it has finished and
+   * reported, so Troupe forgets it, and when it's new and has had no `start` for `idleMs`, so an
+   * entity a stray message woke isn't kept for good.
+   */
+  readonly sharded?: { readonly idleMs: number };
+}
+
 /**
- * The actor definition for one run of `agent`. Made by `agent.run`, which checks its arguments.
- * `closing` is for a sub-run its finished parent spawns only to close it: the reason it's
- * cancelled with. Such a run starts nothing, and cancels itself as soon as it has recovered.
+ * The actor definition for one run of `agent`. Made by `agent.run`, which checks its arguments,
+ * and by `shardRuns`.
  */
 export function runActor(
   agent: Agent,
   runId: string,
   options: RunOptions,
-  closing?: string,
+  internals: RunInternals = {},
 ): ActorDef<RunMsg, PersistentState<RunState>> {
   const { input, reportTo, progressTo, limits } = options;
+  const { closing, sharded } = internals;
   const tools = new Map(agent.tools.map((t) => [t.name, t]));
   const specs = toolSpecsOf(agent);
 
@@ -166,6 +190,15 @@ export function runActor(
       treeUsage: state.treeUsage,
     };
     reportTo.tell(message);
+  };
+
+  /**
+   * Reports a finished run, and on a cluster, tells itself it's idle, so it stops once anything
+   * already in its mailbox, such as a `status` sent while it recovered, has its answer.
+   */
+  const reported = (state: RunState, ctx: ActorContext<RunMsg>): void => {
+    report(state);
+    if (sharded !== undefined) ctx.self.tell({ type: 'idle' });
   };
 
   // `tell` never throws, so a listener that's slow or stopped can't hold up or break the run.
@@ -202,7 +235,7 @@ export function runActor(
       // The run reports once every sub-run under it has closed, so a report means the whole tree
       // has ended. Stopping a sub-run any sooner would stop its own sub-runs before they could
       // journal theirs.
-      if (closingRefs.length === 0) report(state);
+      if (closingRefs.length === 0) reported(state, ctx);
       else ctx.timers.startSingle(CLOSING, { type: 'closingTimedOut' }, CLOSE_TIMEOUT_MS);
       return;
     }
@@ -454,7 +487,12 @@ export function runActor(
     };
     // Everything here is derived from the journal and checked definitions, so `agent.run`'s
     // checks would pass. Called directly, since only the run itself may spawn one closing.
-    const def = runActor(sub.agent, sub.runId, subOptions, closing);
+    const def = runActor(
+      sub.agent,
+      sub.runId,
+      subOptions,
+      closing === undefined ? {} : { closing },
+    );
     return ctx.spawn(def, sub.childName, { supervision: RUN_BACKOFF });
   };
 
@@ -474,7 +512,7 @@ export function runActor(
     // Not active once the run has reported, so a late signal can't report twice.
     if (!ctx.timers.isActive(CLOSING)) return;
     ctx.timers.cancel(CLOSING);
-    report(state);
+    reported(state, ctx);
   };
 
   /**
@@ -502,13 +540,13 @@ export function runActor(
     return ctx.child(toolChildName(step, target.callId, index));
   };
 
-  const started = (): RunEvent => ({
+  const started = (from: { readonly input: string; readonly limits?: RunLimits }): RunEvent => ({
     type: 'runStarted',
     agent: agent.name,
     model: agent.model.name,
-    input,
+    input: from.input,
     startedAt: agent.clock(),
-    ...(limits === undefined ? {} : { limits: { ...limits } satisfies RunLimits }),
+    ...(from.limits === undefined ? {} : { limits: { ...from.limits } satisfies RunLimits }),
     agentHash: agentHash(agent),
   });
 
@@ -577,11 +615,41 @@ export function runActor(
           toolFinishedWith(state.step, msg.callId, timedOut(approval.timeoutMs ?? 0)),
         );
       }
-      case 'start':
-        if (state.phase !== 'new') return ctx.none();
-        return persist(ctx, started()).thenRun((next) => {
+      case 'start': {
+        const reply = (r: StartReply): void => {
+          msg.replyTo?.tell(r);
+        };
+        if (state.phase !== 'new') {
+          // Starting again journals nothing, so a caller whose start or reply was lost can ask
+          // again. Only a journal with `runStarted` has an input to compare: one cancelled before
+          // it started has a transcript of nothing.
+          const sameInput = state.transcript.length > 0 && state.input === msg.input;
+          reply({ started: false, reason: 'alreadyStarted', sameInput });
+          return ctx.none();
+        }
+        const problem = startProblem(msg);
+        if (problem !== undefined) {
+          // A caller on another node isn't checked by agent.run, and the journal must hold only
+          // what a run can start from. Dropped, with no reply, as a message that fails a schema is.
+          ctx.log.warn(`${ctx.persistenceId}: a start was dropped: ${problem}`, { runId });
+          return ctx.none();
+        }
+        return persist(ctx, started(msg)).thenRun((next) => {
+          ctx.timers.cancel(IDLE);
+          reply({ started: true });
           if (armDeadline(next, ctx)) act(next, ctx);
         });
+      }
+      case 'idle':
+        // A finished run that has reported, or a new one nobody started. One that started since,
+        // or is still closing its sub-runs, carries on.
+        if (
+          sharded !== undefined &&
+          (state.phase === 'new' || (state.phase === 'finished' && !ctx.timers.isActive(CLOSING)))
+        ) {
+          ctx.stop();
+        }
+        return ctx.none();
       case 'cancel': {
         if (msg.runId !== undefined && msg.runId !== runId) {
           // For a run under this one, forwarded as `decide` is. Its parent hears how it ended as
@@ -591,9 +659,18 @@ export function runActor(
         }
         if (state.phase === 'finished') return ctx.none();
         const cancelled = finished({ outcome: 'cancelled', text: `Cancelled: ${msg.reason}` });
-        // A run cancelled before it started still starts, so its journal says what was cancelled,
-        // but it never calls the model: both facts are one write.
-        if (state.phase === 'new') return persistThenAct(ctx, started(), cancelled);
+        if (state.phase === 'new') {
+          ctx.timers.cancel(IDLE);
+          // A run given its input still starts, so its journal says what was cancelled, but it
+          // never calls the model: both facts are one write. One waiting for a caller's `start`
+          // has no input to journal, so it finishes unstarted, and can't begin later.
+          if (input === undefined) return persistThenAct(ctx, cancelled);
+          return persistThenAct(
+            ctx,
+            started({ input, ...(limits === undefined ? {} : { limits }) }),
+            cancelled,
+          );
+        }
         return persistThenAct(ctx, cancelled);
       }
       case 'closingTimedOut': {
@@ -604,7 +681,7 @@ export function runActor(
           if (child !== undefined) ctx.stop(child);
         }
         // The timer has fired, so it's no longer active: report directly.
-        if (state.phase === 'finished') report(state);
+        if (state.phase === 'finished') reported(state, ctx);
         return ctx.none();
       }
       case 'deadline':
@@ -736,8 +813,13 @@ export function runActor(
     onCommand,
     onEvent,
     // An inbox follows every run's approvals with one projection on this tag.
+    // A tally of every run's outcome follows the run tag.
     tags: (event) =>
-      event.type === 'approvalRequested' || event.type === 'approvalDecided' ? [APPROVAL_TAG] : [],
+      event.type === 'approvalRequested' || event.type === 'approvalDecided'
+        ? [APPROVAL_TAG]
+        : event.type === 'runStarted' || event.type === 'runFinished'
+          ? [RUN_TAG]
+          : [],
     onSignal(state, signal, ctx) {
       if (signal.type === 'terminated') {
         // Only sub-runs being closed are watched. The last one to go lets the run report.
@@ -757,13 +839,18 @@ export function runActor(
         return;
       }
       // onSignal can't persist, so starting is a command the run sends itself. Anything sent
-      // during recovery is ahead of it in the mailbox, and sees the phase as `new`.
+      // during recovery is ahead of it in the mailbox, and sees the phase as `new`. A run with no
+      // input waits for someone's `start`, and on a cluster, only for so long.
       if (state.phase === 'new') {
-        ctx.self.tell({ type: 'start' });
+        if (input !== undefined) {
+          ctx.self.tell({ type: 'start', input, ...(limits === undefined ? {} : { limits }) });
+        } else if (sharded !== undefined) {
+          ctx.timers.startSingle(IDLE, { type: 'idle' }, sharded.idleMs);
+        }
         return;
       }
       // The journal's input is the run's. The caller's is only for a run that hasn't started.
-      if (state.input !== input) {
+      if (input !== undefined && state.input !== input) {
         ctx.log.warn(`${ctx.persistenceId}: resumed with a different input, which is ignored`, {
           runId,
         });
@@ -780,6 +867,20 @@ export function runActor(
     },
     ...(agent.persistence.snapshots === undefined ? {} : { snapshots: SNAPSHOTS }),
   });
+}
+
+/** What's wrong with a `start`, which may come from a caller on another node, or nothing. */
+function startProblem(msg: Start): string | undefined {
+  // The message's type can't stop a caller elsewhere, whose message was decoded from JSON.
+  const raw: unknown = msg;
+  const { input, limits } = raw as { input?: unknown; limits?: unknown };
+  if (typeof input !== 'string') return 'input must be a string';
+  try {
+    if (limits !== undefined) checkLimits(limits, 'start');
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return undefined;
 }
 
 /** A call's error result, as an event. */

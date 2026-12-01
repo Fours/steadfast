@@ -7,6 +7,7 @@ import { exportsOf, program, root } from './helpers/exports.js';
 
 const MAIN_VALUES = [
   'APPROVAL_TAG',
+  'RUN_TAG',
   'ModelError',
   'RetryableToolError',
   'agent',
@@ -49,6 +50,8 @@ const MAIN_TYPES = [
   'RunState',
   'RunStatus',
   'RunTimeline',
+  'Start',
+  'StartReply',
   'StartRunOptions',
   'StepError',
   'StepTarget',
@@ -177,12 +180,17 @@ const EVALS_TYPES = [
   'StepFault',
 ];
 
+// Milestone 5's /cluster: an agent's runs as sharded entities. T3 adds the handle.
+const CLUSTER_VALUES = ['shardRuns'];
+const CLUSTER_TYPES = ['ShardRunsOptions', 'ShardedRuns'];
+
 const ENTRY_POINTS = {
   main: { specifier: '@kylewillett/steadfast', dts: 'dist/index.d.ts' },
   testkit: { specifier: '@kylewillett/steadfast/testkit', dts: 'dist/testkit/index.d.ts' },
   anthropic: { specifier: '@kylewillett/steadfast/anthropic', dts: 'dist/anthropic/index.d.ts' },
   openai: { specifier: '@kylewillett/steadfast/openai', dts: 'dist/openai/index.d.ts' },
   evals: { specifier: '@kylewillett/steadfast/evals', dts: 'dist/evals/index.d.ts' },
+  cluster: { specifier: '@kylewillett/steadfast/cluster', dts: 'dist/cluster/index.d.ts' },
 } as const;
 type Entry = keyof typeof ENTRY_POINTS;
 const ENTRIES = Object.keys(ENTRY_POINTS) as Entry[];
@@ -193,6 +201,7 @@ const EXPECTED: Record<Entry, { values: string[]; types: string[] }> = {
   anthropic: { values: ANTHROPIC_VALUES, types: ANTHROPIC_TYPES },
   openai: { values: OPENAI_VALUES, types: OPENAI_TYPES },
   evals: { values: EVALS_VALUES, types: EVALS_TYPES },
+  cluster: { values: CLUSTER_VALUES, types: CLUSTER_TYPES },
 };
 
 const sorted = (names: Iterable<string>) => [...names].sort((a, b) => a.localeCompare(b));
@@ -279,12 +288,26 @@ describe('the built package', () => {
     expect(rehearsal(loadedBy(ENTRY_POINTS.evals.specifier))).not.toEqual([]);
   });
 
+  it('loads no Troupe cluster code from the main entry, /testkit or an adapter', () => {
+    // They host runs on one system, so a single-node user never loads remoting or sharding (the
+    // milestone 5 spec's "Runs on one node don't change"). /cluster takes the caller's Cluster,
+    // so it needs only Troupe's types, and /evals loads it through Rehearsal.
+    const cluster = (urls: string[]) =>
+      urls.filter((url) => url.includes('/node_modules/@kylewillett/troupe/dist/cluster/'));
+    for (const entry of ['main', 'testkit', 'anthropic', 'openai'] as const) {
+      expect(cluster(loadedBy(ENTRY_POINTS[entry].specifier)), entry).toEqual([]);
+    }
+    // So the check above looks where Troupe's cluster code really is.
+    expect(cluster(loadedBy(ENTRY_POINTS.evals.specifier))).not.toEqual([]);
+  });
+
   it('loads an adapter only from its own entry point', () => {
     const adapters = (urls: string[]) =>
       urls.filter((url) => /\/dist\/(anthropic|openai)\//.test(url));
     expect(adapters(loadedBy(ENTRY_POINTS.main.specifier))).toEqual([]);
     expect(adapters(loadedBy(ENTRY_POINTS.testkit.specifier))).toEqual([]);
     expect(adapters(loadedBy(ENTRY_POINTS.evals.specifier))).toEqual([]);
+    expect(adapters(loadedBy(ENTRY_POINTS.cluster.specifier))).toEqual([]);
     expect(
       adapters(loadedBy(ENTRY_POINTS.anthropic.specifier)).every((u) => u.includes('/anthropic/')),
     ).toBe(true);

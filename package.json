@@ -55,6 +55,10 @@
     "./evals": {
       "types": "./dist/evals/index.d.ts",
       "import": "./dist/evals/index.js"
+    },
+    "./cluster": {
+      "types": "./dist/cluster/index.d.ts",
+      "import": "./dist/cluster/index.js"
     }
   },
   "sideEffects": false,

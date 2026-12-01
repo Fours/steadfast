@@ -25,6 +25,7 @@ export const RECORDS = {
   '0017': '0017-faults-on-models-and-tools-are-drawn-shrunk-and-replayed-by-rehearsal',
   '0018': '0018-evals-score-with-code-and-compare-paired',
   '0019': '0019-the-evals-page-rehearses-in-a-worker-and-opens-seeds-as-recordings',
+  '0020': '0020-a-run-on-a-cluster-is-a-remembered-sharded-entity',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

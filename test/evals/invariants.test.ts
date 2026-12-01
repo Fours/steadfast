@@ -224,6 +224,25 @@ describe('journalFolds', () => {
     });
     expect(check('journalFolds', unfolding)[0]?.message).toMatch(/doesn't fold/);
   });
+
+  it('passes a run cancelled before it started, whose only event is its runFinished', () => {
+    const cancelled = (outcome: string) =>
+      edit((_entries, journal) => {
+        const events = triageEvents(journal);
+        const [first] = events;
+        if (first === undefined) throw new Error('no events');
+        journal[first.i] = {
+          ...first.e,
+          event: { type: 'runFinished', outcome, text: 'Cancelled: A duplicate.' },
+        };
+        for (const { i } of events.slice(1).reverse()) journal.splice(i, 1);
+      });
+    expect(check('journalFolds', cancelled('cancelled'))).toEqual([]);
+    // Only cancelling can end a run nobody started.
+    expect(check('journalFolds', cancelled('completed'))[0]?.message).toMatch(
+      /doesn't start with runStarted/,
+    );
+  });
 });
 
 describe('budgetsHold', () => {

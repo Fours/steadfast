@@ -10,6 +10,7 @@ const ENTRIES = [
   `${root}src/anthropic/index.ts`,
   `${root}src/openai/index.ts`,
   `${root}src/evals/index.ts`,
+  `${root}src/cluster/index.ts`,
 ];
 
 function documented(symbol: ts.Symbol, checker: ts.TypeChecker): boolean {

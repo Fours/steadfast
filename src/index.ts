@@ -50,11 +50,14 @@ export type {
   RunReport,
   RunState,
   RunStatus,
+  Start,
+  StartReply,
   StepError,
   StepTarget,
   SubRun,
 } from './run/types.js';
 export { APPROVAL_TAG } from './run/approvals.js';
+export { RUN_TAG } from './run/actor.js';
 export type { AttemptFailed, ToolCallReport, ToolReturned } from './steps/messages.js';
 export {
   foldRun,

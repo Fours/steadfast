@@ -196,7 +196,12 @@ export function agentRunInvariants(options: AgentRunInvariantsOptions): Invarian
             return fail(`skips from event ${String(i)} to ${String(e.seq)}`);
           }
         }
-        if ((run.events[0]?.event as RunEvent | undefined)?.type !== 'runStarted') {
+        // A run is started by its first event, or, if it was cancelled before anyone started
+        // it, ended by its only one (decision 0020).
+        const first = run.events[0]?.event as RunEvent | undefined;
+        const unstarted =
+          run.events.length === 1 && first?.type === 'runFinished' && first.outcome === 'cancelled';
+        if (first?.type !== 'runStarted' && !unstarted) {
           return fail("doesn't start with runStarted");
         }
         try {

@@ -59,8 +59,11 @@ export interface AgentOptions {
 
 /** What {@link Agent.run} takes. */
 export interface RunOptions {
-  /** The run's input, used only when the journal has no events for the run. */
-  readonly input: string;
+  /**
+   * The run's input, used only when the journal has no events for the run. Without it, a new run
+   * waits for a `start` message with its input, as a run on a cluster does (decision 0020).
+   */
+  readonly input?: string;
   /** Told a {@link RunReport} when the run finishes, once per incarnation. */
   readonly reportTo?: ActorRef<RunReport>;
   /**
@@ -263,7 +266,7 @@ function checkRun(
   }
   if (!isObject(options)) throw new TypeError(`${where}: run options must be an object`);
   checkKeys(options, RUN_KEYS, `${where}: run`);
-  if (typeof options.input !== 'string') {
+  if (options.input !== undefined && typeof options.input !== 'string') {
     throw new TypeError(`${where}: input must be a string, got ${describe(options.input)}`);
   }
   for (const key of ['reportTo', 'progressTo'] as const) {
@@ -275,7 +278,12 @@ function checkRun(
   if (options.limits !== undefined) checkLimits(options.limits, where);
 }
 
-function checkLimits(limits: unknown, where: string): void {
+/**
+ * Checks a run's limits, wherever they come from: `agent.run`, or a `start` from a caller.
+ * @throws TypeError for limits that aren't an object, or have unknown keys.
+ * @throws RangeError for a value that isn't an integer of at least its least.
+ */
+export function checkLimits(limits: unknown, where: string): void {
   if (!isObject(limits)) throw new TypeError(`${where}: limits must be an object`);
   checkKeys(limits, LIMIT_KEYS, `${where}: limits`);
   // A deadline can be 0 on a clock that starts there, and no depth left is a real limit.

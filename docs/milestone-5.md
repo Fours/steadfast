@@ -238,8 +238,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. Troupe: a handoff that waits for the entity | Done | |
-| T2. Runs as sharded entities | Not started | |
+| T1. Troupe: a handoff that waits for the entity | Done | 1378ce0 |
+| T2. Runs as sharded entities | Done | |
 | T3. Following a run on a cluster, and the handle | Not started | |
 | T4. A graceful handoff | Not started | |
 | T5. Rehearsing runs across nodes, and planted bugs | Not started | |
@@ -280,14 +280,26 @@ Write 0020, Proposed.
 
 **Done when** tests cover, on three in-memory nodes on one `ManualScheduler`:
 
-- [ ] A run started on one node through its ref finishes with the same journal as the same run on a single system, but for timestamps
-- [ ] Killing the node a run is on, mid-step, resumes it on another node from its journal, with no message sent to it, and it finishes as it would have
-- [ ] A run with sub-runs and a pending approval, killed mid-tree, resumes with the whole tree on one other node, and the approval decided after the kill goes through
-- [ ] `start` is idempotent: sent twice, it journals one `runStarted`, and a second with another input replies `alreadyStarted` with `sameInput: false`
-- [ ] A finished run stops itself and is forgotten, and a `status` to it later answers `finished`
-- [ ] `shardRuns` throws at once for a run id that isn't an actor name, and a bad option
-- [ ] A projection on `RUN_TAG` counts every run's outcome across the nodes
-- [ ] The main entry and `/testkit` load no Troupe cluster code
+- [x] A run started on one node through its ref finishes with the same journal as the same run on a single system, but for timestamps
+- [x] Killing the node a run is on, mid-step, resumes it on another node from its journal, with no message sent to it, and it finishes as it would have
+- [x] A run with sub-runs and a pending approval, killed mid-tree, resumes with the whole tree on one other node, and the approval decided after the kill goes through
+- [x] `start` is idempotent: sent twice, it journals one `runStarted`, and a second with another input replies `alreadyStarted` with `sameInput: false`
+- [x] A finished run stops itself and is forgotten, and a `status` to it later answers `finished`
+- [x] `shardRuns` throws at once for a run id that isn't an actor name, and a bad option
+- [x] A projection on `RUN_TAG` counts every run's outcome across the nodes
+- [x] The main entry and `/testkit` load no Troupe cluster code
+
+Notes from T2:
+
+- **Where it is:** `src/cluster/shard-runs.ts`, the `/cluster` entry point, with `shardRuns(cluster, agent, { type?, shardCount?, host?, idleMs? })` returning `type` and `ref`. Recorded in [0020](decisions/0020-a-run-on-a-cluster-is-a-remembered-sharded-entity.md), Proposed. The run's own changes are in `src/run/actor.ts`: `start` with its input, limits and reply, the `idle` message, and `RUN_TAG`. A sharded run is `runActor` with an internal `sharded` option, so `agent.run`'s public options gained nothing but an optional `input`.
+- **Implementation answers** (approved before T2 began): `RUN_TAG` is on every run's `runStarted` and `runFinished`, sub-runs included, and a tally of roots tells them apart by stream id. A cancel before `start` journals `runFinished` alone only for a run with no input. One spawned with `input` journals `runStarted` with it, as before. Stopping once finished, and when idle, is for sharded runs only. `idleMs` is a `shardRuns` option, 60,000 by default.
+- **A `start` from elsewhere is checked** as `agent.run` checks its options, sharing `checkLimits`. One that fails is dropped with a warning and no reply, as a message that fails a schema is.
+- **A finished run stops by telling itself `idle`,** not in place, so a `status` held while it recovered is answered before it stops. The `idle` handler stops only a sharded run that's new, or finished and not closing sub-runs, so an `idle` from anyone else can't stop a run that's working.
+- **`/cluster` imports only Troupe's types** from `@kylewillett/troupe/cluster`: the caller's `Cluster` brings the code. So the package test checks that the main entry, `/testkit` and the adapters load no Troupe cluster code, with `/evals`, which loads it through Rehearsal, as the check's control.
+- **`journalFolds` accepts a journal of one `runFinished` `cancelled`,** a run cancelled before anyone started it. Any other journal still has to start with `runStarted`.
+- **The tests' cluster** is `test/helpers/cluster.ts`: three systems on one `ManualScheduler`, with the loop from Troupe's `ManualScheduler` TSDoc, an in-memory network, shard store and journal, and leases a tenth of the defaults. A kill cuts the node off from the store and the journal, kills its address and terminates what's left of its system, as Troupe's own helper does. Only Troupe's public entry points are used.
+- **A message sent to a run just after its node is killed can go to the dead node and be lost,** since remoting is at most once. The approval test sends its `decide` once the tree is back. The handle's retried asks are T3's.
+- **No test restarts a killed node,** which would meet Troupe's seed 138 gap (T1's notes). T5's rehearsal will, so it needs that fixed first.
 
 ### T3. Following a run on a cluster, and the handle
 

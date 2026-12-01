@@ -367,7 +367,7 @@ describe('a run', () => {
     // A finished run ignores them too.
     const finished = await journalOf(recorded.persistence, a);
     ref.tell({ type: 'modelReplied', step: 3, response: say('late') });
-    ref.tell({ type: 'start' });
+    ref.tell({ type: 'start', input: INPUT });
     await kit.settle();
     expect(await journalOf(recorded.persistence, a)).toEqual(finished);
   });

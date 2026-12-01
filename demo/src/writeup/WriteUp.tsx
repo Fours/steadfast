@@ -340,6 +340,9 @@ export function WriteUp() {
               <strong>Many runs across nodes.</strong> A run is already an actor with a journal{' '}
               <Record id="0001" />, so it can become one of Troupe’s sharded entities: each run on
               one node of a cluster, reachable by its id, and recovered on another when a node dies.
+              Each run is an entity named by its id, started by a message, and remembered, so a
+              killed node’s runs come back on the others with nobody asking, each with its whole
+              tree of sub-runs <Record id="0020" />.
             </p>
             <p>
               <strong>What log-triage asked for.</strong> Its agent ends by calling a tool with its
