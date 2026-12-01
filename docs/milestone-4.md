@@ -225,7 +225,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T5. The eval harness, and the example's evals | Done | 1bbd7af |
 | T6. The evals page and the write-up | Done | fc8fe6f |
 | T7. 0.2.0 | Done | 4f596bb |
-| T8. log-triage on Steadfast | In progress | |
+| T8. log-triage on Steadfast | Done | |
 
 ### T1. Troupe: faults and history entries of a scenario's own
 
@@ -431,28 +431,31 @@ In log-triage's repo, as its own commits, on 0.2.0 from npm.
 
 **Done when:**
 
-- [ ] log-triage's agent runs on Steadfast with its own tests passing, and no call to the SDK but the adapter's
-- [ ] Its 48 test incidents are recorded on Haiku 5.5 (by you, with your key), and replay to a match
-- [ ] A live run on Steadfast scores within the spread log-triage measured between identical runs of its own loop
-- [ ] `--rehearse` runs all 48 under 200 seeds each with no failures, and log-triage's README says how
+- [x] log-triage's agent runs on Steadfast with its own tests passing, and no call to the SDK but the adapter's
+- [x] Its 48 test incidents are recorded on Haiku 5.5 (by you, with your key), and replay to a match
+- [x] A live run on Steadfast scores within the spread log-triage measured between identical runs of its own loop
+- [x] `--rehearse` runs all 48 under 200 seeds each with no failures, and log-triage's README says how
 
 Notes from T8 (open questions answered in planning, 2026-12-01):
 
 - **The port found two gaps in 0.2.0, fixed in 0.3.0 before anything was recorded.** Every tool output went to the model as JSON, so log-triage's log excerpts would have read as one escaped string, and the Anthropic adapter had no prompt caching, and folded cache reads and writes into `inputTokens`, so log-triage couldn't price a run. Both change what log-triage measures, which the port must not. 0.3.0 sends a string output as its text on both adapters, adds `anthropicModel`'s `cache` option, and adds `Usage`'s optional `cacheReadTokens` and `cacheWriteTokens`. The journal doesn't change, so 0.2.0's recordings still replay. log-triage depends on 0.3.0, not 0.2.0 as the task first said. 0.3.0 was tagged on `64be8c5` after your approval in chat, and published with provenance on 2026-12-01.
 - **The port is log-triage's `5a5b374`**: its agent on Steadfast, a recording per incident on every live eval, `--replay` and `--rehearse`. Offline, its 48 v2 test incidents, scripted from Haiku's earlier tool calls, replayed to a match and held on 200 seeds each, in 28 s. The live recording on Haiku is yours to run.
 - **Two more differences are accepted, not fixed,** and the live run measures whether they matter. They're open questions 10 and 11. `submit_triage` can't finish a run, so its result asks the model to end its turn, which costs one short, cached step. And a run ends on a text reply with no nudge, and on a budget with no last turn to submit in, and there's no `maxToolCalls`. In log-triage's 384 investigations on v2, no budget ever bound.
+- **Recorded, 2026-12-01.** You ran Haiku 5.5 at low effort on the v2 test set on Steadfast, log-triage's `456fdc3`. It cost $0.22, and all 48 submitted. Against the mean of the three runs on log-triage's own loop: top-1 95.8% (−0.7 points, allowed 8.3), evidence precision 87.0% (+3.3, allowed 3.4), evidence recall 83.2% (−2.1, allowed 5.5). All three are within the spread. Precision is near its edge, and the paired bootstrap against the third run calls its gain real, +4.6 points [+0.4, +9.0]. In Phase 7 that same bootstrap called two identical runs different, so log-triage reads it as noise.
+- **What the port costs.** A run costs 18% more per incident, $0.0047 against $0.0039 (paired, +$0.0006 to +$0.0009), and takes 1.7 to 3.3 s longer. Every incident took exactly one turn after its triage was accepted, and those 48 closing turns cost 12% of the run, since each one re-reads the cached transcript. A tool that finishes a run (open question 10) would remove them. Nothing else moved: tool calls per incident were 8.4, against 8.1 to 8.5, and no budget bound.
+- **Replay and rehearsal.** All 48 recordings (2.6 MB, committed) replay to a match with no model calls, in 3 s, each scoring as its live run did. Rehearsed under 200 seeds each, all 9,600 runs held, in 46 s. The report's three misses are Haiku's own wrong answers. log-triage's README has "On Steadfast (Phase 8)", with how to run both, the measurements, and what moving changed.
 - **The set is v2's test set,** on Haiku 5.5 at low effort with prompt v3. The spread it's held to is that of the three identical runs of log-triage's own loop on 2026-11-15: a live run on Steadfast is within it when its top-1, evidence precision and evidence recall each differ from the three runs' mean by no more than the largest difference between two of them, 8.3, 3.4 and 5.5 points. Cost and latency are reported beside them.
 
 ## Definition of done
 
-- [ ] T1 to T8 are complete.
-- [ ] `npm run lint`, `typecheck`, `test`, `coverage` and `build` all pass, locally and in CI, and so do the Playwright job, `check:package` and `example:eval`.
-- [ ] Line coverage is at least 90% for `src/`.
-- [ ] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
-- [ ] `src/` builds with no Node types and imports no Node built-ins, `/evals` included.
-- [ ] No test calls a real model. Every recording of a real model was made by you.
-- [ ] `@kylewillett/steadfast` 0.2.0 is on npm with provenance, and `/evals/` is live.
-- [ ] Records 0015 to 0018 are Accepted, each with its evidence.
+- [x] T1 to T8 are complete.
+- [x] `npm run lint`, `typecheck`, `test`, `coverage` and `build` all pass, locally and in CI, and so do the Playwright job, `check:package` and `example:eval`.
+- [x] Line coverage is at least 90% for `src/`.
+- [x] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
+- [x] `src/` builds with no Node types and imports no Node built-ins, `/evals` included.
+- [x] No test calls a real model. Every recording of a real model was made by you.
+- [x] `@kylewillett/steadfast` 0.2.0 is on npm with provenance, and `/evals/` is live.
+- [x] Records 0015 to 0018 are Accepted, each with its evidence.
 
 ## Decision records
 
