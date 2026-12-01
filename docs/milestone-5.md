@@ -238,7 +238,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. Troupe: a handoff that waits for the entity | Not started | |
+| T1. Troupe: a handoff that waits for the entity | Done | |
 | T2. Runs as sharded entities | Not started | |
 | T3. Following a run on a cluster, and the handle | Not started | |
 | T4. A graceful handoff | Not started | |
@@ -254,9 +254,20 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 
 **Done when:**
 
-- [ ] Troupe has released a version in which an entity type can name a message its entities are told on a handoff or a leave, and a bound Troupe waits for them to stop
-- [ ] Rehearsal's graceful leaves drain with it, and Troupe's invariants hold
-- [ ] Steadfast's dev dependency is on that release, and lint, typecheck and test pass on it
+- [x] Troupe has released a version in which an entity type can name a message its entities are told on a handoff or a leave, and a bound Troupe waits for them to stop
+- [x] Rehearsal's graceful leaves drain with it, and Troupe's invariants hold
+- [x] Steadfast's dev dependency is on that release, and lint, typecheck and test pass on it
+
+Notes from T1:
+
+- Troupe 1.3.0 (2026-12-01, tag `v1.3.0` on Troupe's `0368ec2`, with provenance) adds it, recorded in [Troupe's 0053](https://github.com/Fours/troupe/blob/main/docs/decisions/0053-a-handoff-can-wait-for-the-entity.md), Accepted. Steadfast's dev dependency is `^1.3.0`. The peer range stays `^1.2.0` until `/cluster` needs it (T4).
+- **The option:** `EntityTypeOptions.handoff: { message, waitMs }`. On a drain, by a rebalance or a graceful leave, each entity is told `message`, after what's already in its mailbox, and the shard waits for it to stop itself (`ctx.stop()`), for `waitMs` at most, 10,000 by default. An entity still running then stops once its mailbox is empty, as without the option, which cuts off what it has in flight as a kill would, and the shard logs a warning. Only then is the lease released, and the lease is renewed while the shard waits. T4's run sets `waitMs` from `handoffMs` plus a margin, so its own bound fires first.
+- **Never waits:** a lost lease, a downed node, a kill. Passivation doesn't use the message, and `remember` types can't passivate anyway.
+- **The message** must be JSON plus refs, which `sharding.init` checks with a `TypeError`. Each entity gets a decoded copy of its own. The type's `schema` doesn't check it.
+- **Remembered:** an entity that stops when told isn't forgotten, so a run stopped by a handoff starts on the shard's next node without a message. One that stops itself for another reason is still forgotten, as a finished run will be.
+- **Messages during the wait** are held for the entity's next incarnation, on the next node, since the region holds a shard's messages from the start of its handoff. A `decide` or `cancel` sent while a run drains waits up to `waitMs`, so the handle's ask timeouts allow for it (T3).
+- **Rehearsal** needed no change: a graceful leave in a plan calls `cluster.leave()`, which drains with the message. Troupe's `test/rehearsal/handoff-message.test.ts` checks that jobs in flight on a leaving node finish there, that Troupe's invariants hold with every node and network fault, and that `oneLiveInstance` sees the drain window.
+- **Found on the way, not from T1:** on 500 seeds with every fault, Troupe's seed 138 fails `failoverWithin`: a remembered entity's shard isn't taken by another node within the bound after a kill 3.2 s in, when the killed node restarts as the shard's desired owner. It fails the same way without the handoff option. T2 and T5 depend on remembered runs failing over, so it's raised with Troupe apart from this task.
 
 ### T2. Runs as sharded entities
 
