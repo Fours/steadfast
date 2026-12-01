@@ -225,7 +225,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T5. The eval harness, and the example's evals | Done | 1bbd7af |
 | T6. The evals page and the write-up | Done | fc8fe6f |
 | T7. 0.2.0 | Done | 4f596bb |
-| T8. log-triage on Steadfast | Done | |
+| T8. log-triage on Steadfast | Done | 9b69d84 |
 
 ### T1. Troupe: faults and history entries of a scenario's own
 
