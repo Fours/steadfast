@@ -117,3 +117,7 @@ Scope:
 
 - Runs as sharded entities, on `@kylewillett/troupe/cluster`
 - Failover mid-run, proven with real processes on Postgres, as Troupe's milestone 4 does
+
+A graceful handoff that lets a run's calls in flight finish needs Troupe to wait for an entity on a handoff, which the spec raises with Troupe.
+
+Spec: [milestone-5.md](milestone-5.md).
