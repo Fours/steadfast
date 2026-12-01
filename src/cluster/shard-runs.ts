@@ -8,6 +8,7 @@ import type { ActorRef, ActorSystem, Result } from '@kylewillett/troupe';
 import type { Cluster, EntityType } from '@kylewillett/troupe/cluster';
 import type { PersistentState } from '@kylewillett/troupe/persistence';
 import { checkLimits, isAgent, type Agent } from '../agent.js';
+import { isPlanted } from '../internal/plants.js';
 import { RUN_BACKOFF, runActor } from '../run/actor.js';
 import { ACTOR_NAME } from '../run/sub-run.js';
 import type {
@@ -267,7 +268,7 @@ export function shardRuns(
     // A run made from its id alone, as sharding makes entities: its input comes in `start`.
     entity: (runId) => runActor(agent, runId, {}, { sharded: { idleMs }, handoffMs }),
     supervision: RUN_BACKOFF,
-    remember: true,
+    remember: !isPlanted(agent, 'forget-runs'),
     // A run being handed off finishes its calls in flight first, and stops itself (decision 0022).
     handoff: { message: { type: 'handoff' }, waitMs: handoffMs + HANDOFF_MARGIN_MS },
     ...(shardCount === undefined ? {} : { shardCount }),

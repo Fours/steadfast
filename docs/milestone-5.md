@@ -192,8 +192,8 @@ rehearseRun({ recording, agents, nodes: 3, runs: 30, faults: { nodes: true, netw
   - `failoverWithin`: a killed node's runs make progress elsewhere within the lease's length plus a bound
   - `drainsCleanly`: no call is interrupted or repeated by a graceful leave, unless it ran past `handoffMs` (needs T4)
 - **Past the lease's margin,** a paused node can wake and act once more after its runs have moved, as Troupe's [0029](https://github.com/Fours/troupe/blob/main/docs/decisions/0029-a-shard-is-owned-by-whoever-holds-its-lease.md) says. Its next write fails the journal's sequence check. A model call it started before the check is a repeated call, reported in `expected` with why, apart from the violations. A tool it started is the case the invariants exist for: `atMostOnceEffects` must still hold for tools that aren't idempotent, since the new owner reports them as interrupted rather than running them, and rehearsal proves it.
-- **Planted bugs,** each found within 500 seeds by the invariant named for it: `forget-runs` (the type isn't remembered, so a killed node's runs wait for a message: `finishes`), `no-renewal` (the handle never renews its watch, so a report sent before a failover is the only one: `reportsReach`), `start-again` (a `start` to a run with events journals `runStarted` again: `journalFolds`), and `drop-on-handoff` (the stop message stops the run at once: `drainsCleanly`).
-- **Seeds in CI:** each example case on 200 seeds of three nodes and 30 runs, and each new plant on 500, if T5 measures them adding under two minutes, as milestone 4 agreed. `npm run rehearse -- --nodes 3` runs more on demand.
+- **Planted bugs,** each found within 500 seeds by the invariant named for it: `forget-runs` (the type isn't remembered, so a killed node's runs wait for a message: `failoverWithin`, since a handle's renewal is a message that wakes the run, so it still finishes, only late), `no-renewal` (the handle never renews its watch, so a report sent before a failover is the only one: `reportsReach`), `start-again` (a `start` to a run with events journals `runStarted` again: `journalFolds`), and `drop-on-handoff` (the stop message stops the run at once: `drainsCleanly`).
+- **Seeds in CI:** each example case on 200 seeds of three nodes and 30 runs, and each new plant on 500, if T5 measures them adding under two minutes, as milestone 4 agreed. `npm run rehearse -- --nodes 3` runs more on demand. T5 measured more than that, so CI runs fewer (see T5's notes).
 
 ### Real processes
 
@@ -241,8 +241,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T1. Troupe: a handoff that waits for the entity | Done | 1378ce0 |
 | T2. Runs as sharded entities | Done | 16c66c3 |
 | T3. Following a run on a cluster, and the handle | Done | bcc4e3a |
-| T4. A graceful handoff | Done | |
-| T5. Rehearsing runs across nodes, and planted bugs | Not started | |
+| T4. A graceful handoff | Done | efb54b4 |
+| T5. Rehearsing runs across nodes, and planted bugs | Done | |
 | T6. Real processes, the numbers and the Docker demo | Not started | |
 | T7. The cluster page and the write-up | Not started | |
 | T8. 0.4.0 | Not started | |
@@ -365,12 +365,24 @@ Write 0023, Proposed.
 
 **Done when:**
 
-- [ ] The example's recorded cases hold on 200 seeds each of three nodes and 30 runs, with every fault kind, Rehearsal's and Steadfast's, drawn at least once across them
-- [ ] Each new planted bug is found within 500 seeds by the invariant named for it, and its shrunk plan replays from its line and breaks the same invariant
-- [ ] Milestone 4's one-node scenarios and plants still pass, unchanged but for `nodes: 1`
-- [ ] A seed's run replayed from its line gives the same history, byte for byte, and `determinismEvery` finds no difference over 200 seeds
-- [ ] A paused node that wakes past its lease never runs a tool that isn't idempotent a second time, and its repeated model calls are counted as expected
-- [ ] Each new invariant fails on a hand-made history that breaks it, in a unit test of its own
+- [x] The example's recorded cases hold on 200 seeds each of three nodes and 30 runs, with every fault kind, Rehearsal's and Steadfast's, drawn at least once across them
+- [x] Each new planted bug is found within 500 seeds by the invariant named for it, and its shrunk plan replays from its line and breaks the same invariant
+- [x] Milestone 4's one-node scenarios and plants still pass, unchanged but for `nodes: 1`
+- [x] A seed's run replayed from its line gives the same history, byte for byte, and `determinismEvery` finds no difference over 200 seeds
+- [x] A paused node that wakes past its lease never runs a tool that isn't idempotent a second time, and its repeated model calls are counted as expected
+- [x] Each new invariant fails on a hand-made history that breaks it, in a unit test of its own
+
+Notes from T5:
+
+- **Where it is:** `rehearseRun`'s `nodes` and `runs` in `src/evals/rehearse-run.ts`; the hosts, the spare and the dispatcher in `src/evals/rehearse-cluster.ts`; the recorded tree as each node rebuilds it, shared by one node and many, in `src/evals/rehearsal-world.ts`; the invariants for a cluster in `src/evals/cluster-invariants.ts`, exported by name as `CLUSTER_INVARIANTS`; and readings of the history they share in `src/evals/history.ts`. Recorded in [0023](decisions/0023-runs-are-rehearsed-on-three-nodes.md), Proposed.
+- **Implementation answers** (recommended in T5's plan, and not changed): `nodes` defaults to 1, which is milestone 4's single system, byte for byte; `runs` defaults to 30 and needs `nodes` of 2 or more; there's no `clients` option, and a cluster always has one dispatcher; `faults.network` is a fourth group, on by default on a cluster and refused on one node; `forget-runs` is found by `failoverWithin` (open question 2 of the plan); and CI runs fewer seeds than 200 a case, as below.
+- **Seeds in CI.** At 200 seeds a case, the cluster's cases added about 160 s of test time on an Apple M5 Pro, against 44 s for the whole suite on T4's CI, so CI runs 50 seeds of approved and denied and 20 of timed-out, whose approval waits ten minutes, each case in a file of its own so they run side by side. The plants keep 500 seeds, since each hunt stops when it finds its bug. 0023's Evidence has the full run, 200 seeds a case and the plants on 500, from `npm run rehearse -- --nodes 3`.
+- **A copy is answered from the recording** by its id with its suffix removed, and its requests are compared with its own root id written as the recorded root's, wherever a tool result carries it: the pager's page id is its idempotency key, which has the run id in it.
+- **Found by the rehearsal, and fixed:** a handle's read of the journal, filling a gap, had no timeout, so one whose answer the database lost held the follower for good, which Rehearsal reports as a stall. A read now counts as failed after 5,000 ms and is read again ([0021](decisions/0021-callers-follow-a-run-by-a-watch-they-renew.md), updated). And the dispatcher, which a cluster can down and restart like any node, starts each copy at a time from the run's start, not its own, so a restarted dispatcher follows the copies already due rather than starting them late.
+- **`drainsCleanly` judges a call only if its run was live on the node as the leave began.** Denied's seed 164 lost node-1's leases in a disk hang, which stopped its runs and their calls 1.7 s before the node left: no drain could have kept those.
+- **A paused node that wakes past its lease** acts once it wakes, on runs that haven't moved, and in 100 seeds of long pauses alone, none made a call a run on another node had made already: its leases had lapsed before it acted. So a repeated call counted as expected is shown on a hand-made history, and the rehearsal shows that no page goes out twice.
+- **Troupe's seed 138 gap** (T1's notes) didn't show: `failoverWithin` held on every case's 200 seeds, with kills and restarts of the shards' desired owners among them.
+- **Broken to prove the tests fail:** no timeout on the follower's reads, a copy compared with its own ids, no check for a second `runStarted`, a woken node's call never expected, every overlap expected, every drain excused, a drain judging runs that had stopped before it, a report that disagrees with its journal passing, and the dispatcher's times from its own start. Each fails at least one test.
 
 ### T6. Real processes, the numbers and the Docker demo
 
@@ -495,3 +507,5 @@ If the design changes during implementation, update the record in the same commi
    *Answer (spec review, 2026-12-01): accept it, with the difference between nodes' clocks as the documented bound, and `budgetsHold` allowing the drift Rehearsal drew.*
 
 10. **Carried from milestones 1, 2 and 4.** Milestone 1's open question 7, milestone 2's 3, 5, 6, 8 and 9, and milestone 4's 9 to 12 are still open. Milestone 4's 12, scripted call ids that collide across steps, touches T5's copies of a recording, which keep their recorded ids, so it doesn't block. None blocks this milestone.
+
+11. **Troupe's readings of a history.** Rehearsal's own invariants find each entity's instances and whether a run went past the lease's margin, but `@kylewillett/troupe/rehearsal` exports neither, so T5's invariants read the same documented history entries in `src/evals/history.ts`. Raise with Troupe: export `instances` and `pastTheMargin`, or let `checkInvariants` take a list of invariants that say the journal held. Doesn't block.

@@ -6,6 +6,7 @@
 import { actor, type ActorDef, type ActorRef, type Result } from '@kylewillett/troupe';
 import type { StoredEvent } from '@kylewillett/troupe/persistence';
 import type { Agent } from '../agent.js';
+import { isPlanted } from '../internal/plants.js';
 import { isDelegation } from '../run/sub-run.js';
 import type {
   RunEvent,
@@ -35,6 +36,11 @@ export class RunConflictError extends Error {
 
 /** How long a failed read of the journal waits before it's tried again, in ms. */
 export const READ_AGAIN_MS = 1_000;
+/**
+ * How long a read of the journal may take before it counts as failed, in ms. A read has no
+ * timeout of its own, and one whose answer is lost would hold the follower's gap open for good.
+ */
+export const READ_TIMEOUT_MS = 5_000;
 /** Events per journal read. */
 const PAGE = 500;
 
@@ -70,7 +76,8 @@ type FollowMsg =
       readonly runId: string;
       readonly result: Result<readonly StoredEvent[]>;
     }
-  | { readonly type: 'readAgain'; readonly runId: string };
+  | { readonly type: 'readAgain'; readonly runId: string }
+  | { readonly type: 'readTimedOut'; readonly runId: string };
 
 /** Where the follower is with one run of the tree. */
 interface Followed {
@@ -131,6 +138,8 @@ export function follower(opts: FollowerOptions): ActorDef<FollowMsg, FollowState
   const { agent, runId, ref, start, onProgress, watchMs, timeoutMs, settle } = opts;
   const agents = agentsUnder(agent);
   let settled = false;
+  /** Fails the read in flight for a run, by its id, when its timeout fires first. */
+  const timeouts = new Map<string, (error: Error) => void>();
   const finish = (result: Result<RunReport>): void => {
     if (settled) return;
     settled = true;
@@ -160,7 +169,9 @@ export function follower(opts: FollowerOptions): ActorDef<FollowMsg, FollowState
         });
       };
       watch();
-      ctx.timers.startPeriodic('renew', { type: 'renew' }, Math.max(1, Math.floor(watchMs / 3)));
+      if (!isPlanted(agent, 'no-renewal')) {
+        ctx.timers.startPeriodic('renew', { type: 'renew' }, Math.max(1, Math.floor(watchMs / 3)));
+      }
       if (start !== undefined) {
         const self = ctx.self;
         ctx.spawn(
@@ -193,7 +204,19 @@ export function follower(opts: FollowerOptions): ActorDef<FollowMsg, FollowState
       };
 
       const startRead = (id: string, from: number, to: number): void => {
-        ctx.pipeToSelf(read(id, from, to), (result) => ({ type: 'read', runId: id, result }));
+        const timedOut = new Promise<never>((_, reject) => {
+          timeouts.set(id, reject);
+        });
+        ctx.timers.startSingle(
+          `timeout:${id}`,
+          { type: 'readTimedOut', runId: id },
+          READ_TIMEOUT_MS,
+        );
+        ctx.pipeToSelf(Promise.race([read(id, from, to), timedOut]), (result) => ({
+          type: 'read',
+          runId: id,
+          result,
+        }));
       };
 
       /** Hands on what's heard from one run, or holds it behind a read of what's missing. */
@@ -267,7 +290,13 @@ export function follower(opts: FollowerOptions): ActorDef<FollowMsg, FollowState
           }
           return state;
         }
+        case 'readTimedOut':
+          timeouts.get(msg.runId)?.(new Error(`no answer in ${String(READ_TIMEOUT_MS)} ms`));
+          timeouts.delete(msg.runId);
+          return state;
         case 'read': {
+          ctx.timers.cancel(`timeout:${msg.runId}`);
+          timeouts.delete(msg.runId);
           const run = new Map(state.runs).get(msg.runId);
           if (run?.readingTo === undefined) return state;
           if (!msg.result.ok) {

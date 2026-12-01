@@ -7,6 +7,8 @@
 //   npm run rehearse -- --case 4211-approved        one case
 //   npm run rehearse -- --plant retry-unsafe-tool   hunt one planted bug (or --plant all)
 //   npm run rehearse -- --case 4211-approved --replay '<line>'   replay one run's line
+//   npm run rehearse -- --nodes 3                   every case on three nodes, 30 runs a seed
+//   npm run rehearse -- --nodes 3 --runs 100 --plant all   the cluster's planted bugs (T5, 0023)
 //
 // Exits 1 if a case fails a seed, or a planted bug isn't found by its invariant.
 
@@ -19,7 +21,12 @@ import {
   type CaseName,
 } from '../examples/incident-triage/evals/cases.ts';
 import { readFileSync } from 'node:fs';
-import { INVARIANTS, rehearseRun, type Recording } from '@kylewillett/steadfast/evals';
+import {
+  CLUSTER_INVARIANTS,
+  INVARIANTS,
+  rehearseRun,
+  type Recording,
+} from '@kylewillett/steadfast/evals';
 import type { Plant } from '../src/internal/plants.ts';
 
 // Planted bugs are never exported, so they're loaded from the build by path, which `npm run
@@ -28,7 +35,7 @@ const dist = (path: string) => new URL(`../dist/${path}`, import.meta.url).href;
 const { rehearseRunWith } = (await import(
   dist('evals/rehearse-run.js')
 )) as typeof import('../src/evals/rehearse-run.ts');
-const { PLANTS } = (await import(
+const { CLUSTER_PLANTS, PLANTS } = (await import(
   dist('internal/plants.js')
 )) as typeof import('../src/internal/plants.ts');
 
@@ -39,6 +46,8 @@ const { values } = parseArgs({
     case: { type: 'string' },
     plant: { type: 'string' },
     replay: { type: 'string' },
+    nodes: { type: 'string', default: '1' },
+    runs: { type: 'string' },
   },
 });
 
@@ -51,6 +60,17 @@ const count = Number(values.seeds);
 const from = Number(values.from);
 if (!Number.isInteger(count) || count < 1) fail('--seeds takes a number of seeds, from 1');
 if (!Number.isInteger(from) || from < 1) fail('--from takes a seed, from 1');
+const nodes = Number(values.nodes);
+if (!Number.isInteger(nodes) || nodes < 1) fail('--nodes takes a number of nodes, from 1');
+const runs = values.runs === undefined ? undefined : Number(values.runs);
+if (runs !== undefined && (nodes === 1 || !Number.isInteger(runs) || runs < 1)) {
+  fail('--runs takes a number of runs, from 1, with --nodes 2 or more');
+}
+/** The cluster's options, which one node leaves out. */
+const cluster = nodes === 1 ? {} : { nodes, ...(runs === undefined ? {} : { runs }) };
+const planted: Readonly<Record<string, string>> = nodes === 1 ? PLANTS : CLUSTER_PLANTS;
+const checked: readonly string[] =
+  nodes === 1 ? INVARIANTS : [...INVARIANTS, ...CLUSTER_INVARIANTS];
 const names: readonly CaseName[] = values.case === undefined ? CASES : [values.case as CaseName];
 for (const name of names)
   if (!CASES.includes(name)) fail(`--case takes one of ${CASES.join(', ')}`);
@@ -58,10 +78,10 @@ const plants: readonly Plant[] =
   values.plant === undefined
     ? []
     : values.plant === 'all'
-      ? (Object.keys(PLANTS) as Plant[])
+      ? (Object.keys(planted) as Plant[])
       : [values.plant as Plant];
 for (const p of plants)
-  if (!(p in PLANTS)) fail(`--plant takes all, or one of ${Object.keys(PLANTS).join(', ')}`);
+  if (!(p in planted)) fail(`--plant takes all, or one of ${Object.keys(planted).join(', ')}`);
 
 /** A planted bug's hunt has its case: a deadline that fires, for `ignore-deadline`. */
 const DEADLINE_MS = 120_000;
@@ -85,8 +105,8 @@ async function scenarioFor(plant?: Plant): Promise<Scenario> {
   const recording = load(names[0] ?? '4211-approved');
   const agents = caseAgents();
   return plant === undefined
-    ? rehearseRun({ recording, agents })
-    : rehearseRunWith({ recording, agents }, { plant });
+    ? rehearseRun({ recording, agents, ...cluster })
+    : rehearseRunWith({ recording, agents, ...cluster }, { plant });
 }
 
 let failed = false;
@@ -101,8 +121,10 @@ if (values.replay !== undefined) {
 if (plants.length === 0) {
   for (const name of names) {
     const started = performance.now();
-    const s = rehearseRun({ recording: load(name), agents: caseAgents() });
-    const report = await rehearse(s, { seeds: { from, count }, determinismEvery: 100 });
+    const s = rehearseRun({ recording: load(name), agents: caseAgents(), ...cluster });
+    // A cluster's runs are checked more often, since its many nodes have more to differ on.
+    const determinismEvery = nodes === 1 ? 100 : 10;
+    const report = await rehearse(s, { seeds: { from, count }, determinismEvery });
     const ms = Math.round(performance.now() - started);
     console.log(
       `${name}: ${String(report.seeds)} seeds in ${String(ms)} ms, ${String(report.failures.length)} failures, ` +
@@ -120,10 +142,10 @@ if (plants.length === 0) {
 }
 
 for (const plant of plants) {
-  const invariant = PLANTS[plant];
+  const invariant = planted[plant] ?? '';
   const report = await rehearse(await scenarioFor(plant), {
     seeds: { from, count },
-    ignore: INVARIANTS.filter((i) => i !== invariant),
+    ignore: checked.filter((i) => i !== invariant),
     maxFailures: 1,
   });
   const [f] = report.failures;

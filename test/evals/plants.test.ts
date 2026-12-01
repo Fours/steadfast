@@ -28,7 +28,7 @@ describe('planted bugs', () => {
     '%s is found by %s, and its shrunk line replays it',
     async (plant, invariant) => {
       const { recording, deadlineMs } = await caseFor(plant);
-      const options = deadlineMs === undefined ? {} : { deadlineMs };
+      const options = { nodes: 1, ...(deadlineMs === undefined ? {} : { deadlineMs }) };
       const planted = caseScenario(recording, { ...options, plant });
       const report = await rehearse(planted, {
         seeds: { from: 1, count: SEEDS },

@@ -48,7 +48,7 @@ describe('the example’s recorded cases', () => {
   it.each(CASES)(
     '%s holds on 200 seeds, the same each time it’s run',
     async (name) => {
-      const s = caseScenario(loadCase(name));
+      const s = caseScenario(loadCase(name), { nodes: 1 });
       const report = await rehearse(s, {
         seeds: { from: 1, count: SEEDS },
         determinismEvery: 10,
@@ -65,14 +65,14 @@ describe('the example’s recorded cases', () => {
   it('draws every kind of fault across them, and only survivable ones by default', () => {
     const drawn = new Set<string>();
     for (const name of CASES) {
-      const s = caseScenario(loadCase(name));
+      const s = caseScenario(loadCase(name), { nodes: 1 });
       for (let seed = 1; seed <= SEEDS; seed++) for (const f of s.plan(seed)) drawn.add(kindOf(f));
     }
     expect([...drawn].sort()).toEqual([...KINDS].sort());
   });
 
   it('replays a seed’s run from its line, byte for byte', async () => {
-    const s = caseScenario(approved);
+    const s = caseScenario(approved, { nodes: 1 });
     for (const seed of [3, 7, 11]) {
       const run = await s.run({ seed });
       expect(run.plan.length).toBeGreaterThan(0);
@@ -84,7 +84,7 @@ describe('the example’s recorded cases', () => {
 
 describe('kills', () => {
   it('end as recorded, except one that cuts off the page, which ends as expected', async () => {
-    const s = caseScenario(approved);
+    const s = caseScenario(approved, { nodes: 1 });
     const clean = await s.run({ seed: 1, plan: [] });
     expect(clean.violations).toEqual([]);
     expect(clean.expected).toEqual([]);
@@ -130,7 +130,7 @@ describe('kills', () => {
 
 describe('the approvals driver', () => {
   it('decides a wait it finds after a restart, though its first read of the journal is lost', async () => {
-    const s = caseScenario(approved);
+    const s = caseScenario(approved, { nodes: 1 });
     // Killed while the page waits for its decision.
     const kill: FaultPlan = [{ at: 50_000, kill: NODE, restartAfterMs: 1_000 }];
     const restarted = await s.run({ seed: 1, plan: kill });
@@ -153,7 +153,7 @@ describe('the approvals driver', () => {
 
 describe('model and tool faults', () => {
   it('wait out a rate limit’s retry-after, and journal the recorded response, not the fault', async () => {
-    const s = caseScenario(approved);
+    const s = caseScenario(approved, { nodes: 1 });
     const retryAfterMs = 3_000;
     const run = await s.run({
       seed: 1,
@@ -175,7 +175,7 @@ describe('model and tool faults', () => {
   });
 
   it('retry a tool with backoff, and journal its recorded result', async () => {
-    const s = caseScenario(approved);
+    const s = caseScenario(approved, { nodes: 1 });
     const clean = await s.run({ seed: 1, plan: [] });
     const at = notesOf(clean.history, 'toolCall')[0]?.time ?? 0;
     const run = await s.run({
@@ -202,7 +202,7 @@ describe('model and tool faults', () => {
   });
 
   it('carry out hangs, cut streams, overloads and crashes, and the run still ends as recorded', async () => {
-    const s = caseScenario(approved);
+    const s = caseScenario(approved, { nodes: 1 });
     const clean = await s.run({ seed: 1, plan: [] });
     const toolAt = notesOf(clean.history, 'toolCall')[0]?.time ?? 0;
     const plans: FaultPlan[] = [
@@ -258,7 +258,7 @@ describe('rehearseRun', () => {
     ['a bad assumption', { assume: ['prompt'] }, /assume must be an array/],
     ['a bad finishing time', { finishWithinMs: 0 }, /finishWithinMs must be a positive integer/],
     ['faults that aren’t an object', { faults: 3 }, /faults must be an object/],
-    ['an unknown fault option', { faults: { network: true } }, /unknown option "faults\.network"/],
+    ['an unknown fault option', { faults: { chaos: true } }, /unknown option "faults\.chaos"/],
     ['a bad group', { faults: { nodes: 'yes' } }, /faults\.nodes must be a boolean/],
     ['a bad unsurvivable', { faults: { unsurvivable: 1 } }, /unsurvivable must be a boolean/],
     ['an unknown step fault', { faults: { steps: ['flood'] } }, /faults\.steps must be/],

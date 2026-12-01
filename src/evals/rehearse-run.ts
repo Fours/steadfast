@@ -6,39 +6,32 @@
 // the fault that caused it and one line replays it. What happened outside the journal, each model
 // call and each tool's effect, is noted in the history for the invariants to read.
 
-import type { JsonValue } from '@kylewillett/troupe';
 import {
   scenario,
   type FaultKind,
-  type OwnFault,
   type OwnFaultOptions,
   type Scenario,
   type SetupContext,
 } from '@kylewillett/troupe/rehearsal';
-import { agent, isAgent, type Agent } from '../agent.js';
-import { delegate } from '../delegate.js';
-import { plantIn, type Plant } from '../internal/plants.js';
-import { ModelError, type Model, type ModelRequest, type ModelResponse } from '../model.js';
+import { isAgent, type Agent } from '../agent.js';
+import type { Plant } from '../internal/plants.js';
+import { ACTOR_NAME } from '../run/sub-run.js';
 import { readRun, type RunTimeline } from '../read-run.js';
-import { finalText } from '../run/state.js';
 import { startRun, type RunHandle } from '../start-run.js';
-import { badRequest, overloaded, rateLimited, timedOut } from '../testkit/errors.js';
-import { RetryableToolError, type Tool, type ToolContext } from '../tool.js';
-import { departureDivergence, transcriptDeparture, type ReplayAssumption } from './compare.js';
+import type { ReplayAssumption } from './compare.js';
 import { foldRecording, recordedAgents } from './fold-recording.js';
 import { agentRunInvariants } from './invariants.js';
 import type { Recording } from './recording.js';
+import { clusterScenario } from './rehearse-cluster.js';
 import {
-  endedAsking,
-  endingOf,
-  eventAt,
-  hang,
-  pastRecording,
-  requestChanges,
-  responseDeparture,
-  waitUntil,
-  type RecordedRunFold,
-} from './replay-model.js';
+  rebuildTree,
+  recordedDecision,
+  recordedStart,
+  type RecordedWorld,
+} from './rehearsal-world.js';
+import { endingOf, type RecordedRunFold } from './replay-model.js';
+
+export { LEFT, MODEL_CALL, TOOL_CALL, TOOL_EFFECT } from './rehearsal-world.js';
 
 /**
  * Steadfast's own kinds of fault, on a run's models and tools, which Rehearsal draws into each
@@ -80,13 +73,21 @@ export const STEP_FAULTS: readonly StepFault[] = Object.freeze([
 
 /** Which faults each seed's plan draws, and how often. */
 export interface RehearsalFaults {
-  /** Rehearsal's kills, pauses and graceful restarts of the node. Default true. */
+  /**
+   * Rehearsal's kills, pauses and graceful leaves of the nodes, and on a cluster, a spare node
+   * joining. Default true.
+   */
   readonly nodes?: boolean;
   /** Rehearsal's slow, hung, failing and lost journal calls, and the node cut off from them. Default true. */
   readonly disks?: boolean;
   /** Rehearsal's clock drift and jumps. Default true. */
   readonly clocks?: boolean;
-  /** Only these of Rehearsal's kinds, in place of the three groups above. */
+  /**
+   * Rehearsal's network faults, in its contract mode: partitions, resets, delay and reordering
+   * across connections. Only on a cluster, where it's the default.
+   */
+  readonly network?: boolean;
+  /** Only these of Rehearsal's kinds, in place of the four groups above. */
   readonly only?: readonly FaultKind[];
   /**
    * Steadfast's own kinds: all of those a run is meant to survive, none, or a list. Default true.
@@ -125,6 +126,18 @@ export interface RehearseRunOptions {
    * run's quiet tail. Default the recorded tree's length plus a minute.
    */
   readonly finishWithinMs?: number;
+  /**
+   * How many nodes host runs, from 1 to 8. One is milestone 4's single system, with no cluster.
+   * More are a Troupe cluster, `node-1` and on, with a spare to join and a client, `dispatcher`,
+   * that hosts nothing and starts the runs (decision 0023). Default 1.
+   */
+  readonly nodes?: number;
+  /**
+   * On a cluster, how many copies of the recorded tree the dispatcher starts, each with the
+   * recorded root's id and `-1`, `-2` and so on after it, spread over the recorded tree's length,
+   * and each answered from the recording. Default 30.
+   */
+  readonly runs?: number;
 }
 
 /** What only tests set: a bug to plant in every rebuilt agent's runs. */
@@ -132,22 +145,23 @@ export interface RehearseRunInternals {
   readonly plant?: Plant;
 }
 
-/** The node every run is on. A scenario's node count is fixed at one until milestone 5. */
+/** The node every run is on, with `nodes: 1`. */
 export const NODE = 'node';
-/** The note made as each model call begins. */
-export const MODEL_CALL = 'modelCall';
-/** The note made as each tool call begins. */
-export const TOOL_CALL = 'toolCall';
-/** The note made once a tool has done what it does, before it returns. */
-export const TOOL_EFFECT = 'toolEffect';
-/** What a run that leaves its recording during a rehearsal is failed with, before the reason. */
-export const LEFT = 'The run left its recording at step ';
 
-const KEYS = new Set(['recording', 'agents', 'assume', 'faults', 'finishWithinMs']);
+const KEYS = new Set([
+  'recording',
+  'agents',
+  'assume',
+  'faults',
+  'finishWithinMs',
+  'nodes',
+  'runs',
+]);
 const FAULT_KEYS = new Set([
   'nodes',
   'disks',
   'clocks',
+  'network',
   'only',
   'steps',
   'unsurvivable',
@@ -156,24 +170,20 @@ const FAULT_KEYS = new Set([
   'lastingMs',
 ]);
 const ASSUMPTIONS: ReadonlySet<string> = new Set(['system', 'tools', 'model']);
-const MODEL_FAULTS: ReadonlySet<string> = new Set([
-  'rateLimited',
-  'overloaded',
-  'modelHang',
-  'streamCut',
-  'modelError',
-]);
-const TOOL_FAULTS: ReadonlySet<string> = new Set(['toolError', 'toolHang', 'toolCrash']);
 /** How a sub-run cancelled by its parent's end words it. */
 const BY_PARENT = 'Cancelled: The parent run finished:';
 /** How long the approvals driver waits to send a decision again that got no answer. */
-const RESEND_MS = 1_000;
+export const RESEND_MS = 1_000;
 /** How long the approvals driver waits for a journal read before it reads again. */
 const READ_TIMEOUT_MS = 5_000;
 /** Faults land on the recorded run's span and this much past it. */
 const FAULTS_PAST_SPAN_MS = 5_000;
 /** The quiet tail's length past the recorded span, by default. */
 const FINISH_MARGIN_MS = 60_000;
+/** The most nodes a cluster can have. */
+const MAX_NODES = 8;
+/** How many copies of the tree a cluster runs, by default. */
+const DEFAULT_RUNS = 30;
 
 /** How each of Steadfast's own kinds is declared to Rehearsal. */
 const DECLARED: Readonly<Record<StepFault, OwnFaultOptions>> = {
@@ -188,9 +198,10 @@ const DECLARED: Readonly<Record<StepFault, OwnFaultOptions>> = {
 };
 
 /**
- * Makes a Rehearsal scenario that rehearses `recording`'s run tree on one node, under faults drawn
- * from each seed, with the invariants for agent runs (decision 0017). Run it with Troupe's
- * `rehearse`, `scenario.run` or `replay`.
+ * Makes a Rehearsal scenario that rehearses `recording`'s run tree under faults drawn from each
+ * seed, with the invariants for agent runs (decision 0017): on one node, or with `nodes`, many
+ * copies of it on a cluster, with the invariants for a cluster too (decision 0023). Run it with
+ * Troupe's `rehearse`, `scenario.run` or `replay`.
  * @throws TypeError at once for a malformed recording, one whose root hasn't finished or that a
  *   person cancelled, agents whose root isn't the recording's, or bad options.
  */
@@ -213,9 +224,30 @@ export function rehearseRunWith(
   );
   checkRecorded(recording, folds);
   const span = spanOf(recording);
-  const quietFrom = span + FAULTS_PAST_SPAN_MS;
   const finishWithinMs = checked.finishWithinMs ?? span + FINISH_MARGIN_MS;
   const originals = treeOf(root);
+  if (checked.nodes > 1) {
+    return clusterScenario({
+      world: {
+        recording,
+        folds,
+        root,
+        assume,
+        unsurvivable: faults.unsurvivable,
+        recordedIdOf: recordedIdOf(recording.root.runId),
+      },
+      agents: [...originals.values()],
+      nodes: checked.nodes,
+      runs: checked.runs,
+      spreadMs: span,
+      // Faults land while the copies run: from the first's start to the last's recorded end.
+      quietFrom: 2 * span + FAULTS_PAST_SPAN_MS,
+      finishWithinMs,
+      faults: faults.rehearsal,
+      plant: internals.plant,
+    });
+  }
+  const quietFrom = span + FAULTS_PAST_SPAN_MS;
   const invariants = agentRunInvariants({
     recording,
     agents: [...originals.values()],
@@ -227,7 +259,8 @@ export function rehearseRunWith(
     durationMs: quietFrom + finishWithinMs,
     quietMs: finishWithinMs,
     setup: (ctx) => {
-      node(ctx, { recording, folds, root, assume, unsurvivable: faults.unsurvivable }, internals);
+      const world = { recording, folds, root, assume, unsurvivable: faults.unsurvivable };
+      node(ctx, { ...world, recordedIdOf: (runId) => runId }, internals);
       return undefined;
     },
     faults: faults.rehearsal,
@@ -244,6 +277,24 @@ interface Checked {
     readonly unsurvivable: boolean;
   };
   readonly finishWithinMs: number | undefined;
+  readonly nodes: number;
+  readonly runs: number;
+}
+
+/**
+ * The recorded run a copy's run is a copy of: `incident-4211-7/2.0` is a copy of
+ * `incident-4211/2.0`, when the recorded root is `incident-4211`. Any other id is its own.
+ */
+function recordedIdOf(rootId: string): (runId: string) => string {
+  const prefix = `${rootId}-`;
+  return (runId) => {
+    if (!runId.startsWith(prefix)) return runId;
+    const rest = runId.slice(prefix.length);
+    const digits = /^\d+/.exec(rest)?.[0];
+    if (digits === undefined) return runId;
+    const after = rest.slice(digits.length);
+    return after === '' || after.startsWith('/') ? `${rootId}${after}` : runId;
+  };
 }
 
 function checkOptions(options: unknown): Checked {
@@ -281,17 +332,36 @@ function checkOptions(options: unknown): Checked {
   ) {
     throw new TypeError('rehearseRun: finishWithinMs must be a positive integer of ms');
   }
+  const nodes = o.nodes ?? 1;
+  if (!(typeof nodes === 'number' && Number.isInteger(nodes) && nodes >= 1 && nodes <= MAX_NODES)) {
+    throw new TypeError(`rehearseRun: nodes must be a whole number from 1 to ${String(MAX_NODES)}`);
+  }
+  const runs = o.runs ?? (nodes > 1 ? DEFAULT_RUNS : 1);
+  if (o.runs !== undefined && nodes === 1) {
+    throw new TypeError('rehearseRun: runs needs a cluster: set nodes to 2 or more');
+  }
+  if (!(typeof runs === 'number' && Number.isInteger(runs) && runs >= 1)) {
+    throw new TypeError('rehearseRun: runs must be a positive whole number');
+  }
+  // Each copy's id must be an entity id, which the recorded root's id and a suffix must fit.
+  if (nodes > 1 && !ACTOR_NAME.test(`${recording.root.runId}-${String(runs)}`)) {
+    throw new TypeError(
+      `rehearseRun: on a cluster, the recorded root's id "${recording.root.runId}" with "-${String(runs)}" after it must be an actor name, as an entity id is`,
+    );
+  }
   return {
     recording,
     root,
     assume: new Set((assume ?? []) as ReplayAssumption[]),
-    faults: checkFaults(o.faults),
+    faults: checkFaults(o.faults, nodes),
     finishWithinMs,
+    nodes,
+    runs,
   };
 }
 
-function checkFaults(faults: unknown): Checked['faults'] {
-  if (faults === undefined) return checkFaults({});
+function checkFaults(faults: unknown, nodes: number): Checked['faults'] {
+  if (faults === undefined) return checkFaults({}, nodes);
   if (typeof faults !== 'object' || faults === null) {
     throw new TypeError('rehearseRun: faults must be an object');
   }
@@ -317,15 +387,24 @@ function checkFaults(faults: unknown): Checked['faults'] {
       `rehearseRun: faults.steps must be a boolean or a list of ${STEP_FAULTS.join(', ')}`,
     );
   }
-  for (const group of ['nodes', 'disks', 'clocks'] as const) {
+  for (const group of ['nodes', 'disks', 'clocks', 'network'] as const) {
     if (f[group] !== undefined && typeof f[group] !== 'boolean') {
       throw new TypeError(`rehearseRun: faults.${group} must be a boolean`);
     }
   }
+  if (f.network === true && nodes === 1) {
+    throw new TypeError('rehearseRun: faults.network needs a cluster: set nodes to 2 or more');
+  }
   // The rest are Rehearsal's own options, which it checks.
   const rehearsal = {
     ...(f.only === undefined
-      ? { nodes: f.nodes ?? true, disks: f.disks ?? true, clocks: f.clocks ?? true }
+      ? {
+          nodes: f.nodes ?? true,
+          disks: f.disks ?? true,
+          clocks: f.clocks ?? true,
+          // One node has no network to fault, and milestone 4's plans draw none.
+          ...(nodes > 1 ? { network: f.network ?? true } : {}),
+        }
       : { only: f.only }),
     ...(f.perMinute === undefined ? {} : { perMinute: f.perMinute }),
     ...(f.concurrent === undefined ? {} : { concurrent: f.concurrent }),
@@ -378,196 +457,26 @@ function treeOf(root: Agent): ReadonlyMap<string, Agent> {
   return found;
 }
 
-interface NodeWorld {
-  readonly recording: Recording;
-  readonly folds: ReadonlyMap<string, RecordedRunFold>;
-  readonly root: Agent;
-  readonly assume: ReadonlySet<ReplayAssumption>;
-  readonly unsurvivable: boolean;
-}
-
 /**
  * One node incarnation: the agents rebuilt on its database and clock, and the root run spawned,
  * which recovers from its journal on every incarnation after the first, as a restarted process's
  * would. Its approvals are decided as recorded, by a driver that finds the waits in the journal.
  */
-function node(ctx: SetupContext, world: NodeWorld, internals: RehearseRunInternals): void {
-  const { recording, folds, assume, unsurvivable } = world;
-  const { scheduler, note } = ctx;
+function node(ctx: SetupContext, world: RecordedWorld, internals: RehearseRunInternals): void {
+  const { scheduler } = ctx;
   const clock = () => scheduler.now();
-  const persistence = ctx.db.persistence();
-  const specs = new Map(recording.agents.map((s) => [s.name, s]));
-  const rebuilt = new Map<string, Agent>();
-  /** The first of the scenario's own faults under way now, of one of `kinds`. */
-  const active = (kinds: ReadonlySet<string>): OwnFault | undefined =>
-    ctx.faults.active().find((f) => kinds.has(f.own));
-
-  const answer = async (
-    name: string,
-    request: ModelRequest,
-    signal: AbortSignal,
-    runId: string,
-    step: number,
-    onText: ((text: string) => void) | undefined,
-  ): Promise<ModelResponse> => {
-    note(MODEL_CALL, { runId, step });
-    const fault = active(MODEL_FAULTS);
-    if (fault !== undefined) await modelFault(fault, signal, onText);
-    const now = rebuilt.get(name) as Agent;
-    const recorded = folds.get(runId);
-    const spec = specs.get(name);
-    const was =
-      recorded?.agent === name
-        ? (recorded.timeline.steps.find((s) => s.step === step) ??
-          endedAsking(recorded.timeline, step, spec))
-        : undefined;
-    const leave = (message: string): never => {
-      throw new ModelError(`${LEFT}${String(step)}: ${message}`, { retryable: false });
-    };
-    if (recorded === undefined || was === undefined) {
-      return leave(pastRecording(recorded, name, runId, step).message);
-    }
-    const departure = transcriptDeparture(was.request.transcript, request.transcript);
-    if (departure !== undefined) return leave(departureDivergence(departure).message);
-    for (const [part, divergence] of requestChanges(was.request, request, now, spec)) {
-      if (!assume.has(part)) return leave(divergence.message);
-    }
-    const { response } = was;
-    if (response === undefined) {
-      // The recorded run ended during this call: on the model's failure, which happens again, or
-      // while the call waited, as it does here until the run stops it.
-      const ending = endingOf(recorded.timeline);
-      if (ending?.outcome === 'failed') throw badRequest(ending.text);
-      return hang(signal);
-    }
-    const treated = await responseDeparture(was, response, now, spec);
-    if (treated !== undefined) return leave(treated.message);
-    await stream(response, latencyOf(recorded.timeline, was.responseSeq ?? 0), signal, onText);
-    return response;
-  };
-
-  /** Carries out a model fault: fails the call, after a hang or part of a stream if it has one. */
-  const modelFault = async (
-    fault: OwnFault,
-    signal: AbortSignal,
-    onText: ((text: string) => void) | undefined,
-  ): Promise<void> => {
-    const data = (fault.data ?? {}) as Record<string, JsonValue>;
-    switch (fault.own) {
-      case 'rateLimited':
-        throw rateLimited({ retryAfterMs: data.retryAfterMs as number });
-      case 'overloaded':
-        throw overloaded();
-      case 'modelHang':
-        await waitUntil(scheduler, clock() + (data.timeoutMs as number), signal);
-        throw timedOut();
-      case 'streamCut':
-        onText?.(`(${String(Number(data.percent))}% of an answer, then the stream was cut off)`);
-        throw new ModelError('The stream was cut off part way through', { retryable: true });
-      default:
-        throw badRequest(`The request was refused (${fault.own})`);
-    }
-  };
-
-  /**
-   * Waits out a response's recorded time, streaming its text through it a word at a time, so a
-   * kill or a cut can land mid-sentence.
-   */
-  const stream = async (
-    response: ModelResponse,
-    latencyMs: number,
-    signal: AbortSignal,
-    onText: ((text: string) => void) | undefined,
-  ): Promise<void> => {
-    const words = finalText(response).split(/(?<=\s)/);
-    const start = clock();
-    for (const [i, word] of words.entries()) {
-      await waitUntil(scheduler, start + Math.floor((latencyMs * i) / words.length), signal);
-      if (word !== '') onText?.(word);
-    }
-    await waitUntil(scheduler, start + latencyMs, signal);
-  };
-
-  /** A tool as it runs here: noted, faulted, and paced as its recorded call was. */
-  const wrap = (t: Tool): Tool => ({
-    ...t,
-    run: async (input: JsonValue, tctx: ToolContext): Promise<JsonValue> => {
-      const { runId, callId, idempotencyKey, signal } = tctx;
-      const call = { runId, callId, tool: t.name };
-      note(TOOL_CALL, { ...call, key: idempotencyKey });
-      const fault = active(TOOL_FAULTS);
-      if (fault?.own === 'toolError') {
-        throw new RetryableToolError(`${t.name} failed before it did anything`);
-      }
-      if (fault?.own === 'toolHang') return hang(signal);
-      const output = await t.run(input, tctx);
-      note(TOOL_EFFECT, call);
-      if (fault?.own === 'toolCrash' && (t.idempotent || unsurvivable)) {
-        throw new Error(`${t.name} crashed after it ran, before it returned`);
-      }
-      await waitUntil(scheduler, clock() + toolTimeOf(folds, runId, callId), signal);
-      return output;
-    },
-  });
-
-  const build = (a: Agent): Agent => {
-    const done = rebuilt.get(a.name);
-    if (done !== undefined) return done;
-    const tools = a.tools.map((t): Tool => {
-      if (t.delegatesTo === undefined) return wrap(t);
-      return delegate(build(t.delegatesTo), {
-        name: t.name,
-        description: t.description,
-        needsApproval: t.needsApproval,
-        ...(t.approvalTimeoutMs === undefined ? {} : { approvalTimeoutMs: t.approvalTimeoutMs }),
-      });
-    });
-    const model: Model = {
-      name: a.model.name,
-      call: (request, { signal, runId, step, onText }) => {
-        if (runId === undefined || step === undefined) {
-          return Promise.reject(
-            new ModelError('A replay model is only called by a run, which names its run and step', {
-              retryable: false,
-            }),
-          );
-        }
-        return answer(a.name, request, signal, runId, step, onText);
-      },
-    };
-    const made = agent({
-      name: a.name,
-      model,
-      system: a.system,
-      tools,
-      budget: a.budget,
-      persistence,
-      clock,
-    });
-    rebuilt.set(a.name, made);
-    if (internals.plant !== undefined) plantIn(made, internals.plant);
-    return made;
-  };
-  const root = build(world.root);
-
-  const rootId = recording.root.runId;
-  const started = (folds.get(rootId) as RecordedRunFold).timeline.events[0]?.event;
-  const { input, limits } =
-    started?.type === 'runStarted' ? started : { input: '', limits: undefined };
+  const { root, rebuilt } = rebuildTree(ctx, world, internals.plant);
+  const { folds } = world;
+  const rootId = world.recording.root.runId;
+  const { input, limits } = recordedStart(world);
   const scheduled = new Set<string>();
   /** Decides a waiting call as its recording did: the same way, by the same person, after the same wait. */
   const decide = (runId: string, callId: string, requestedAt: number): void => {
     const key = `${runId} ${callId}`;
-    const approval = folds
-      .get(runId)
-      ?.timeline.steps.flatMap((s) => s.tools)
-      .find((t) => t.callId === callId)?.approval;
-    const decision = approval?.decision;
+    const decision = recordedDecision(world, runId, callId);
     // A timeout is the run's own to decide, and a call nobody decided on is left waiting.
-    if (scheduled.has(key) || approval === undefined || decision === undefined) return;
-    if (decision.timedOut === true) return;
+    if (scheduled.has(key) || decision === undefined) return;
     scheduled.add(key);
-    const wait = decision.decidedAt - approval.requestedAt;
     const send = (): void => {
       handle
         .decide({
@@ -588,7 +497,7 @@ function node(ctx: SetupContext, world: NodeWorld, internals: RehearseRunInterna
           },
         );
     };
-    scheduler.setTimer(send, Math.max(0, requestedAt + wait - clock()));
+    scheduler.setTimer(send, Math.max(0, requestedAt + decision.waitMs - clock()));
   };
   /** After a restart, the waits a run's journal holds are decided from what's left of them. */
   const waiting = (runId: string): void => {
@@ -623,32 +532,6 @@ function node(ctx: SetupContext, world: NodeWorld, internals: RehearseRunInterna
       }
     },
   });
-}
-
-/**
- * The recorded time from the event before `seq` in a run's journal to `seq`'s: how long the step's
- * answer took to come, its recorded retries' waits included.
- */
-function latencyOf(timeline: RunTimeline, seq: number): number {
-  return seq <= 1 ? 0 : Math.max(0, eventAt(timeline, seq) - eventAt(timeline, seq - 1));
-}
-
-/** How long a recorded tool call took, from when it could start to its result. 0 if unrecorded. */
-function toolTimeOf(
-  folds: ReadonlyMap<string, RecordedRunFold>,
-  runId: string,
-  callId: string,
-): number {
-  const timeline = folds.get(runId)?.timeline;
-  if (timeline === undefined) return 0;
-  for (const step of timeline.steps) {
-    const call = step.tools.find((t) => t.callId === callId);
-    if (call === undefined) continue;
-    if (call.resultSeq === undefined) return 0;
-    const from = call.approval?.decision?.seq ?? step.responseSeq ?? call.resultSeq;
-    return Math.max(0, eventAt(timeline, call.resultSeq) - eventAt(timeline, from));
-  }
-  return 0;
 }
 
 function isStepFaults(value: unknown): value is readonly StepFault[] {

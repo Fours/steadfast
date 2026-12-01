@@ -42,3 +42,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0020](0020-a-run-on-a-cluster-is-a-remembered-sharded-entity.md) | A run on a cluster is a remembered sharded entity named by its run id, started by a message, with its sub-runs as its children | Proposed | 5 |
 | [0021](0021-callers-follow-a-run-by-a-watch-they-renew.md) | Callers follow a run by a watch they renew, so its next incarnation finds them, and gaps are filled from the journal | Proposed | 5 |
 | [0022](0022-a-run-being-handed-off-finishes-its-calls-in-flight.md) | A run being handed off finishes its calls in flight, up to a bound, before it moves | Proposed | 5 |
+| [0023](0023-runs-are-rehearsed-on-three-nodes.md) | Runs are rehearsed on three nodes, with milestone 4's invariants over every run and new ones for the cluster | Proposed | 5 |

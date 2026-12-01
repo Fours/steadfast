@@ -28,6 +28,7 @@ export const RECORDS = {
   '0020': '0020-a-run-on-a-cluster-is-a-remembered-sharded-entity',
   '0021': '0021-callers-follow-a-run-by-a-watch-they-renew',
   '0022': '0022-a-run-being-handed-off-finishes-its-calls-in-flight',
+  '0023': '0023-runs-are-rehearsed-on-three-nodes',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

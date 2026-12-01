@@ -132,7 +132,9 @@ const OPENAI_TYPES = [
 // Milestone 4's /evals. T7's review before 0.2.0 removed nothing. The evals page uses
 // recordedAgents and INVARIANTS by name. agentHash tells a reader whether an agent changed since
 // a recording's run, and STEP_FAULTS lists the kinds rehearseRun's `faults.steps` takes.
+// Milestone 5's T5 added CLUSTER_INVARIANTS, the names of a cluster's invariants beside them.
 const EVALS_VALUES = [
+  'CLUSTER_INVARIANTS',
   'INVARIANTS',
   'STEP_FAULTS',
   'agentHash',
@@ -154,6 +156,7 @@ const EVALS_TYPES = [
   'CaseOutcome',
   'CaseRehearsal',
   'CaseResult',
+  'ClusterInvariant',
   'Comparison',
   'Divergence',
   'Ending',

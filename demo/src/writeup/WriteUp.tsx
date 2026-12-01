@@ -347,7 +347,10 @@ export function WriteUp() {
               any event lost on the way is read from the journal <Record id="0021" />. A node that
               leaves for a deploy, or a shard that moves to a new node, lets each run’s calls in
               flight finish before it goes, so a graceful move repeats no model call and interrupts
-              no tool <Record id="0022" />.
+              no tool <Record id="0022" />. All of it is rehearsed on three simulated nodes, 30 runs
+              a seed, under kills, pauses, leaves, partitions, slow disks and drifting clocks at
+              once, and each bug planted in it is found and replayed from one line{' '}
+              <Record id="0023" />.
             </p>
             <p>
               <strong>What log-triage asked for.</strong> Its agent ends by calling a tool with its

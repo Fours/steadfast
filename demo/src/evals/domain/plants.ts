@@ -1,14 +1,14 @@
 // The bugs the evals page can plant (milestone 4, T6), in plain words. They're src/'s planted bugs
 // (src/internal/plants.ts), never exported from the package, so nobody can plant one through it.
 // The page carries them so a visitor can watch the invariants find one (decision 0019).
-import { PLANTS, type Plant } from '../../../../src/internal/plants.ts';
+import { PLANTS, type OneNodePlant } from '../../../../src/internal/plants.ts';
 
 /**
  * The bugs the page can plant. `ignore-deadline` needs a case with a deadline that fires, and
  * `key-per-attempt` changes how nearly every seed's run ends, since the tools' results carry their
  * keys, so its strip would say only that, before the key itself is caught.
  */
-export type PagePlant = Exclude<Plant, 'ignore-deadline' | 'key-per-attempt'>;
+export type PagePlant = Exclude<OneNodePlant, 'ignore-deadline' | 'key-per-attempt'>;
 
 /** The page's plants, in the order it offers them. */
 export const PAGE_PLANTS: readonly PagePlant[] = [

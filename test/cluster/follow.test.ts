@@ -369,6 +369,44 @@ describe('a handle when things go wrong', () => {
     expect(journaledFor(heard, RUN_ID).map((p) => p.seq)).toEqual(events.map((e) => e.seq));
   });
 
+  it('reads again a journal read that never answers, once it has waited READ_TIMEOUT_MS', async () => {
+    // Found by T5's rehearsal: a read whose reply the database lost held the gap open for good.
+    const calls: Call[] = [];
+    let hungReads = 0;
+    const { c, runs } = await cluster((clock, n) => {
+      if (n.name !== 'client') return triageOn(clock, n, calls);
+      const journal = n.persistence.journal;
+      return triageOn(clock, n, calls, undefined, TRIAGE, {
+        ...n.persistence,
+        journal: {
+          append: (...args) => journal.append(...args),
+          readByTag: (...args) => journal.readByTag(...args),
+          read: (...args) => {
+            if (hungReads === 0) {
+              hungReads += 1;
+              return new Promise(() => undefined);
+            }
+            return journal.read(...args);
+          },
+        },
+      });
+    });
+    const loss = losing(
+      (frame) => frame.includes('"type":"journaled"') && frame.includes('"type":"runStarted"'),
+    );
+    c.drop(loss.filter);
+    const heard: RunProgress[] = [];
+    const handle = runs('client').start(RUN_ID, {
+      input: INPUT,
+      onProgress: (p) => heard.push(p),
+    });
+    await c.until(handle.done, 30_000);
+    expect(loss.lost()).toBe(1);
+    expect(hungReads).toBe(1);
+    const events = await stored(c, 'triage', RUN_ID);
+    expect(journaledFor(heard, RUN_ID).map((p) => p.seq)).toEqual(events.map((e) => e.seq));
+  });
+
   it('rejects decide, and a start’s done, when nothing answers within timeoutMs', async () => {
     const calls: Call[] = [];
     const { c, runs } = await cluster((clock, n) => triageOn(clock, n, calls), 3_000);

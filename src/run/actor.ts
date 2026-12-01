@@ -695,6 +695,11 @@ export function runActor(
         const reply = (r: StartReply): void => {
           msg.replyTo?.tell(r);
         };
+        if (state.phase !== 'new' && isPlanted(agent, 'start-again')) {
+          return persist(ctx, started(msg)).thenRun(() => {
+            reply({ started: true });
+          });
+        }
         if (state.phase !== 'new') {
           // Starting again journals nothing, so a caller whose start or reply was lost can ask
           // again. Only a journal with `runStarted` has an input to compare: one cancelled before
@@ -733,6 +738,10 @@ export function runActor(
           ctx.log.warn(`${ctx.persistenceId}: a handoff was ignored: the run isn't on a cluster`, {
             runId,
           });
+          return ctx.none();
+        }
+        if (isPlanted(agent, 'drop-on-handoff')) {
+          ctx.stop();
           return ctx.none();
         }
         if (!handingOff) {

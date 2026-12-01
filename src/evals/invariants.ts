@@ -20,6 +20,7 @@ import { foldRun } from '../read-run.js';
 import { deadlineOf, maxTokensOf } from '../run/budget.js';
 import type { RunEvent } from '../run/types.js';
 import { foldRecording } from './fold-recording.js';
+import { entityInstances, faultNode, faultSpans, largestDrift } from './history.js';
 import type { Recording } from './recording.js';
 
 /** What {@link agentRunInvariants} builds the invariants from. */
@@ -32,6 +33,11 @@ export interface AgentRunInvariantsOptions {
   readonly quietFrom: number;
   /** How long after `quietFrom` every run must have finished, in ms. */
   readonly finishWithinMs: number;
+  /**
+   * The root runs that must each end as the recording's root did: on a cluster, every copy of the
+   * recorded tree (decision 0023). Default the recorded root alone.
+   */
+  readonly roots?: readonly string[];
 }
 
 /** The invariants' names, in the order they're checked. */
@@ -53,7 +59,7 @@ export type AgentRunInvariant = (typeof INVARIANTS)[number];
 export const DEADLINE_GRACE_MS = 5_000;
 
 /** One run as the journal holds it: its agent, its id, and its events in order. */
-interface JournaledRun {
+export interface JournaledRun {
   readonly agent: Agent;
   readonly runId: string;
   readonly persistenceId: string;
@@ -66,10 +72,10 @@ interface JournaledRun {
  */
 export function agentRunInvariants(options: AgentRunInvariantsOptions): Invariant[] {
   const { recording, agents, quietFrom, finishWithinMs } = options;
+  const roots = options.roots ?? [recording.root.runId];
   const byName = new Map(agents.map((a) => [a.name, a]));
   const rootAgent = byName.get(recording.root.agent);
-  const rootId = recording.root.runId;
-  const recordedRoot = foldRecording(recording, rootId).state;
+  const recordedRoot = foldRecording(recording, recording.root.runId).state;
   const recordedEnding = { outcome: recordedRoot.outcome, text: recordedRoot.text ?? '' };
   const idempotent = (agentName: string, tool: string): boolean =>
     byName.get(agentName)?.tools.find((t) => t.name === tool)?.idempotent ?? true;
@@ -80,26 +86,30 @@ export function agentRunInvariants(options: AgentRunInvariantsOptions): Invarian
     check(history) {
       if (rootAgent === undefined) return [];
       const runs = runsOf(history);
-      const root = runs.find((r) => r.agent === rootAgent && r.runId === rootId);
-      const finished = root === undefined ? undefined : finishOf(root);
-      // A root that never finished is `finishes`'s to report.
-      if (root === undefined || finished === undefined) return [];
-      if (finished.outcome === recordedEnding.outcome && finished.text === recordedEnding.text) {
-        return [];
-      }
-      const time = writtenAt(history).get(key(root.persistenceId, finished.seq)) ?? endOf(history);
-      const message =
-        `the root ended ${finished.outcome} ("${clip(finished.text)}"), and its recording ` +
-        `ended ${String(recordedEnding.outcome)}`;
-      const expected = expectedEnding(runs, idempotent);
-      return [
-        {
-          invariant: 'endsAsRecorded',
-          message,
-          time,
-          ...(expected === undefined ? {} : { expected }),
-        },
-      ];
+      return roots.flatMap((rootId): Violation[] => {
+        const root = runs.find((r) => r.agent === rootAgent && r.runId === rootId);
+        const finished = root === undefined ? undefined : finishOf(root);
+        // A root that never finished is `finishes`'s to report.
+        if (root === undefined || finished === undefined) return [];
+        if (finished.outcome === recordedEnding.outcome && finished.text === recordedEnding.text) {
+          return [];
+        }
+        const time =
+          writtenAt(history).get(key(root.persistenceId, finished.seq)) ?? endOf(history);
+        const message =
+          `${roots.length === 1 ? 'the root' : `root ${rootId}`} ended ${finished.outcome} ("${clip(finished.text)}"), and its recording ` +
+          `ended ${String(recordedEnding.outcome)}`;
+        const tree = runs.filter((r) => r.runId === rootId || r.runId.startsWith(`${rootId}/`));
+        const expected = expectedEnding(tree, idempotent);
+        return [
+          {
+            invariant: 'endsAsRecorded',
+            message,
+            time,
+            ...(expected === undefined ? {} : { expected }),
+          },
+        ];
+      });
     },
   };
 
@@ -116,16 +126,19 @@ export function agentRunInvariants(options: AgentRunInvariantsOptions): Invarian
           if (at !== undefined) responses.set(`${run.runId} ${String(event.step)}`, at);
         }
       }
+      const stale = staleCaller(history);
       return notes(history, 'modelCall').flatMap((n): Violation[] => {
         const { runId, step } = n.data as { runId: string; step: number };
         const at = responses.get(`${runId} ${String(step)}`);
         if (at === undefined || at > n.time) return [];
+        const expected = stale(n, runId);
         return [
           {
             invariant: 'noRepeatedCalls',
             message: `run ${runId} called the model for step ${String(step)} at ${ms(n.time)}, after its response was written at ${ms(at)}`,
             time: n.time,
             nodes: [n.node],
+            ...(expected === undefined ? {} : { expected }),
           },
         ];
       });
@@ -195,6 +208,10 @@ export function agentRunInvariants(options: AgentRunInvariantsOptions): Invarian
           if (e.seq !== i + 1) {
             return fail(`skips from event ${String(i)} to ${String(e.seq)}`);
           }
+          // The fold would start the run over, and a run starts once (decision 0020).
+          if (i > 0 && (e.event as RunEvent).type === 'runStarted') {
+            return fail(`starts again at event ${String(e.seq)}`);
+          }
         }
         // A run is started by its first event, or, if it was cancelled before anyone started
         // it, ended by its only one (decision 0020).
@@ -222,7 +239,7 @@ export function agentRunInvariants(options: AgentRunInvariantsOptions): Invarian
     name: 'budgetsHold',
     check(history) {
       const written = writtenAt(history);
-      const faults = faultSpans(history);
+      const faults = faultWindows(history);
       return runsOf(history).flatMap((run) => budgetViolations(run, written, faults, history));
     },
   };
@@ -365,12 +382,15 @@ function budgetViolations(
   const deadline = deadlineOf(budget, limits, started.startedAt);
   const begun = written.get(key(run.persistenceId, 1));
   if (deadline === undefined || begun === undefined) return out;
+  // Measured on each node's clock from a time in the journal, so after a failover a deadline
+  // shifts by how far the two clocks drifted apart: the bound milestone 5 documents.
+  const drift = Math.ceil(((deadline - started.startedAt) * 2 * largestDrift(history)) / 1_000_000);
   const due = begun + (deadline - started.startedAt);
   // A fault under way at the deadline holds the run up, so it's judged from when they're over.
   const clear = clearFrom(faults, due);
   const finished = finishOf(run);
   const at = finished === undefined ? undefined : written.get(key(run.persistenceId, finished.seq));
-  const bound = clear + DEADLINE_GRACE_MS;
+  const bound = clear + DEADLINE_GRACE_MS + drift;
   if ((at ?? endOf(history)) > bound) {
     fail(
       at === undefined
@@ -424,7 +444,7 @@ function approvalViolations(
 }
 
 /** The runs in the journal at the run's end, each matched to its agent by its stream id. */
-function journaledRuns(history: History, agents: readonly Agent[]): JournaledRun[] {
+export function journaledRuns(history: History, agents: readonly Agent[]): JournaledRun[] {
   const last = history.at(-1);
   if (last?.kind !== 'journal') return [];
   const streams = new Map<string, JournalEvent[]>();
@@ -443,13 +463,34 @@ function journaledRuns(history: History, agents: readonly Agent[]): JournaledRun
   });
 }
 
+/**
+ * Why a call is expected though it repeats one, if it is: it came from a node that had been paused
+ * past its lease, after its run had moved to another node, which the lease can't prevent and the
+ * journal's sequence check fences (Troupe's 0029). Undefined for any other call.
+ */
+function staleCaller(history: History): (n: NoteEntry, runId: string) => string | undefined {
+  const pauses = faultSpans(history).filter((f) => 'pause' in f.fault);
+  if (pauses.length === 0) return () => undefined;
+  const instances = entityInstances(history);
+  return (n, runId) => {
+    const rootId = runId.split('/')[0] ?? runId;
+    const woke = pauses.some((p) => faultNode(p.fault) === n.node && p.to <= n.time);
+    const moved = instances.some(
+      (i) => i.id === rootId && !(i.node === n.node && i.inc === n.inc) && i.from < n.time,
+    );
+    return woke && moved
+      ? `${n.node} woke from a pause after run ${rootId} had moved, and called the model before the journal fenced it (Troupe's 0029)`
+      : undefined;
+  };
+}
+
 /** Each run's agent's name, by run id. */
 function agentsByRun(runs: readonly JournaledRun[]): ReadonlyMap<string, string> {
   return new Map(runs.map((r) => [r.runId, r.agent.name]));
 }
 
 /** A run's `runFinished`, with its seq. */
-function finishOf(
+export function finishOf(
   run: JournaledRun,
 ): { readonly seq: number; readonly outcome: string; readonly text: string } | undefined {
   for (const e of run.events) {
@@ -465,7 +506,7 @@ function finishOf(
  * the append that applied it. One applied while its reply was lost still counts, since it's in the
  * journal from then on.
  */
-function writtenAt(history: History): ReadonlyMap<string, number> {
+export function writtenAt(history: History): ReadonlyMap<string, number> {
   const at = new Map<string, number>();
   for (const e of history) {
     if (e.kind !== 'db' || e.op !== 'journal.append' || !e.applied) continue;
@@ -484,7 +525,7 @@ function writtenAt(history: History): ReadonlyMap<string, number> {
 }
 
 /** Every fault's span in the run, from its beginning to its end, or the run's end if it never ended. */
-function faultSpans(history: History): (readonly [number, number])[] {
+function faultWindows(history: History): (readonly [number, number])[] {
   const begun = new Map<number, number>();
   const spans: (readonly [number, number])[] = [];
   for (const e of history) {
@@ -516,7 +557,7 @@ function clearFrom(spans: readonly (readonly [number, number])[], t: number): nu
   return clear;
 }
 
-function notes(history: History, name: string): NoteEntry[] {
+export function notes(history: History, name: string): NoteEntry[] {
   return history.filter(
     (e): e is NoteEntry => e.kind === 'note' && e.name === name && isObject(e.data),
   );
@@ -530,11 +571,11 @@ function endOf(history: History): number {
   return history.at(-1)?.time ?? 0;
 }
 
-function key(stream: string, seq: number): string {
+export function key(stream: string, seq: number): string {
   return `${stream}#${String(seq)}`;
 }
 
-function ms(n: number): string {
+export function ms(n: number): string {
   return `${String(n)} ms`;
 }
 

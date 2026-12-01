@@ -14,6 +14,7 @@ export {
   type StepFault,
 } from './rehearse-run.js';
 export { INVARIANTS, type AgentRunInvariant } from './invariants.js';
+export { CLUSTER_INVARIANTS, type ClusterInvariant } from './cluster-invariants.js';
 export {
   evaluate,
   type AgentEnv,
