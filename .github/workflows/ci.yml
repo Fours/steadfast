@@ -78,3 +78,49 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  # Real processes: three incident nodes and a dispatcher from examples/cluster/, on TCP and
+  # Postgres, with the default timings: 1,000 runs and a kill -9, and a graceful leave (milestone 5,
+  # T6). A job of its own, on one Node line, since its timings are real ones and its processes want
+  # the runner to themselves.
+  cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: steadfast
+          POSTGRES_PASSWORD: steadfast
+          POSTGRES_DB: steadfast
+        ports:
+          - 5441:5432
+        options: >-
+          --health-cmd "pg_isready -U steadfast -d steadfast"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    # Required in CI: without it, test:cluster fails rather than guess (test/multiprocess/postgres.ts).
+    env:
+      TROUPE_POSTGRES_URL: postgres://steadfast:steadfast@localhost:5441/steadfast
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.x
+          cache: npm
+      - run: npm ci
+      - run: npm run test:cluster
+
+  # The cluster demo as people run it: docker-compose.cluster.yml built from this checkout, with
+  # node-2 killed and started again and node-3 stopped (milestone 5, T6). Its own job, since it
+  # builds the image.
+  cluster-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.x
+      - run: npm run cluster:smoke

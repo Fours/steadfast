@@ -29,6 +29,8 @@ export default defineConfig({
     // incident's that the example and the demo share. Their code has no coverage threshold: only
     // src/ ships.
     include: ['test/**/*.test.ts'],
+    // Real processes on Postgres: npm run test:cluster, with vitest.multiprocess.config.ts.
+    exclude: ['test/multiprocess/**', 'node_modules/**'],
     passWithNoTests: true,
     coverage: {
       provider: 'v8',

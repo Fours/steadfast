@@ -1,0 +1,87 @@
+# The cluster demo in Docker (milestone 5): Postgres, three nodes that host incident runs, and a
+# dispatcher that opens 3,000 of them. `npm run cluster:up` builds and starts it and follows the
+# narrated log, and `npm run cluster:down` removes it. The README walks through killing, restarting
+# and stopping a node.
+#
+# Every process is examples/cluster/ running this checkout's dist/, configured by environment
+# (examples/cluster/env.ts). Nodes talk TCP on the compose network, which nothing outside it can
+# reach, and nothing is published.
+
+# Its own project, so it never shares a container with docker-compose.test.yml's Postgres.
+name: steadfast-cluster
+
+x-process: &process
+  build:
+    context: .
+    dockerfile: examples/cluster/Dockerfile
+  image: steadfast-cluster
+  # Node isn't PID 1, so signals reach its handlers and a stop is a graceful leave.
+  init: true
+  # A node that learns it was marked down exits 1 and comes back as a new incarnation. A node you
+  # kill or stop stays down until you start it.
+  restart: on-failure
+  # A graceful leave waits for each run's calls in flight, up to handoffMs, 30 s.
+  stop_grace_period: 60s
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment:
+    &env # Every node proves it knows this, without sending it (Troupe's 0027). Set your own in .env.
+    CLUSTER_SECRET: ${CLUSTER_SECRET:-incidents-in-docker}
+    SEEDS: node-1:2552,node-2:2552,node-3:2552
+    NODE_HOST: 0.0.0.0
+    TROUPE_POSTGRES_URL: postgres://steadfast:steadfast@postgres:5432/steadfast
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: steadfast
+      POSTGRES_PASSWORD: steadfast
+      POSTGRES_DB: steadfast
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'steadfast', '-d', 'steadfast']
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  node-1:
+    <<: *process
+    environment:
+      <<: *env
+      NODE_ADVERTISE: node-1:2552
+
+  node-2:
+    <<: *process
+    environment:
+      <<: *env
+      NODE_ADVERTISE: node-2:2552
+
+  node-3:
+    <<: *process
+    environment:
+      <<: *env
+      NODE_ADVERTISE: node-3:2552
+
+  # Hosts nothing: it opens the runs, approves the pages and keeps the tally.
+  dispatcher:
+    <<: *process
+    command: ['node', 'examples/cluster/dispatcher.ts']
+    # Once every run has finished, it stays up, so its summary stays the log's last word.
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      node-1:
+        condition: service_started
+      node-2:
+        condition: service_started
+      node-3:
+        condition: service_started
+    environment:
+      <<: *env
+      NODE_ADVERTISE: dispatcher:2552
+      RUNS: ${RUNS:-3000}
+      # Spread over two and a half minutes, so there's time to kill a node while runs are working.
+      START_RATE: ${START_RATE:-20}
+      APPROVE_MS: ${APPROVE_MS:-1000}

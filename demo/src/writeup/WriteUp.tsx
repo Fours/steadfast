@@ -350,7 +350,9 @@ export function WriteUp() {
               no tool <Record id="0022" />. All of it is rehearsed on three simulated nodes, 30 runs
               a seed, under kills, pauses, leaves, partitions, slow disks and drifting clocks at
               once, and each bug planted in it is found and replayed from one line{' '}
-              <Record id="0023" />.
+              <Record id="0023" />. On real processes and Postgres, a node killed with{' '}
+              <code>kill -9</code> has its runs carrying on elsewhere in about ten seconds, the
+              length of a lease, at the cost of the model calls it cut off <Record id="0024" />.
             </p>
             <p>
               <strong>What log-triage asked for.</strong> Its agent ends by calling a tool with its

@@ -1,0 +1,13 @@
+# The cluster image's build context is the repository root (examples/cluster/Dockerfile). It builds
+# dist/ itself, from a clean npm ci.
+.git
+.claude
+node_modules
+dist
+coverage
+demo/dist
+test-results
+playwright-report
+*.local
+.env
+scripts/deploy.config.local

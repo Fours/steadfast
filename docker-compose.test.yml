@@ -1,0 +1,22 @@
+# Postgres for `npm run test:cluster` and `npm run cluster:numbers`, on this machine only:
+#
+#   docker compose -f docker-compose.test.yml up -d --wait
+#
+# Port 5441, so it never clashes with Troupe's test database on 5440. CI runs the same image as a
+# service (.github/workflows/ci.yml).
+name: steadfast-test
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: steadfast
+      POSTGRES_PASSWORD: steadfast
+      POSTGRES_DB: steadfast
+    ports:
+      - 127.0.0.1:5441:5432
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'steadfast', '-d', 'steadfast']
+      interval: 1s
+      timeout: 3s
+      retries: 30

@@ -43,20 +43,35 @@ type PageInput = {
   readonly summary: string;
 };
 
+/** A page as `page_oncall` sends it. */
+export interface Page {
+  readonly team: string;
+  readonly summary: string;
+  /** The call's idempotency key, the same on every attempt and every node. */
+  readonly idempotencyKey: string;
+}
+
 /** The names of the incident's tools, as the model calls them. */
 export type ToolName = 'read_log' | 'query_metrics' | 'page_oncall';
 
 /** What the example and the demo can do to the tools, to pace them and to break them. */
 export interface ToolOptions {
   /**
-   * Awaited before each call does its work, with the call's signal. The demo waits here, so a
-   * tool takes time, and throws here to take a tool down. Default: nothing, at once.
+   * Awaited before each call does its work, with the call's signal and idempotency key. The demo
+   * waits here, so a tool takes time, and throws here to take a tool down. The cluster example
+   * counts calls here. Default: nothing, at once.
    */
-  readonly before?: (name: ToolName, signal: AbortSignal) => Promise<void>;
+  readonly before?: (name: ToolName, signal: AbortSignal, idempotencyKey: string) => Promise<void>;
   /** Called inside `page_oncall` as the page goes out, with who it's to and what it says. */
   readonly onPage?: (team: string, summary: string) => void;
   /** Called inside `page_oncall`, after the page has gone out and before it returns. */
   readonly afterPage?: () => void;
+  /**
+   * Sends the page, awaited inside `page_oncall` before it returns, with its idempotency key. The
+   * cluster example writes it to a table in Postgres, so a page sent twice, from any node, is a
+   * row with a count of two. Default: nothing.
+   */
+  readonly sendPage?: (page: Page, signal: AbortSignal) => Promise<void>;
   /**
    * `query_metrics` rounds its values to two places, as a change someone might make to it. The
    * evals' demo makes it, to show a replay finding where it takes a run off its recording.
@@ -73,8 +88,8 @@ export interface Tools {
 
 /** The incident's tools. */
 export function incidentTools(options: ToolOptions = {}): Tools {
-  const before = async (name: ToolName, signal: AbortSignal) => {
-    await options.before?.(name, signal);
+  const before = async (name: ToolName, signal: AbortSignal, idempotencyKey: string) => {
+    await options.before?.(name, signal, idempotencyKey);
   };
 
   const readLog = tool({
@@ -88,8 +103,8 @@ export function incidentTools(options: ToolOptions = {}): Tools {
     },
     idempotent: true,
     timeoutMs: 10_000,
-    run: async ({ service, lines }: LogInput, { signal }) => {
-      await before('read_log', signal);
+    run: async ({ service, lines }: LogInput, { idempotencyKey, signal }) => {
+      await before('read_log', signal, idempotencyKey);
       return { service, lines: (LOGS[service] ?? []).slice(-lines) };
     },
   });
@@ -105,8 +120,8 @@ export function incidentTools(options: ToolOptions = {}): Tools {
     },
     idempotent: true,
     timeoutMs: 10_000,
-    run: async ({ service, metric }: MetricsInput, { signal }) => {
-      await before('query_metrics', signal);
+    run: async ({ service, metric }: MetricsInput, { idempotencyKey, signal }) => {
+      await before('query_metrics', signal, idempotencyKey);
       const values = METRICS[service]?.[metric];
       if (values === undefined) throw new Error(`No metric ${metric} for ${service}.`);
       const round = (v: number) => Math.round(v * 100) / 100;
@@ -134,8 +149,9 @@ export function incidentTools(options: ToolOptions = {}): Tools {
     // Not idempotent: a page sent twice wakes someone twice. After a crash it isn't run again,
     // and the model is told it may or may not have gone out.
     run: async ({ team, summary }: PageInput, { idempotencyKey, signal }) => {
-      await before('page_oncall', signal);
+      await before('page_oncall', signal, idempotencyKey);
       options.onPage?.(team, summary);
+      await options.sendPage?.({ team, summary, idempotencyKey }, signal);
       options.afterPage?.();
       return { paged: team, pageId: idempotencyKey };
     },

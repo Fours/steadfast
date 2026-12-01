@@ -243,7 +243,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T3. Following a run on a cluster, and the handle | Done | bcc4e3a |
 | T4. A graceful handoff | Done | efb54b4 |
 | T5. Rehearsing runs across nodes, and planted bugs | Done | ae8de0f |
-| T6. Real processes, the numbers and the Docker demo | Not started | |
+| T6. Real processes, the numbers and the Docker demo | Done | |
 | T7. The cluster page and the write-up | Not started | |
 | T8. 0.4.0 | Not started | |
 
@@ -394,11 +394,22 @@ Write 0024, Proposed.
 
 **Done when:**
 
-- [ ] Three node processes and a dispatcher on TCP and Postgres run 1,000 runs, and `kill -9` of one brings its runs back on the others within 15 s with the default leases, with every run `completed` and no page sent twice
-- [ ] Over 20 kills, no run's incarnations overlap in its journal, and no `JournalConflictError` is logged but those the records say a paused node can cause
-- [ ] Stopping a node gracefully repeats and interrupts no call (after T4)
-- [ ] The numbers are in 0024's Evidence and the README, with how they were measured
-- [ ] `npm run cluster:up` runs the demo as the Outcome says, and the README walks through it
+- [x] Three node processes and a dispatcher on TCP and Postgres run 1,000 runs, and `kill -9` of one brings its runs back on the others within 15 s with the default leases, with every run `completed` and no page sent twice
+- [x] Over 20 kills, no run's incarnations overlap in its journal, and no `JournalConflictError` is logged but those the records say a paused node can cause
+- [x] Stopping a node gracefully repeats and interrupts no call (after T4)
+- [x] The numbers are in 0024's Evidence and the README, with how they were measured
+- [x] `npm run cluster:up` runs the demo as the Outcome says, and the README walks through it
+
+Notes from T6:
+
+- **Where it is:** the node, the dispatcher, the paced models, the example's tables, the journal tap and the narrator in `examples/cluster/`, with its Dockerfile; the harness and the two tests on real processes in `test/multiprocess/`, run by `npm run test:cluster` on `vitest.multiprocess.config.ts`; their pure parts' unit tests in `test/cluster-example/`, which `npm test` runs; `scripts/cluster-numbers.ts` and `scripts/cluster-smoke.ts`; and `docker-compose.cluster.yml` for the demo, beside `docker-compose.test.yml`, the tests' Postgres on port 5441, so it can run beside Troupe's on 5440. Recorded in [0024](decisions/0024-what-failover-costs-measured-with-real-processes-on-postgres.md), Proposed.
+- **Implementation answers** (recommended in T6's plan, and not changed): CI runs `test:cluster` on the default timings, not a tenth of them as open question 6 expected, since the 15 s the Done-when promises is a claim about the defaults and the test fits CI's time on them; `npm run cluster:smoke` checks the Docker demo end to end, in a CI job of its own; each node tags what it appends with its incarnation, through a wrapper on its persistence, so overlaps are read from the journal rather than from logs a kill can cut short; the on-call bot decides from the handle's progress, not from a projection on `APPROVAL_TAG`; and the numbers are 20 kills of 1,000 runs on each Node line, about an hour in all.
+- **The incident example's tools** gained a `sendPage` hook and pass the idempotency key to `before`, so the cluster's pager is a table keyed by it, wherever the page is sent from. Nothing else in the example changed.
+- **The models answer by step,** not in order: a node that takes over a run mid-step makes the call again and gets the same answer, at the same pace, drawn from a hash of the agent, the run and the step on the node's own timers.
+- **The numbers:** failover a median of 8.6 to 9.7 s across Node 22, 24 and 26, and 11.5 s at worst over 60 kills; the killed node's runs back within a median of 0.4 s of each other; about 620 model calls started in the busiest second after a kill; and the calls made again were those in flight plus about 1%, answered but not yet journaled. So no limiter on model calls yet (open question 5). 0024's Evidence has the full table.
+- **A dispatcher started again on the same schema** counted the outcomes of earlier rounds and summed up too soon, which `cluster:numbers` showed on its second round: its summary now waits for its own runs' outcomes.
+- **No node was paused,** so no `JournalConflictError` was expected, and none was logged. Pauses are rehearsed (T5). Nothing that Troupe lacks turned up.
+- **Broken to prove the tests fail:** a run stopping as soon as its handoff arrives, which fails the graceful test on real processes; the journal tap switched off, which fails the failover test's check of every stream; and in the unit tests, the overlap check ignoring an incarnation that writes again, and ignoring gaps in `seq`, the tap adding no tag, the models answering every step with the first answer, and the narrator calling every move a handoff. Each fails at least one test.
 
 ### T7. The cluster page and the write-up
 

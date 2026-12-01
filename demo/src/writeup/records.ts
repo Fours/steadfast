@@ -29,6 +29,7 @@ export const RECORDS = {
   '0021': '0021-callers-follow-a-run-by-a-watch-they-renew',
   '0022': '0022-a-run-being-handed-off-finishes-its-calls-in-flight',
   '0023': '0023-runs-are-rehearsed-on-three-nodes',
+  '0024': '0024-what-failover-costs-measured-with-real-processes-on-postgres',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

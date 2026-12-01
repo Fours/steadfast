@@ -530,6 +530,75 @@ The second says where the change took the run off its recording, and why:
 
 The incident-triage example has three recorded cases. `npm run example:eval` replays and rehearses them under 200 seeds each, `-- --change round-metrics` changes a tool, and `-- --plant retry-unsafe-tool` plants a bug for the rehearsal to find. The [evals page](https://steadfast.kylewillett.com/evals/) runs the same rehearsal in your browser, seed after seed.
 
+## Runs across nodes
+
+`@kylewillett/steadfast/cluster` spreads one agent's runs across a cluster of Node processes, on Troupe's cluster sharding. From any node you can start a run, follow it, decide its approvals and cancel it, without knowing which node it's on. When a node dies, its runs come back on the others, recovered from their journals, and carry on from the step each was on.
+
+### The demo in Docker
+
+This needs Docker and Node 22.18 or later, and no API key:
+
+```bash
+npm run cluster:up
+```
+
+It builds an image from your checkout, starts Postgres, three nodes and a dispatcher in Docker Compose ([docker-compose.cluster.yml](docker-compose.cluster.yml)), and follows their log in plain words. Every process is [examples/cluster/](examples/cluster/), set by its environment. The dispatcher opens 3,000 incident runs, 20 a second. They're the incident-triage agent on scripted models paced like real ones, one to four seconds a call. An on-call bot approves each page. Every 10 seconds the log says how far the runs have got and which node is working on how many.
+
+In another terminal, kill a node while runs are working:
+
+```bash
+docker compose -f docker-compose.cluster.yml kill node-2
+```
+
+About a third of the runs go quiet. node-2 stops answering heartbeats, and once its shards' leases run out, about 10 s after the kill, its runs carry on on node-1 and node-3 from their journals. The log says how many moved, and how long after their last call on node-2. Start it again, and runs move back to it between their steps:
+
+```bash
+docker compose -f docker-compose.cluster.yml start node-2
+```
+
+Stop a node gracefully, as a deploy would:
+
+```bash
+docker compose -f docker-compose.cluster.yml stop node-3
+```
+
+Its runs finish the calls they're making, then are handed off, and carry on elsewhere a moment later. When every run has finished, the dispatcher's tally says how many runs worked on each node, how many model calls the kill cost, and that no page went out twice. The calls made again are the ones the kill cut off. The graceful stop adds none, which `npm run test:cluster` checks. `npm run cluster:logs` follows the log again, and `npm run cluster:down` removes everything.
+
+This is from `npm run cluster:smoke`, which does all three with 1,200 runs, 30 a second:
+
+```
+  10.0s  248 of 1,200 runs started, 0 finished. Working: node-1 101, node-2 51, node-3 96.
+  10.0s  node-2 stopped answering heartbeats. Its runs have gone quiet.
+  15.8s  node-2 is back, as a new incarnation. Runs will move to it, between their steps.
+  18.2s  node-3 is leaving gracefully: its runs finish the calls they’re making, then move.
+  20.0s  51 runs from node-2 carried on from their journals on node-1 and node-3, a median 9.8 s after their last call on node-2.
+  20.0s  11 runs from node-3 were handed off to node-2 between steps, a median 4.1 s after their last call there.
+  22.1s  node-3 has handed off its runs, and stopped.
+  ...
+  71.6s  All 1,200 runs have finished: 1,200 completed.
+  71.6s  Runs that worked on each node, counting a run once on every node it moved to: node-1 698, node-2 597, node-3 251.
+  71.6s  Kills cost 51 model calls made again, the ones in flight, and 0 tool calls that are safe to repeat.
+  71.6s  1,200 pages went out, and none twice.
+```
+
+`RUNS`, `START_RATE` and `APPROVE_MS` set the dispatcher's runs, starts a second and the bot's delay, as in `RUNS=600 npm run cluster:up`.
+
+### What a failover costs
+
+Measured with `npm run cluster:numbers`: three nodes and a dispatcher as processes on one machine, on TCP and Postgres 18, with the default leases of 10 s. Each of 20 rounds started 1,000 runs, killed one node with `kill -9` once they'd all started, and waited for every run to finish. These are the medians over the 20 kills, on an Apple M5 Pro with Troupe 1.4.0:
+
+| | Node 22 | Node 24 | Node 26 |
+| --- | ---: | ---: | ---: |
+| From the kill until the last call it cut off is made again elsewhere | 9.7 s | 9.4 s | 8.6 s |
+| Slowest of the 20 | 11.1 s | 11.3 s | 11.5 s |
+| The killed node's runs resuming, first to last | 0.35 s | 0.39 s | 0.27 s |
+| Model calls started in the busiest second after a kill | 608 | 622 | 622 |
+| Runs one dispatcher starts a second | 588 | 641 | 643 |
+
+Over 60,000 runs and 60 kills, every run completed. A kill cost the model calls in flight, one for nearly every run on the node, since almost all were waiting on the model, plus about 1% that had answered but weren't journaled yet. No page went out twice, no run's incarnations overlapped in its journal, and nothing logged a `JournalConflictError`. Failover is the lease: a killed node's shards are free once their leases run out, and a shorter lease fails over sooner, at the cost of more renewals. [0024](docs/decisions/0024-what-failover-costs-measured-with-real-processes-on-postgres.md) has every column, how each was measured, and how to read them.
+
+On every push, CI runs `npm run test:cluster`, the same processes on Postgres with the default timings. It checks that 1,000 runs survive a `kill -9` of the busiest node, with its calls made again elsewhere within 15 s, and that a graceful stop makes no call twice and interrupts none. It also runs the Docker demo end to end with `npm run cluster:smoke`.
+
 ## How it compares
 
 Durable agents are a crowded space. Steadfast's angle: a run is an actor with a journal, its steps are supervised children that fail alone, it's a library with no server or platform to adopt, and the model's responses are journaled verbatim, so a run can be read back exactly. Each row was checked against each project's own docs on 2026-11-28, and [How Steadfast works](https://steadfast.kylewillett.com/how-it-works/#others) carries the same table.
@@ -556,6 +625,11 @@ npm run example:check  # every path of the example, crashes, approvals and cance
 npm run example:eval   # the example's cases, replayed and rehearsed under 200 seeds each, against dist/
 npm run check:package  # what npm users get: the tarball's files, publint and attw, after a build
 npm run smoke -- <version or .tgz>  # both quick starts from npm or a tarball, on Node 22, 24 and 26, in Docker
+docker compose -f docker-compose.test.yml up -d --wait  # Postgres for the next two
+npm run test:cluster   # three nodes and a dispatcher as processes on Postgres: a kill -9 and a graceful stop
+npm run cluster:numbers -- --kills 20 --runs 1000  # what a failover costs, measured
+npm run cluster:up     # the cluster demo in Docker; cluster:down removes it
+npm run cluster:smoke  # the demo end to end: a kill, a restart and a graceful stop
 ```
 
 Releases are published from CI when a `v*` tag is pushed, with provenance ([0014](docs/decisions/0014-publish-from-ci-with-provenance.md)).
