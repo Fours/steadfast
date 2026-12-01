@@ -47,6 +47,9 @@ export async function huntPlant(plant: ClusterPlant, faults?: RehearsalFaults): 
     seeds: { from: 1, count: PLANT_SEEDS },
     ignore: ALL.filter((i) => i !== invariant),
     maxFailures: 1,
+    // Shrinking reruns whole seeds of 30 runs. A few dozen show it shrinks and replays, and CI's
+    // runners can't afford the hundreds a smallest plan can take.
+    maxShrinkRuns: 30,
   });
   const [failure] = report.failures;
   expect(failure, `${plant} wasn't found in ${String(PLANT_SEEDS)} seeds`).toBeDefined();

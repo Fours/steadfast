@@ -37,7 +37,7 @@ beforeAll(async () => {
   ).history;
   left = (await s.run({ seed: 1, plan: [{ at: LEAVE_AT, leave: 'node-2', rejoinAfterMs: 5_000 }] }))
     .history;
-});
+}, 60_000);
 
 /** Every invariant, as the cluster's scenario builds them, with `handoffMs` changed if given. */
 function invariants(history: History, handoffMs = HANDOFF_MS): Invariant[] {

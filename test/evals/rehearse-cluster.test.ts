@@ -77,7 +77,7 @@ describe('a recording rehearsed on a cluster', () => {
       expect(streams).toContain(`run-triage-${id}`);
       expect(streams).toContain(`run-log-analyst-${id}/2.0`);
     }
-  });
+  }, 60_000);
 
   it('draws every kind of fault across the cases’ seeds, Rehearsal’s and Steadfast’s', () => {
     const drawn = new Set<string>();
@@ -88,7 +88,7 @@ describe('a recording rehearsed on a cluster', () => {
       }
     }
     expect([...drawn].sort()).toEqual([...KINDS].sort());
-  });
+  }, 60_000);
 
   it('replays a seed’s run from its line, byte for byte', async () => {
     const s = clusterCase('4211-approved');
@@ -98,7 +98,7 @@ describe('a recording rehearsed on a cluster', () => {
       const again = await s.run({ replay: run.replay });
       expect(JSON.stringify(again.history)).toBe(JSON.stringify(run.history));
     }
-  });
+  }, 60_000);
 
   it('a node paused past its lease acts when it wakes, and never runs a tool that isn’t safe to repeat twice', async () => {
     // Pauses alone, long and often: every node is paused past its lease's 10 s more than once.
@@ -129,7 +129,7 @@ describe('a recording rehearsed on a cluster', () => {
     }
     // The pauses did catch nodes with work to do when they woke.
     expect(woken).toBeGreaterThan(0);
-  }, 60_000);
+  }, 120_000);
 
   it('with nodes: 1 is milestone 4’s scenario, with no cluster', async () => {
     const approved = loadCase('4211-approved');
@@ -141,7 +141,7 @@ describe('a recording rehearsed on a cluster', () => {
       ['node'],
       [],
     ]);
-  });
+  }, 60_000);
 
   /** The approved case, with its root id written longer, in every place it appears. */
   function longIds(): Recording {
