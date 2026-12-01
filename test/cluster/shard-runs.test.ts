@@ -1,13 +1,25 @@
-// Milestone 5, T2: shardRuns checks what it's given at once (AGENTS.md: invalid options throw
-// when they're passed in), and registers the type it says. A cluster that records `sharding.init`
-// stands in for Troupe's, since what's checked here happens before Troupe is asked anything.
+// Milestone 5, T2 and T3: shardRuns and its handle check what they're given at once (AGENTS.md:
+// invalid options throw when they're passed in), and shardRuns registers the type it says. A
+// cluster that records `sharding.init` and its system's spawns stands in for Troupe's, since what's
+// checked here happens before Troupe is asked anything.
 
 import type { ActorRef } from '@kylewillett/troupe';
 import type { Cluster, EntityTypeOptions } from '@kylewillett/troupe/cluster';
 import { inMemoryPersistence } from '@kylewillett/troupe/persistence';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { shardRuns, type ShardedRuns } from '../../src/cluster/index.ts';
-import { agent, type RunMsg } from '../../src/index.ts';
+import {
+  shardRuns,
+  type ClusterRunHandle,
+  type ClusterStartOptions,
+  type ShardedRuns,
+} from '../../src/cluster/index.ts';
+import {
+  agent,
+  type DecideReply,
+  type Decision,
+  type RunMsg,
+  type RunReport,
+} from '../../src/index.ts';
 import { scriptedModel } from '../../src/testkit/index.ts';
 
 const triage = agent({
@@ -17,9 +29,20 @@ const triage = agent({
   persistence: inMemoryPersistence({ clock: () => 0 }),
 });
 
-function fakeCluster(): { cluster: Cluster; inits: EntityTypeOptions<unknown, unknown>[] } {
+function fakeCluster(): {
+  cluster: Cluster;
+  inits: EntityTypeOptions<unknown, unknown>[];
+  spawns: () => number;
+} {
   const inits: EntityTypeOptions<unknown, unknown>[] = [];
+  let spawned = 0;
   const cluster = {
+    system: {
+      spawn() {
+        spawned += 1;
+        return { path: `/user/helper-${String(spawned)}` };
+      },
+    },
     sharding: {
       init(opts: EntityTypeOptions<unknown, unknown>) {
         inits.push(opts);
@@ -31,7 +54,7 @@ function fakeCluster(): { cluster: Cluster; inits: EntityTypeOptions<unknown, un
       },
     },
   } as unknown as Cluster;
-  return { cluster, inits };
+  return { cluster, inits, spawns: () => spawned };
 }
 
 describe('shardRuns', () => {
@@ -77,6 +100,10 @@ describe('shardRuns', () => {
     const { cluster } = fakeCluster();
     const bad = (f: () => unknown) => expect(f);
     bad(() => shardRuns({} as Cluster, triage)).toThrow(/cluster must be a Troupe Cluster/);
+    // A cluster from Troupe before 1.4.0 doesn't name its system.
+    bad(() => shardRuns({ sharding: cluster.sharding } as Cluster, triage)).toThrow(
+      /Troupe 1\.4\.0 or later/,
+    );
     bad(() => shardRuns(undefined as unknown as Cluster, triage)).toThrow(TypeError);
     bad(() => shardRuns(cluster, { ...triage })).toThrow(/agent must be made by agent\(\)/);
     bad(() => shardRuns(cluster, triage, null as never)).toThrow(/options must be an object/);
@@ -91,6 +118,55 @@ describe('shardRuns', () => {
     bad(() => shardRuns(cluster, triage, { host: 'yes' as never })).toThrow(
       /host must be a boolean/,
     );
+    bad(() => shardRuns(cluster, triage, { watchMs: 0 })).toThrow(/watchMs must be a positive/);
+    bad(() => shardRuns(cluster, triage, { timeoutMs: 2.5 })).toThrow(
+      /timeoutMs must be a positive/,
+    );
+  });
+
+  it('its handle throws at once for a bad run id, option or decision, and starts nothing', () => {
+    const { cluster, spawns } = fakeCluster();
+    const runs = shardRuns(cluster, triage);
+    const bad = (f: () => unknown) => expect(f);
+    const decision: Decision = { runId: 'incident-4211/1.0', callId: 'c', approved: true, by: 'x' };
+    bad(() => runs.start('a b', { input: 'x' })).toThrow(/must be an actor name/);
+    bad(() => runs.start('incident-4211', null as never)).toThrow(/options must be an object/);
+    bad(() => runs.start('incident-4211', { input: 3 as never })).toThrow(/input must be a string/);
+    bad(() => runs.start('incident-4211', { input: 'x', when: 1 } as never)).toThrow(
+      /unknown option "when"/,
+    );
+    bad(() => runs.start('incident-4211', { input: 'x', limits: { maxTokens: -1 } })).toThrow(
+      /maxTokens/,
+    );
+    bad(() => runs.start('incident-4211', { input: 'x', onProgress: 'log' as never })).toThrow(
+      /onProgress must be a function/,
+    );
+    bad(() => runs.follow('incident-4211/1.0')).toThrow(/must be an actor name/);
+    bad(() => runs.follow('incident-4211', { input: 'x' } as never)).toThrow(
+      /unknown option "input"/,
+    );
+    bad(() => runs.decide({ ...decision, approved: 'yes' as never })).toThrow(/approved/);
+    bad(() => runs.decide({ ...decision, runId: '-bad/1.0' })).toThrow(/must be an actor name/);
+    bad(() => runs.cancel(7 as never, 'x')).toThrow(/runId must be a string/);
+    bad(() => runs.cancel('incident-4211', 7 as never)).toThrow(/reason must be a string/);
+    bad(() => runs.cancel('/1.0', 'x')).toThrow(/must be an actor name/);
+    expect(spawns()).toBe(0);
+
+    const handle = runs.follow('incident-4211');
+    expect(spawns()).toBe(1);
+    bad(() => handle.cancel('x', 5 as never)).toThrow(/runId must be a string/);
+    expect(spawns()).toBe(1);
+  });
+
+  it('types the handle', () => {
+    expectTypeOf<ShardedRuns['start']>().parameters.toEqualTypeOf<[string, ClusterStartOptions]>();
+    expectTypeOf<ShardedRuns['start']>().returns.toEqualTypeOf<ClusterRunHandle>();
+    expectTypeOf<ShardedRuns['follow']>().returns.toEqualTypeOf<ClusterRunHandle>();
+    expectTypeOf<ClusterRunHandle['done']>().toEqualTypeOf<Promise<RunReport>>();
+    expectTypeOf<ShardedRuns['decide']>().parameter(0).toEqualTypeOf<Decision>();
+    expectTypeOf<ShardedRuns['decide']>().returns.toEqualTypeOf<Promise<DecideReply>>();
+    expectTypeOf<ShardedRuns['cancel']>().returns.toEqualTypeOf<Promise<void>>();
+    expectTypeOf<ClusterRunHandle['cancel']>().returns.toEqualTypeOf<Promise<void>>();
   });
 
   it('asks for a type when the agent’s name is too long for the default', () => {

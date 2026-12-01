@@ -40,3 +40,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0018](0018-evals-score-with-code-and-compare-paired.md) | Evals score with code, compare results as paired differences, and call a real model only when a person runs them | Accepted | 4 |
 | [0019](0019-the-evals-page-rehearses-in-a-worker-and-opens-seeds-as-recordings.md) | The evals page rehearses in a worker, plants its bugs from source, and opens a seed's runs as a recording | Accepted | 4 |
 | [0020](0020-a-run-on-a-cluster-is-a-remembered-sharded-entity.md) | A run on a cluster is a remembered sharded entity named by its run id, started by a message, with its sub-runs as its children | Proposed | 5 |
+| [0021](0021-callers-follow-a-run-by-a-watch-they-renew.md) | Callers follow a run by a watch they renew, so its next incarnation finds them, and gaps are filled from the journal | Proposed | 5 |

@@ -239,8 +239,8 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | Task | Status | Commit |
 | --- | --- | --- |
 | T1. Troupe: a handoff that waits for the entity | Done | 1378ce0 |
-| T2. Runs as sharded entities | Done | |
-| T3. Following a run on a cluster, and the handle | Not started | |
+| T2. Runs as sharded entities | Done | 16c66c3 |
+| T3. Following a run on a cluster, and the handle | Done | |
 | T4. A graceful handoff | Not started | |
 | T5. Rehearsing runs across nodes, and planted bugs | Not started | |
 | T6. Real processes, the numbers and the Docker demo | Not started | |
@@ -310,12 +310,25 @@ Write 0021, Proposed.
 
 **Done when** tests cover:
 
-- [ ] A handle on a node that hosts nothing hears every `journaled` event of a run on another node, in order, across a failover, with any gap filled from the journal
-- [ ] `done` settles once, with the run's report, when the report sent before a failover was lost
-- [ ] A watch that isn't renewed lapses, and the run holds no ref to it afterwards
-- [ ] `decide` and `cancel` for a sub-run reach it through its root, and a `decide` whose reply was lost, asked again, replies `notWaiting` without deciding twice
-- [ ] Every message the handle sends survives the wire's JSON check, on its own node too
-- [ ] `start` with a different input than the run's rejects `done` with `RunConflictError`
+- [x] A handle on a node that hosts nothing hears every `journaled` event of a run on another node, in order, across a failover, with any gap filled from the journal
+- [x] `done` settles once, with the run's report, when the report sent before a failover was lost
+- [x] A watch that isn't renewed lapses, and the run holds no ref to it afterwards
+- [x] `decide` and `cancel` for a sub-run reach it through its root, and a `decide` whose reply was lost, asked again, replies `notWaiting` without deciding twice
+- [x] Every message the handle sends survives the wire's JSON check, on its own node too
+- [x] `start` with a different input than the run's rejects `done` with `RunConflictError`
+
+Notes from T3:
+
+- **Troupe 1.4.0 first.** The handle spawns actors on the caller's node, and Troupe's `Cluster` didn't name its system, so `shardRuns` would have had to take a system and a cluster that must match. Troupe 1.4.0 (2026-12-01, tag `v1.4.0` on Troupe's `3768a2d`, with provenance) adds `Cluster.system`, recorded in [Troupe's 0054](https://github.com/Fours/troupe/blob/main/docs/decisions/0054-a-cluster-names-its-system.md). `shardRuns(cluster, agent, options)` keeps its signature, and refuses a cluster without a system. The peer range and the dev dependency are `^1.4.0`, which T4's handoff option is in too.
+- **Where it is:** `src/run/watchers.ts`, the run's `watchers` child; `src/cluster/follow.ts`, the follower and `RunConflictError`; `src/cluster/ask-again.ts`, the retried ask; and `start`, `follow`, `decide` and `cancel` in `src/cluster/shard-runs.ts`, with `watchMs` and `timeoutMs` options, 30,000 each by default. Recorded in [0021](decisions/0021-callers-follow-a-run-by-a-watch-they-renew.md), Proposed.
+- **Implementation answers** (recommended in T3's plan, and not changed): gaps are filled for every run of the tree, a sub-run's stream found among the agents under the root's delegations; a new watch's `resumed` carries the last seq the incarnation has told, not the one it recovered to; `timeoutMs` stays at 30 s, to be looked at again in T4 against `handoffMs`.
+- **`cancel` gained a reply,** `CancelReply`: `{ ok: true }` once it's journaled, or `finished` or `unknownRun`, from the run it's for. The handle needs an answer to ask again until.
+- **A sharded run's listeners are its watches.** Its spawn's `reportTo` and `progressTo` are unused, since sharding spawns it with none, and T2's two tests of a sharded run on one system now watch it. A run that isn't sharded ignores `watch`, with a warning.
+- **An idle run closes its watchers first,** and stops once they've stopped, so the watch that woke a finished run hears its report before the run goes.
+- **A `decide` asked again after its sub-run has finished** is answered `unknownRun` by the root, not `notWaiting`: the sub-run isn't live to say so. The test holds the sub-run's tool open so the retry reaches it. Either answer means this ask decided nothing, and the journal says what did.
+- **A `start` nobody answers within `timeoutMs` rejects `done`,** since the run may never have heard of it, and calling `start` again is safe. Otherwise `done` waits through failovers.
+- **Frames in tests.** `test/helpers/cluster.ts` gained `drop(filter)`, which loses the frames a node sends that the filter picks. A message to an entity crosses the wire as JSON text inside the frame, so a filter for one matches its escaped quotes.
+- **Broken to prove the tests fail:** no renewal, no report on a watch to a finished run, watches that never lapse, no gap filled from the journal, an idle run that stops at once, asks that aren't asked again, and a new watch that hears no `resumed`. Each fails at least one test.
 
 ### T4. A graceful handoff
 

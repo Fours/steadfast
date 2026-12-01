@@ -36,6 +36,7 @@ export { delegate, type DelegateOptions } from './delegate.js';
 export type {
   Approval,
   ApprovalCheckResult,
+  CancelReply,
   DecideReply,
   ModelCallReport,
   ModelFailed,
@@ -55,6 +56,7 @@ export type {
   StepError,
   StepTarget,
   SubRun,
+  Watch,
 } from './run/types.js';
 export { APPROVAL_TAG } from './run/approvals.js';
 export { RUN_TAG } from './run/actor.js';

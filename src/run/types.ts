@@ -316,7 +316,13 @@ export type RunMsg =
    * other than the run's own, it's forwarded to the sub-run that id is in, as `decide` is, and an
    * id with no live run under it changes nothing.
    */
-  | { readonly type: 'cancel'; readonly reason: string; readonly runId?: string }
+  | {
+      readonly type: 'cancel';
+      readonly reason: string;
+      readonly runId?: string;
+      /** Told what came of it, once it's journaled, by the run it's for. */
+      readonly replyTo?: ActorRef<CancelReply>;
+    }
   /**
    * A person's decision on a call waiting for approval. Send it to the root: a run forwards it to
    * the sub-run `runId` is in. The first decision wins (decision 0007).
@@ -343,6 +349,11 @@ export type RunMsg =
    * and replies `alreadyStarted`.
    */
   | Start
+  /**
+   * Follows a run on a cluster (decision 0021). Ignored by a run that isn't one, which has its
+   * `reportTo` and `progressTo` from its spawn.
+   */
+  | Watch
   /**
    * Internal, for a run on a cluster: it has nothing left to do, so it stops itself if that's
    * still true. Sent once a finished run has reported, and when a new run has had no `start` for
@@ -378,6 +389,31 @@ export interface Start {
 export type StartReply =
   | { readonly started: true }
   | { readonly started: false; readonly reason: 'alreadyStarted'; readonly sameInput: boolean };
+
+/**
+ * Follows a run on a cluster, for as long as it's renewed (decision 0021). The run tells each live
+ * watch what it would tell `reportTo` and `progressTo`. A watch new to the run's incarnation hears
+ * `resumed` first, for each run in the tree, with the last `seq` the incarnation has told, so
+ * events up to it come from the journal. A finished run tells its report on every `watch`,
+ * renewals included. A watch is the same watch when it has the same refs.
+ */
+export interface Watch {
+  /** Always `watch`. */
+  readonly type: 'watch';
+  /** Told the run's report. */
+  readonly reportTo?: ActorRef<RunReport>;
+  /** Told the progress of the run and every sub-run under it. */
+  readonly progressTo?: ActorRef<RunProgress>;
+  /** How long the watch lasts unless it's renewed, in ms: a positive integer. */
+  readonly forMs: number;
+}
+
+/**
+ * What `cancel` replies with. `finished`: the run had finished already, so nothing changed.
+ * `unknownRun`: no live run in the tree has the id.
+ */
+export type CancelReply =
+  { readonly ok: true } | { readonly ok: false; readonly reason: 'finished' | 'unknownRun' };
 
 /** The key `attempts` counts a step's target under. */
 export function attemptKey(step: number, target: StepTarget): string {

@@ -342,7 +342,9 @@ export function WriteUp() {
               one node of a cluster, reachable by its id, and recovered on another when a node dies.
               Each run is an entity named by its id, started by a message, and remembered, so a
               killed node’s runs come back on the others with nobody asking, each with its whole
-              tree of sub-runs <Record id="0020" />.
+              tree of sub-runs <Record id="0020" />. A caller on any node follows a run by a watch
+              it renews, so the run’s next incarnation, wherever it is, finds the caller again, and
+              any event lost on the way is read from the journal <Record id="0021" />.
             </p>
             <p>
               <strong>What log-triage asked for.</strong> Its agent ends by calling a tool with its

@@ -24,6 +24,7 @@ const MAIN_TYPES = [
   'ApprovalCheck',
   'ApprovalCheckResult',
   'Budget',
+  'CancelReply',
   'CheckedBudget',
   'DecideReply',
   'Decision',
@@ -71,6 +72,7 @@ const MAIN_TYPES = [
   'ToolSpec',
   'Turn',
   'Usage',
+  'Watch',
   // What the run's children tell it. Internal, but RunMsg names them, so they're public to keep
   // the run's message type complete.
   'AttemptFailed',
@@ -180,9 +182,15 @@ const EVALS_TYPES = [
   'StepFault',
 ];
 
-// Milestone 5's /cluster: an agent's runs as sharded entities. T3 adds the handle.
-const CLUSTER_VALUES = ['shardRuns'];
-const CLUSTER_TYPES = ['ShardRunsOptions', 'ShardedRuns'];
+// Milestone 5's /cluster: an agent's runs as sharded entities, and from T3, the handle.
+const CLUSTER_VALUES = ['RunConflictError', 'shardRuns'];
+const CLUSTER_TYPES = [
+  'ClusterFollowOptions',
+  'ClusterRunHandle',
+  'ClusterStartOptions',
+  'ShardRunsOptions',
+  'ShardedRuns',
+];
 
 const ENTRY_POINTS = {
   main: { specifier: '@kylewillett/steadfast', dts: 'dist/index.d.ts' },

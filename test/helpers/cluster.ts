@@ -16,8 +16,10 @@ import {
   inMemoryShardStore,
   joinCluster,
   type Cluster,
+  type Connection,
   type InMemoryNetwork,
   type ShardStore,
+  type Transport,
 } from '@kylewillett/troupe/cluster';
 import {
   inMemoryPersistence,
@@ -78,8 +80,44 @@ export interface TestCluster {
   untilTrue(check: () => boolean | Promise<boolean>, maxMs?: number): Promise<void>;
   /** Kills a node as `kill -9` would: no goodbye, no store, no journal. */
   kill(name: string): void;
+  /**
+   * Loses every frame a node sends that `filter` picks, as a broken connection loses what was on
+   * it, until it's called again. With no filter, nothing is lost.
+   */
+  drop(filter?: FrameFilter): void;
   /** Terminates every live node, gracefully. */
   shutdown(): Promise<void>;
+}
+
+/** Picks frames to lose: the frame's text, and the node sending it. */
+export type FrameFilter = (frame: string, from: string) => boolean;
+
+/** A transport whose connections lose the frames `filter()` picks when they're sent. */
+function lossy(inner: Transport, from: string, filter: () => FrameFilter | undefined): Transport {
+  const wrap = (c: Connection): Connection => ({
+    send(frame) {
+      if (filter()?.(frame, from) === true) return;
+      c.send(frame);
+    },
+    onFrame(listener) {
+      c.onFrame(listener);
+    },
+    onClose(listener) {
+      c.onClose(listener);
+    },
+    close() {
+      c.close();
+    },
+  });
+  return {
+    address: inner.address,
+    listen: (onConnection, onRefused) =>
+      inner.listen((c) => {
+        onConnection(wrap(c));
+      }, onRefused),
+    connect: (address) => wrap(inner.connect(address)),
+    close: () => inner.close(),
+  };
 }
 
 /** A store, or a journal, that rejects every call once `dead()` holds, as a dead process's would. */
@@ -103,6 +141,7 @@ export async function createTestCluster(opts: TestClusterOptions = {}): Promise<
   const network = inMemoryNetwork({ scheduler, latencyMs: 1 });
   const store = inMemoryShardStore({ clock: () => scheduler.now() });
   const journal = inMemoryPersistence({ clock: () => scheduler.now() });
+  let dropping: FrameFilter | undefined;
 
   const drain = async (): Promise<void> => {
     for (let quiet = 0; quiet < 3;) {
@@ -161,7 +200,7 @@ export async function createTestCluster(opts: TestClusterOptions = {}): Promise<
     };
     const cluster = joinCluster(system, {
       name: 'steadfast',
-      transport: network.transport(name),
+      transport: lossy(network.transport(name), name, () => dropping),
       seeds: names,
       shards: gated<ShardStore>(store, isDead, `${name}'s shard store`),
       ...FAST,
@@ -204,6 +243,9 @@ export async function createTestCluster(opts: TestClusterOptions = {}): Promise<
       network.kill(name);
       // What's left of it in this process stops, and can reach nothing, as the process can't.
       void n.system.terminate();
+    },
+    drop(filter) {
+      dropping = filter;
     },
     async shutdown() {
       const live = nodes.filter((n) => !n.dead());

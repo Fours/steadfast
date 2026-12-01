@@ -45,8 +45,10 @@ import {
   planSubRun,
   subRunChildName,
 } from './sub-run.js';
+import { WATCHERS, watchers, type WatchersMsg } from './watchers.js';
 import {
   attemptKey,
+  type CancelReply,
   type DecideReply,
   type ModelReplied,
   type RunEvent,
@@ -178,8 +180,29 @@ export function runActor(
   const tools = new Map(agent.tools.map((t) => [t.name, t]));
   const specs = toolSpecsOf(agent);
 
-  const report = (state: RunState): void => {
-    if (reportTo === undefined) return;
+  /**
+   * Where the run's report and progress go: the refs it was spawned with, or on a cluster, its
+   * watchers child, which passes them on to every live watch (decision 0021).
+   */
+  const listeners = (
+    ctx: ActorContext<RunMsg>,
+  ): {
+    readonly reportTo: ActorRef<RunReport> | undefined;
+    readonly progressTo: ActorRef<RunProgress> | undefined;
+  } => {
+    if (sharded === undefined) return { reportTo, progressTo };
+    const w = ctx.child(WATCHERS) as ActorRef<WatchersMsg> | undefined;
+    return { reportTo: w, progressTo: w };
+  };
+
+  /** Whether a run on a cluster has nothing left to do: new, or finished and reported. */
+  const canStop = (state: RunState, ctx: ActorContext<RunMsg>): boolean =>
+    sharded !== undefined &&
+    (state.phase === 'new' || (state.phase === 'finished' && !ctx.timers.isActive(CLOSING)));
+
+  const report = (state: RunState, ctx: ActorContext<RunMsg>): void => {
+    const to = listeners(ctx).reportTo;
+    if (to === undefined) return;
     const message: RunReport = {
       type: 'runFinished',
       runId,
@@ -189,7 +212,7 @@ export function runActor(
       usage: state.usage,
       treeUsage: state.treeUsage,
     };
-    reportTo.tell(message);
+    to.tell(message);
   };
 
   /**
@@ -197,13 +220,13 @@ export function runActor(
    * already in its mailbox, such as a `status` sent while it recovered, has its answer.
    */
   const reported = (state: RunState, ctx: ActorContext<RunMsg>): void => {
-    report(state);
+    report(state, ctx);
     if (sharded !== undefined) ctx.self.tell({ type: 'idle' });
   };
 
   // `tell` never throws, so a listener that's slow or stopped can't hold up or break the run.
-  const progress = (message: RunProgress): void => {
-    progressTo?.tell(message);
+  const progress = (message: RunProgress, ctx: ActorContext<RunMsg>): void => {
+    listeners(ctx).progressTo?.tell(message);
   };
 
   /**
@@ -227,10 +250,13 @@ export function runActor(
         ctx.watch(child);
         return child;
       });
-      // Every other child is a model or tool call. Stopping one aborts its signal, and anything it
-      // reports afterwards is for a run that has finished, so it's ignored.
+      // Every other child but the watchers is a model or tool call. Stopping one aborts its
+      // signal, and anything it reports afterwards is for a run that has finished, so it's ignored.
+      const watching = ctx.child(WATCHERS);
       for (const child of ctx.children()) {
-        if (!closingRefs.includes(child as ActorRef<RunMsg>)) ctx.stop(child);
+        if (!closingRefs.includes(child as ActorRef<RunMsg>) && child !== watching) {
+          ctx.stop(child);
+        }
       }
       // The run reports once every sub-run under it has closed, so a report means the whole tree
       // has ended. Stopping a sub-run any sooner would stop its own sub-runs before they could
@@ -246,11 +272,12 @@ export function runActor(
       if (ctx.child(name) !== undefined) return;
       const request = requestOf(agent, specs, state.transcript);
       // The child tells the text itself, so streaming never waits behind the run's mailbox.
+      const textTo = listeners(ctx).progressTo;
       const onText =
-        progressTo === undefined
+        textTo === undefined
           ? undefined
           : (text: string, attempt: number) => {
-              progress({ type: 'text', runId, step, attempt, text });
+              textTo.tell({ type: 'text', runId, step, attempt, text });
             };
       const child = modelCall({
         model: agent.model,
@@ -360,7 +387,7 @@ export function runActor(
     const from = ctx.lastSeq;
     return ctx.persist(...events).thenRun(() => {
       events.forEach((event, i) => {
-        progress({ type: 'journaled', runId, seq: from + i + 1, event });
+        progress({ type: 'journaled', runId, seq: from + i + 1, event }, ctx);
       });
     });
   };
@@ -479,10 +506,12 @@ export function runActor(
     },
     closing?: string,
   ): ActorRef<RunMsg> => {
+    // On a cluster, the run's watchers hear the whole tree.
+    const subProgressTo = listeners(ctx).progressTo;
     const subOptions: RunOptions = {
       input: sub.task,
       reportTo: ctx.self,
-      ...(progressTo === undefined ? {} : { progressTo }),
+      ...(subProgressTo === undefined ? {} : { progressTo: subProgressTo }),
       limits: limitsFor(agent.budget, state),
     };
     // Everything here is derived from the journal and checked definitions, so `agent.run`'s
@@ -505,6 +534,11 @@ export function runActor(
     return sub === undefined
       ? undefined
       : (ctx.child(sub.childName) as ActorRef<RunMsg> | undefined);
+  };
+
+  /** Spawns a run on a cluster's watchers child, watched so the run hears when it closes. */
+  const spawnWatchers = (ctx: ActorContext<RunMsg>): void => {
+    ctx.watch(ctx.spawn(watchers(runId), WATCHERS));
   };
 
   /** Reports a finished run that was closing its sub-runs, once they've all closed or it gave up. */
@@ -640,38 +674,63 @@ export function runActor(
           if (armDeadline(next, ctx)) act(next, ctx);
         });
       }
-      case 'idle':
+      case 'idle': {
         // A finished run that has reported, or a new one nobody started. One that started since,
         // or is still closing its sub-runs, carries on.
-        if (
-          sharded !== undefined &&
-          (state.phase === 'new' || (state.phase === 'finished' && !ctx.timers.isActive(CLOSING)))
-        ) {
-          ctx.stop();
-        }
+        if (!canStop(state, ctx)) return ctx.none();
+        // The watchers pass on what's ahead of this first, such as a report to a watch that woke
+        // the run, then stop, and the run stops when they have.
+        const watching = ctx.child(WATCHERS) as ActorRef<WatchersMsg> | undefined;
+        if (watching === undefined) ctx.stop();
+        else watching.tell({ type: 'close' });
         return ctx.none();
-      case 'cancel': {
-        if (msg.runId !== undefined && msg.runId !== runId) {
-          // For a run under this one, forwarded as `decide` is. Its parent hears how it ended as
-          // the delegation's result, and carries on.
-          subRunFor(state, ctx, msg.runId)?.tell(msg);
+      }
+      case 'watch':
+        // A run spawned on one system has its listeners from its spawn.
+        if (sharded === undefined) {
+          ctx.log.warn(`${ctx.persistenceId}: a watch was ignored: the run isn't on a cluster`, {
+            runId,
+          });
           return ctx.none();
         }
-        if (state.phase === 'finished') return ctx.none();
+        (ctx.child(WATCHERS) as ActorRef<WatchersMsg> | undefined)?.tell(msg);
+        return ctx.none();
+      case 'cancel': {
+        const reply = (r: CancelReply): void => {
+          msg.replyTo?.tell(r);
+        };
+        if (msg.runId !== undefined && msg.runId !== runId) {
+          // For a run under this one, forwarded as `decide` is, and it replies. Its parent hears
+          // how it ended as the delegation's result, and carries on.
+          const child = subRunFor(state, ctx, msg.runId);
+          if (child === undefined) reply({ ok: false, reason: 'unknownRun' });
+          else child.tell(msg);
+          return ctx.none();
+        }
+        if (state.phase === 'finished') {
+          reply({ ok: false, reason: 'finished' });
+          return ctx.none();
+        }
         const cancelled = finished({ outcome: 'cancelled', text: `Cancelled: ${msg.reason}` });
+        const replied = (effect: Effect<RunEvent, RunState>) =>
+          effect.thenRun(() => {
+            reply({ ok: true });
+          });
         if (state.phase === 'new') {
           ctx.timers.cancel(IDLE);
           // A run given its input still starts, so its journal says what was cancelled, but it
           // never calls the model: both facts are one write. One waiting for a caller's `start`
           // has no input to journal, so it finishes unstarted, and can't begin later.
-          if (input === undefined) return persistThenAct(ctx, cancelled);
-          return persistThenAct(
-            ctx,
-            started({ input, ...(limits === undefined ? {} : { limits }) }),
-            cancelled,
+          if (input === undefined) return replied(persistThenAct(ctx, cancelled));
+          return replied(
+            persistThenAct(
+              ctx,
+              started({ input, ...(limits === undefined ? {} : { limits }) }),
+              cancelled,
+            ),
           );
         }
-        return persistThenAct(ctx, cancelled);
+        return replied(persistThenAct(ctx, cancelled));
       }
       case 'closingTimedOut': {
         // Some sub-run hasn't closed in time. It's stopped, and closed the next time this run is
@@ -821,17 +880,27 @@ export function runActor(
           ? [RUN_TAG]
           : [],
     onSignal(state, signal, ctx) {
+      if (signal.type === 'terminated' && sharded !== undefined && isWatchers(signal.ref.path)) {
+        // Closed by `idle`: the run has nothing left to do, so it stops too. Otherwise they
+        // failed, and the run gets new ones, which every caller's next renewal finds.
+        if (canStop(state, ctx)) ctx.stop();
+        else spawnWatchers(ctx);
+        return;
+      }
       if (signal.type === 'terminated') {
-        // Only sub-runs being closed are watched. The last one to go lets the run report.
+        // Only sub-runs being closed are watched, and the watchers. The last sub-run to go lets
+        // the run report.
         if (state.phase !== 'finished') return;
         const open = subRunsOf(state).some((r) => ctx.child(r.childName) !== undefined);
         if (!open) closed(state, ctx);
         return;
       }
       if (signal.type !== 'recoveryCompleted') return;
+      // On a cluster, the watchers come first, so they hear everything the incarnation tells.
+      if (sharded !== undefined && ctx.child(WATCHERS) === undefined) spawnWatchers(ctx);
       // First, on every spawn, so a listener knows which events it will hear and which are in the
       // journal already. A new run has recovered nothing, at seq 0.
-      progress({ type: 'resumed', runId, seq: signal.seq });
+      progress({ type: 'resumed', runId, seq: signal.seq }, ctx);
       if (closing !== undefined && state.phase !== 'finished') {
         // Spawned only to be closed: nothing starts, so no call is made again just to be stopped.
         // A run that hadn't started still journals its start, as any cancelled run does.
@@ -881,6 +950,11 @@ function startProblem(msg: Start): string | undefined {
     return error instanceof Error ? error.message : String(error);
   }
   return undefined;
+}
+
+/** Whether `path` is a run's watchers child. */
+function isWatchers(path: string): boolean {
+  return path.endsWith(`/${WATCHERS}`);
 }
 
 /** A call's error result, as an event. */

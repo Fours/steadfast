@@ -190,7 +190,8 @@ export function startRun(
   });
 }
 
-function checkDecision(decision: unknown): void {
+/** Throws a `TypeError` for a decision with a missing, wrong or unknown field. */
+export function checkDecision(decision: unknown): void {
   if (typeof decision !== 'object' || decision === null) {
     throw new TypeError('decide: give a decision object');
   }

@@ -154,7 +154,9 @@ describe('a sharded run', () => {
   it('stops itself once it has finished and reported', async () => {
     const a = makeAgent(kit, recorded.persistence, scriptedModel([say('Roll back.')]));
     const reporter = kit.probe<RunReport>();
-    const ref = kit.system.spawn(runActor(a, RUN_ID, { reportTo: reporter.ref }, sharded), RUN_ID);
+    const ref = kit.system.spawn(runActor(a, RUN_ID, {}, sharded), RUN_ID);
+    // A sharded run's listeners are its watches (decision 0021).
+    ref.tell({ type: 'watch', reportTo: reporter.ref, forMs: 60_000 });
     ref.tell({ type: 'start', input: INPUT });
     await kit.settle();
     reporter.expectMessage((m) => m.outcome === 'completed');
@@ -170,11 +172,9 @@ describe('a sharded run', () => {
     expect(stoppedRuns()).toBe(1);
 
     const reporter = kit.probe<RunReport>();
-    const again = kit.system.spawn(
-      runActor(a, RUN_ID, { reportTo: reporter.ref }, sharded),
-      RUN_ID,
-    );
-    // Sent before it has recovered, so it waits behind the recovery.
+    const again = kit.system.spawn(runActor(a, RUN_ID, {}, sharded), RUN_ID);
+    // Sent before it has recovered, so they wait behind the recovery.
+    again.tell({ type: 'watch', reportTo: reporter.ref, forMs: 60_000 });
     const status = again.ask<RunStatus>((replyTo) => ({ type: 'status', replyTo }), {
       timeoutMs: 1_000,
     });
