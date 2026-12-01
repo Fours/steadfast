@@ -133,6 +133,16 @@ describe('anthropicModel', () => {
     expect(call?.options.maxRetries).toBe(0);
   });
 
+  it('sends no cache_control by default, and a top-level one with cache: true', async () => {
+    const client = fakeClient(message([]), message([]));
+    await anthropicModel({ client }).call(request, { signal: new AbortController().signal });
+    await anthropicModel({ client, cache: true }).call(request, {
+      signal: new AbortController().signal,
+    });
+    expect(client.calls[0]?.params).not.toHaveProperty('cache_control');
+    expect(client.calls[1]?.params).toMatchObject({ cache_control: { type: 'ephemeral' } });
+  });
+
   it('takes the model, max tokens, effort and thinking as options', async () => {
     const client = fakeClient(message([]));
     const model = anthropicModel({
@@ -209,6 +219,7 @@ describe('anthropicModel', () => {
     ['an unknown effort', { client: fakeClient(), effort: 'extreme' }, /effort must be one of/],
     ['thinking without a type', { client: fakeClient(), thinking: {} }, /thinking must be/],
     ['fallbacks true', { client: fakeClient(), fallbacks: true }, /fallbacks must be/],
+    ['a cache that is not a boolean', { client: fakeClient(), cache: 'yes' }, /cache must be/],
   ])('throws when it is made, for %s', (_, options, error) => {
     expect(() => anthropicModel(options as AnthropicModelOptions)).toThrow(error);
   });

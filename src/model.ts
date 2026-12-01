@@ -47,6 +47,13 @@ export interface Usage {
   readonly inputTokens: number;
   /** Tokens the model generated, thinking included. */
   readonly outputTokens: number;
+  /**
+   * Of `inputTokens`, those read from the provider's prompt cache, when it reports them. Providers
+   * price them below other input, so a cost needs them apart.
+   */
+  readonly cacheReadTokens?: number;
+  /** Of `inputTokens`, those written to the provider's prompt cache, when it reports them. */
+  readonly cacheWriteTokens?: number;
 }
 
 /**

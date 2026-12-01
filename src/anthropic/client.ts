@@ -28,6 +28,8 @@ export interface AnthropicCreateParams {
   readonly output_config?: { readonly effort?: string | null };
   /** Extended thinking, when the adapter's options set it. */
   readonly thinking?: unknown;
+  /** Automatic prompt caching, when the adapter's `cache` option is on. */
+  readonly cache_control?: { readonly type: 'ephemeral' } | null;
   /** The refusal fallback's beta, when the fallback is on. */
   readonly betas?: readonly string[];
   /** The refusal fallback, when it's on: Anthropic's default models to fall back to. */

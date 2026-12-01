@@ -2,6 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version can break the API, and the API will move in milestones 4 and 5. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
+## 0.3.0 (2026-12-01)
+
+What log-triage, Steadfast's first user outside its own examples, needed to move onto it unchanged. Under 0.x this is a minor, since a tool that returns a string now sends the model different text.
+
+- **A tool's output that's a string goes to the model as its text,** on both adapters. Before, every output was sent as JSON, so a tool returning log lines sent one escaped string, with its newlines as `\n`. Other outputs still go as JSON, and the journal is unchanged: recordings made on 0.2.0 still replay.
+- **`anthropicModel`'s `cache` option** sends a top-level `cache_control: { type: 'ephemeral' }` with each request, so each call in a run reads the transcript the call before it wrote. Default `false`.
+- **`Usage` gains optional `cacheReadTokens` and `cacheWriteTokens`**, counted inside `inputTokens`, so a cost can price them apart while budgets stay as they were. The Anthropic adapter reports both when the API does, and the OpenAI adapter reports `cacheReadTokens` from `input_tokens_details.cached_tokens`. A run's `usage` and `treeUsage` carry them once any response has.
+
 ## 0.2.0 (2026-11-30)
 
 Milestone 4: evals on replay. A run that happened once becomes a test that runs forever, with no model calls. The new entry point is `/evals`. Everything else is additive, but the Troupe peer range rises, which breaks an install on an older Troupe.

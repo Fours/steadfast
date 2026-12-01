@@ -1,7 +1,7 @@
 import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunEvent, RunState } from '../../src/index.ts';
-import { initialState, onEvent } from '../../src/run/state.ts';
+import { addUsage, initialState, onEvent } from '../../src/run/state.ts';
 import { callTool, callTools, say, scriptedModel } from '../../src/testkit/index.ts';
 import { journalOf, makeAgent, recordedPersistence, recordingTool, startRun } from './helpers.ts';
 
@@ -164,5 +164,52 @@ describe('onEvent', () => {
       result: { ok: true, output: null },
     };
     expect(onEvent(state, event)).toBe(state);
+  });
+
+  it('sums cache counts into usage once a response reports them', () => {
+    const started: RunEvent = {
+      type: 'runStarted',
+      agent: 'triage',
+      model: 'scripted',
+      input: 'Go',
+      startedAt: 0,
+    };
+    const state = fold([
+      started,
+      {
+        type: 'modelResponded',
+        step: 1,
+        response: callTool('read_log', {}, { usage: { inputTokens: 100, outputTokens: 10 } }),
+      },
+      { type: 'toolFinished', step: 1, callId: 'call-1', result: { ok: true, output: 'ok' } },
+      {
+        type: 'modelResponded',
+        step: 2,
+        response: say('Done.', {
+          usage: { inputTokens: 120, outputTokens: 5, cacheReadTokens: 90, cacheWriteTokens: 30 },
+        }),
+      },
+    ]);
+    expect(state.usage).toEqual({
+      inputTokens: 220,
+      outputTokens: 15,
+      cacheReadTokens: 90,
+      cacheWriteTokens: 30,
+    });
+    expect(state.treeUsage).toEqual(state.usage);
+  });
+});
+
+describe('addUsage', () => {
+  it('leaves the cache counts out while neither usage has them', () => {
+    expect(
+      addUsage({ inputTokens: 1, outputTokens: 2 }, { inputTokens: 3, outputTokens: 4 }),
+    ).toEqual({ inputTokens: 4, outputTokens: 6 });
+    expect(
+      addUsage(
+        { inputTokens: 1, outputTokens: 0, cacheReadTokens: 1 },
+        { inputTokens: 3, outputTokens: 0 },
+      ),
+    ).toEqual({ inputTokens: 4, outputTokens: 0, cacheReadTokens: 1 });
   });
 });

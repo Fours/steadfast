@@ -42,10 +42,12 @@ function fail(message: string, retryable = false): never {
   throw new ModelError(`OpenAI: ${message}`, { retryable });
 }
 
-/** A tool result's output, as the JSON text a `function_call_output` item carries. */
+/** A tool result's output, as the text a `function_call_output` item carries. */
 function outputOf(result: ToolResult): string {
   // The item has no error flag, so a failure is told as an object the model can read as one.
-  return JSON.stringify(result.ok ? result.output : { error: result.error });
+  if (!result.ok) return JSON.stringify({ error: result.error });
+  // A string goes as it is, so text such as log lines reads as text, not as one escaped string.
+  return typeof result.output === 'string' ? result.output : JSON.stringify(result.output);
 }
 
 /** One turn as input items. A step's tool results are one item each, in call order. */
@@ -185,6 +187,14 @@ export function fromResponse(response: OpenAIResponse): ModelResponse {
     usage: {
       inputTokens: tokens(usage?.input_tokens, 'input_tokens'),
       outputTokens: tokens(usage?.output_tokens, 'output_tokens'),
+      ...(typeof usage?.input_tokens_details?.cached_tokens === 'number'
+        ? {
+            cacheReadTokens: tokens(
+              usage.input_tokens_details.cached_tokens,
+              'input_tokens_details.cached_tokens',
+            ),
+          }
+        : {}),
     },
     model: response.model,
     raw,

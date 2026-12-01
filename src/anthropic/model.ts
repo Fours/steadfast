@@ -42,6 +42,13 @@ export interface AnthropicModelOptions {
    */
   readonly fallbacks?: 'default' | false;
   /**
+   * `true` asks the API to cache each request's prompt, with a top-level
+   * `cache_control: { type: 'ephemeral' }`, so each call in a run reads what the call before it
+   * wrote, at the cache's price. Each response's usage then says how much was read from and written
+   * to the cache. Default `false`.
+   */
+  readonly cache?: boolean;
+  /**
    * Anthropic's server tools, such as `{ type: 'web_search_20260209', name: 'web_search' }`, sent
    * in `tools` exactly as written. Their blocks come back in each response's `raw` and go back
    * unchanged. Each is a JSON object with a string `type`.
@@ -60,6 +67,7 @@ const KEYS = new Set([
   'effort',
   'thinking',
   'fallbacks',
+  'cache',
   'serverTools',
 ]);
 const EFFORTS: ReadonlySet<string> = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
@@ -117,6 +125,7 @@ function settingsOf(raw: unknown): Checked {
     serverTools = [],
   } = raw;
   const fallbacks = raw.fallbacks ?? 'default';
+  const cache = raw.cache ?? false;
   if (typeof model !== 'string' || model === '') {
     throw new TypeError(`${WHERE}: model must be a non-empty string, got ${describe(model)}`);
   }
@@ -143,6 +152,9 @@ function settingsOf(raw: unknown): Checked {
       `${WHERE}: fallbacks must be 'default' or false, got ${describe(fallbacks)}`,
     );
   }
+  if (typeof cache !== 'boolean') {
+    throw new TypeError(`${WHERE}: cache must be a boolean, got ${describe(cache)}`);
+  }
   return {
     client: client as unknown as AnthropicClient,
     stream,
@@ -152,6 +164,7 @@ function settingsOf(raw: unknown): Checked {
       effort,
       ...(thinking === undefined ? {} : { thinking: thinking as JsonValue }),
       fallbacks,
+      cache,
       // Copied, so a caller changing their array later can't change what's sent.
       serverTools: [...(serverTools as JsonValue[])],
     },

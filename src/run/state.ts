@@ -23,11 +23,20 @@ const initial: RunState = {
 /** The state before any event. */
 export const initialState: RunState = Object.freeze(initial);
 
-/** Two usages added up. */
+/** Two optional counts added up: missing only when both are. */
+function addCount(a: number | undefined, b: number | undefined): number | undefined {
+  return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+}
+
+/** Two usages added up. Cache counts appear once either usage has them. */
 export function addUsage(a: Usage, b: Usage): Usage {
+  const cacheReadTokens = addCount(a.cacheReadTokens, b.cacheReadTokens);
+  const cacheWriteTokens = addCount(a.cacheWriteTokens, b.cacheWriteTokens);
   return {
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
+    ...(cacheReadTokens === undefined ? {} : { cacheReadTokens }),
+    ...(cacheWriteTokens === undefined ? {} : { cacheWriteTokens }),
   };
 }
 

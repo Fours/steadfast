@@ -21,6 +21,8 @@ export interface RequestSettings {
   readonly effort: string;
   readonly thinking?: JsonValue;
   readonly fallbacks: 'default' | false;
+  /** Whether each request asks the API to cache its prompt, up to its last block. */
+  readonly cache: boolean;
   /** Server tools, sent after the agent's own tools exactly as they were given. */
   readonly serverTools: readonly JsonValue[];
 }
@@ -84,6 +86,14 @@ export function resendable(content: readonly unknown[]): readonly unknown[] {
   return [...content.slice(0, end).filter(kept), ...content.slice(end)];
 }
 
+/**
+ * A tool's output as the text the model reads. A string goes as it is, so text such as log lines
+ * reads as text, not as one escaped JSON string. Anything else goes as JSON.
+ */
+export function outputText(output: JsonValue): string {
+  return typeof output === 'string' ? output : JSON.stringify(output);
+}
+
 /** One turn as a message. All tool results of one step are one user message, in call order. */
 function toMessage(turn: Turn): AnthropicMessageParam {
   switch (turn.role) {
@@ -100,7 +110,7 @@ function toMessage(turn: Turn): AnthropicMessageParam {
         role: 'user',
         content: turn.results.map(({ callId, result }) =>
           result.ok
-            ? { type: 'tool_result', tool_use_id: callId, content: JSON.stringify(result.output) }
+            ? { type: 'tool_result', tool_use_id: callId, content: outputText(result.output) }
             : { type: 'tool_result', tool_use_id: callId, content: result.error, is_error: true },
         ),
       };
@@ -128,6 +138,9 @@ export function toParams(request: ModelRequest, settings: RequestSettings): Anth
           ],
         }),
     output_config: { effort: settings.effort },
+    // Automatic caching: the API caches up to the request's last block, so each call in a run
+    // reads the transcript the call before it wrote.
+    ...(settings.cache ? { cache_control: { type: 'ephemeral' } } : {}),
     ...(settings.thinking === undefined ? {} : { thinking: settings.thinking }),
     ...(settings.fallbacks === false
       ? {}
@@ -185,11 +198,20 @@ export function fromMessage(message: AnthropicMessage): ModelResponse {
     tokens(usage.cache_creation_input_tokens, 'cache_creation_input_tokens') +
     tokens(usage.cache_read_input_tokens, 'cache_read_input_tokens');
   const outputTokens = tokens(usage.output_tokens, 'output_tokens');
+  // Reported apart only when the API reports them, so a cost can price them as it does.
+  const cached = {
+    ...(typeof usage.cache_read_input_tokens === 'number'
+      ? { cacheReadTokens: usage.cache_read_input_tokens }
+      : {}),
+    ...(typeof usage.cache_creation_input_tokens === 'number'
+      ? { cacheWriteTokens: usage.cache_creation_input_tokens }
+      : {}),
+  };
   return {
     stop,
     text,
     toolCalls,
-    usage: { inputTokens, outputTokens },
+    usage: { inputTokens, outputTokens, ...cached },
     model: message.model,
     raw,
   };

@@ -15,6 +15,7 @@ const settings: RequestSettings = {
   maxTokens: 16_000,
   effort: 'high',
   fallbacks: 'default',
+  cache: false,
   serverTools: [],
 };
 
@@ -146,6 +147,39 @@ describe('toParams', () => {
     });
   });
 
+  it('sends a string output as its text, and any other output as JSON', () => {
+    const lines =
+      '#12 10:00:01 checkout ERROR "upstream" timed out\n#13 10:00:02 checkout WARN retrying';
+    const params = toParams(
+      {
+        system: '',
+        transcript: [
+          { role: 'user', text: 'hi' },
+          { role: 'assistant', response: first },
+          {
+            role: 'toolResults',
+            results: [
+              { callId: 'toolu_1', result: { ok: true, output: lines } },
+              { callId: 'toolu_2', result: { ok: true, output: ['a', 'b'] } },
+            ],
+          },
+        ],
+        tools: [],
+      },
+      settings,
+    );
+    expect(params.messages[2]?.content).toEqual([
+      { type: 'tool_result', tool_use_id: 'toolu_1', content: lines },
+      { type: 'tool_result', tool_use_id: 'toolu_2', content: '["a","b"]' },
+    ]);
+  });
+
+  it('asks for automatic caching only when cache is on', () => {
+    const hi: ModelRequest = { system: '', transcript: [{ role: 'user', text: 'hi' }], tools: [] };
+    expect(toParams(hi, settings)).not.toHaveProperty('cache_control');
+    expect(toParams(hi, { ...settings, cache: true }).cache_control).toEqual({ type: 'ephemeral' });
+  });
+
   it('sends thinking when it is set', () => {
     const params = toParams(
       { system: '', transcript: [{ role: 'user', text: 'hi' }], tools: [] },
@@ -183,10 +217,19 @@ describe('fromMessage', () => {
         { id: 'toolu_1', name: 'read_log', input: { service: 'checkout' } },
         { id: 'toolu_2', name: 'query_metrics', input: { metric: 'errors' } },
       ],
-      // Cached input counts as input, so a token budget sees everything the model read.
-      usage: { inputTokens: 420, outputTokens: 40 },
+      // Cached input counts as input, so a token budget sees everything the model read, and is
+      // reported apart too, so a cost can price it.
+      usage: { inputTokens: 420, outputTokens: 40, cacheReadTokens: 300, cacheWriteTokens: 20 },
       model: 'claude-opus-4-8',
       raw: content,
+    });
+  });
+
+  it('leaves the cache counts out when the API reports none', () => {
+    const usage = { input_tokens: 100, output_tokens: 40, cache_read_input_tokens: null };
+    expect(fromMessage(message([], 'end_turn', { usage })).usage).toEqual({
+      inputTokens: 100,
+      outputTokens: 40,
     });
   });
 

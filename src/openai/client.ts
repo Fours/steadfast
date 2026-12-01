@@ -54,6 +54,8 @@ export interface OpenAIResponse {
     /** Includes cached input tokens, unlike Anthropic's `input_tokens`. */
     readonly input_tokens: number;
     readonly output_tokens: number;
+    /** Of `input_tokens`, those read from the prompt cache. */
+    readonly input_tokens_details?: { readonly cached_tokens?: number | null } | null;
   };
 }
 

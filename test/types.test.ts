@@ -37,6 +37,7 @@ import {
   type ToolCall,
   type ToolContext,
   type ToolResult,
+  type Usage,
 } from '../src/index.ts';
 import { callTool, callTools, pause, say, scriptedModel } from '../src/testkit/index.ts';
 
@@ -222,8 +223,14 @@ describe('types', () => {
       readonly runId: string;
       readonly outcome: Outcome;
       readonly text: string;
-      readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
-      readonly treeUsage: { readonly inputTokens: number; readonly outputTokens: number };
+      readonly usage: Usage;
+      readonly treeUsage: Usage;
+    }>();
+    expectTypeOf<Usage>().toEqualTypeOf<{
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly cacheReadTokens?: number;
+      readonly cacheWriteTokens?: number;
     }>();
   });
 

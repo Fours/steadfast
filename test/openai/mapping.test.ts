@@ -87,6 +87,29 @@ describe('toParams', () => {
     });
   });
 
+  it('sends a string output as its text, and any other output as JSON', () => {
+    const lines = '#12 checkout ERROR "upstream" timed out\n#13 checkout WARN retrying';
+    const request: ModelRequest = {
+      system: '',
+      transcript: [
+        { role: 'user', text: 'hi' },
+        { role: 'assistant', response: responded([callItem('call_a', 'read_log', '{}')]) },
+        {
+          role: 'toolResults',
+          results: [
+            { callId: 'call_a', result: { ok: true, output: lines } },
+            { callId: 'call_b', result: { ok: true, output: 7 } },
+          ],
+        },
+      ],
+      tools: [],
+    };
+    expect(toParams(request, settings).input?.slice(-2)).toEqual([
+      { type: 'function_call_output', call_id: 'call_a', output: lines },
+      { type: 'function_call_output', call_id: 'call_b', output: '7' },
+    ]);
+  });
+
   it('leaves out an empty system text and an empty tool list', () => {
     const params = toParams(
       { system: '', transcript: [{ role: 'user', text: 'Hi.' }], tools: [] },
@@ -252,7 +275,7 @@ describe('fromResponse', () => {
     );
   });
 
-  it("doesn't add cached tokens to input_tokens, which already count them", () => {
+  it("doesn't add cached tokens to input_tokens, which already count them, but reports them", () => {
     const usage = {
       input_tokens: 1_000,
       output_tokens: 50,
@@ -261,6 +284,12 @@ describe('fromResponse', () => {
     expect(fromResponse(response([textItem('ok')], { usage })).usage).toEqual({
       inputTokens: 1_000,
       outputTokens: 50,
+      cacheReadTokens: 800,
+    });
+    const uncached = { input_tokens: 10, output_tokens: 5, input_tokens_details: null };
+    expect(fromResponse(response([textItem('ok')], { usage: uncached })).usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
     });
     const noUsage = without(response([textItem('ok')]), 'usage');
     expect(fromResponse(noUsage).usage).toEqual({ inputTokens: 0, outputTokens: 0 });

@@ -225,7 +225,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T5. The eval harness, and the example's evals | Done | 1bbd7af |
 | T6. The evals page and the write-up | Done | fc8fe6f |
 | T7. 0.2.0 | Done | 4f596bb |
-| T8. log-triage on Steadfast | Not started | |
+| T8. log-triage on Steadfast | In progress | |
 
 ### T1. Troupe: faults and history entries of a scenario's own
 
@@ -436,6 +436,12 @@ In log-triage's repo, as its own commits, on 0.2.0 from npm.
 - [ ] A live run on Steadfast scores within the spread log-triage measured between identical runs of its own loop
 - [ ] `--rehearse` runs all 48 under 200 seeds each with no failures, and log-triage's README says how
 
+Notes from T8 (open questions answered in planning, 2026-12-01):
+
+- **The port found two gaps in 0.2.0, fixed in 0.3.0 before anything was recorded.** Every tool output went to the model as JSON, so log-triage's log excerpts would have read as one escaped string, and the Anthropic adapter had no prompt caching, and folded cache reads and writes into `inputTokens`, so log-triage couldn't price a run. Both change what log-triage measures, which the port must not. 0.3.0 sends a string output as its text on both adapters, adds `anthropicModel`'s `cache` option, and adds `Usage`'s optional `cacheReadTokens` and `cacheWriteTokens`. The journal doesn't change, so 0.2.0's recordings still replay. log-triage depends on 0.3.0, not 0.2.0 as the task first said.
+- **Two more differences are accepted, not fixed,** and the live run measures whether they matter. They're open questions 10 and 11. `submit_triage` can't finish a run, so its result asks the model to end its turn, which costs one short, cached step. And a run ends on a text reply with no nudge, and on a budget with no last turn to submit in, and there's no `maxToolCalls`. In log-triage's 384 investigations on v2, no budget ever bound.
+- **The set is v2's test set,** on Haiku 5.5 at low effort with prompt v3. The spread it's held to is that of the three identical runs of log-triage's own loop on 2026-11-15: a live run on Steadfast is within it when its top-1, evidence precision and evidence recall each differ from the three runs' mean by no more than the largest difference between two of them, 8.3, 3.4 and 5.5 points. Cost and latency are reported beside them.
+
 ## Definition of done
 
 - [ ] T1 to T8 are complete.
@@ -505,3 +511,6 @@ If the design changes during implementation, update the record in the same commi
    *Answer (spec review, 2026-11-29): 200 seeds per case and 500 per plant in CI, if T4 measures them adding under two minutes. Otherwise the plants move to `npm run rehearse` and a workflow run on demand.*
 
 9. **Carried from milestones 1 and 2.** Retrying a tool's failure vs reporting it (milestone 1's open question 7), and milestone 2's 3, 5, 6, 8 and 9, are still open. Two touch this milestone: a tool crash after its effect, which T4 injects, is where retry-vs-report bites, and context management (6) is now measurable. Neither blocks it. T4 and T5 note what they show, for whichever milestone takes them.
+
+10. **A tool that finishes a run** (from T8). log-triage's `submit_triage` ends its investigation, as many agents' last tool does, and on Steadfast its result can only ask the model to stop, which costs a step. Options: a tool option, such as `finishes: true`, whose successful result finishes the run `completed` with its output; or leave it to the model. Unanswered: T8's live run says what it costs.
+11. **Nudges and a last turn** (from T8). log-triage's loop asked a model that answered in text to carry on, twice at most, and when a budget was nearly spent gave it one last turn to submit, with a tool-call budget too. Steadfast ends a run on a text reply, and on a budget without a last turn. Options: budgets that warn the model before they end the run, and a way for an agent to say a text reply isn't an answer; or neither, since no budget bound in 384 of log-triage's runs. Unassigned.
