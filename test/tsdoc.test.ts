@@ -2,16 +2,10 @@
 // public member of an exported class or interface, as Troupe's tsdoc.test.ts checks.
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { ENTRY_POINTS } from '../scripts/entry-points.ts';
 import { exportsOf, program, root } from './helpers/exports.js';
 
-const ENTRIES = [
-  `${root}src/index.ts`,
-  `${root}src/testkit/index.ts`,
-  `${root}src/anthropic/index.ts`,
-  `${root}src/openai/index.ts`,
-  `${root}src/evals/index.ts`,
-  `${root}src/cluster/index.ts`,
-];
+const ENTRIES = ENTRY_POINTS.map((entry) => `${root}${entry.source}`);
 
 function documented(symbol: ts.Symbol, checker: ts.TypeChecker): boolean {
   return (

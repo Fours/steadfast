@@ -55,11 +55,11 @@ Design for these without building them:
 
 ### The API report
 
-As Troupe's [0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md): [API Extractor](https://api-extractor.com) writes one `.api.md` per entry point, from `dist/`'s declarations, into `docs/api/`. Six entry points, `.`, `/testkit`, `/anthropic`, `/openai`, `/evals` and `/cluster`, means six configs, generated from `test/package.test.ts`'s `ENTRY_POINTS`, so a new entry point can't be missed.
+As Troupe's [0046](https://github.com/Fours/troupe/blob/main/docs/decisions/0046-the-api-is-a-committed-report.md): [API Extractor](https://api-extractor.com) writes one `.api.md` per entry point, from `dist/`'s declarations, into `docs/api/`. Six entry points, `.`, `/testkit`, `/anthropic`, `/openai`, `/evals` and `/cluster`, means six configs, generated from `scripts/entry-points.ts`'s list, which `test/package.test.ts` reads and `test/api.test.ts` checks against `package.json`, so a new entry point can't be missed. (The configs were to come from `test/package.test.ts` itself, but a script can't import a test file; see [0026](decisions/0026-the-api-is-a-committed-report.md).)
 
 `npm run api` rewrites the reports, and `check:package` checks them, failing when a report differs from the build. A report changes only in a commit that means to change the API, and from 1.0 a line removed or changed outside a major version needs a reason in the changelog, which AGENTS.md says.
 
-Two things differ from Troupe. The adapters' declarations name types from the provider SDKs, which are optional peers, so API Extractor needs them installed when it runs, as `typecheck` already does. And `/cluster` names Troupe's `Cluster` type, so the report shows which of Troupe's types Steadfast's API leans on, which the review needs.
+Two things differ from Troupe. The adapters were expected to name types from the provider SDKs, so API Extractor would need them installed; in T1 they turned out not to, since the adapters' clients are structurally typed. And `/cluster` names Troupe's `Cluster` type, so the report shows which of Troupe's types Steadfast's API leans on, which the review needs.
 
 ### Journals across versions
 
@@ -150,7 +150,7 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. The API report | Not started | |
+| T1. The API report | Done | |
 | T2. Journals across versions | Not started | |
 | T3. Audition, round one | Not started | |
 | T4. Mutation testing | Not started | |
@@ -163,16 +163,16 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 
 Write [0026](#decision-records).
 
-- API Extractor configs for the six entry points, generated from `test/package.test.ts`'s list, and `npm run api`
+- API Extractor configs for the six entry points, generated from `scripts/entry-points.ts`'s list, which `test/package.test.ts` reads, and `npm run api`
 - `docs/api/`, with a report per entry point
 - `check:package` checks the reports, and AGENTS.md says when a report may change
 
 **Done when:**
 
-- [ ] Each of the six entry points has a report in `docs/api/`, and a test fails if an entry point on `test/package.test.ts`'s list has no config
-- [ ] Making an optional field required, changing a parameter's type, or removing an export makes `check:package` fail, and each is shown failing once
-- [ ] Changing only a TSDoc comment's wording doesn't fail it, or the record says why it does
-- [ ] CI runs the check
+- [x] Each of the six entry points has a report in `docs/api/`, and a test fails if an entry point on `test/package.test.ts`'s list has no config
+- [x] Making an optional field required, changing a parameter's type, or removing an export makes `check:package` fail, and each is shown failing once
+- [x] Changing only a TSDoc comment's wording doesn't fail it, or the record says why it does
+- [x] CI runs the check
 
 ### T2. Journals across versions
 

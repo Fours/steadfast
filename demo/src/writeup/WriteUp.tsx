@@ -370,7 +370,9 @@ export function WriteUp() {
               The package is published from CI, never from a laptop, with npm’s trusted publishing
               and provenance <Record id="0014" />, as Troupe’s is <TroupeRecord id="0024" />. Every
               check runs first, including the tests against the lowest Troupe the peer range allows,
-              so the range is one somebody tested.
+              so the range is one somebody tested. Each entry point’s declarations must also match a
+              committed report of the API’s shape, so a changed signature is a reviewed commit,
+              never an accident <Record id="0026" />.
             </p>
           </section>
 

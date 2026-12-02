@@ -14,7 +14,7 @@ import { FORMAT, type AgentSpec, type RecordedRun, type Recording } from './reco
 const standIns = new WeakMap<Recording, ReadonlyMap<string, Agent>>();
 
 /**
- * Folds run `runId` of `recording` as {@link readRun} reads it from a journal: its state, its
+ * Folds run `runId` of `recording` as `readRun` reads it from a journal: its state, its
  * events and its steps, up to `upTo` events or all of them. Pure, and needs no model, journal or
  * actor system, so a run view can show a recorded run with no live system at all: pass it, wrapped
  * in a promise, as the store's `read`, with {@link recordedAgents} as its agents.

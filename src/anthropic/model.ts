@@ -200,7 +200,7 @@ async function streamed(
 }
 
 /**
- * A {@link Model} over the Anthropic Messages API, named `anthropic:<model>`.
+ * A `Model` over the Anthropic Messages API, named `anthropic:<model>`.
  *
  * ```ts
  * import Anthropic from '@anthropic-ai/sdk';

@@ -126,7 +126,7 @@ export interface LiveEvalOptions {
   readonly concurrency?: number;
   /**
    * Whether a model error would hit every case, so the eval takes no more cases once it's seen.
-   * Default: a {@link ModelError} that isn't retryable, from a status of 401, 403 or 404, as a
+   * Default: a `ModelError` that isn't retryable, from a status of 401, 403 or 404, as a
    * rejected key, a key with no access, or a model that isn't there gives.
    */
   readonly stopOn?: (error: unknown) => boolean;

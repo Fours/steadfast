@@ -186,7 +186,7 @@ export interface RunState {
   readonly stepResults: readonly { readonly callId: string; readonly result: ToolResult }[];
   /** The current step's approvals, by call id. Empty when nothing in the step needed one. */
   readonly approvals: Readonly<Record<string, Approval>>;
-  /** Failed attempts so far, keyed by {@link attemptKey}. */
+  /** Failed attempts so far, keyed by `<step>:model` or `<step>:tool:<callId>`. */
   readonly attempts: Readonly<Record<string, number>>;
   /**
    * The calls the run was still waiting on when it finished. A finished run closes the sub-run of

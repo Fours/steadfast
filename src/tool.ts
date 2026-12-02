@@ -83,8 +83,11 @@ export interface Tool<
   I extends JsonValue = JsonValue,
   O extends JsonValue = JsonValue,
 > extends ToolDef<I, O> {
+  /** Whether it's safe to run twice with the same input, `false` unless the definition said. */
   readonly idempotent: boolean;
+  /** How long one attempt may take, in integer ms: the definition's, or 60,000. */
   readonly timeoutMs: number;
+  /** Whether a call waits for a person's decision, `false` unless the definition said. */
   readonly needsApproval: boolean | ApprovalCheck<I>;
   /**
    * The agent a tool made by `delegate()` hands its task to. The run starts a sub-run of it instead

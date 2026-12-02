@@ -3,6 +3,7 @@
 // is a decision. Nothing was removed in the review: see the milestone 3 spec's notes from T5.
 import { execFileSync } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ENTRY_POINTS as LISTED, type EntryPoint } from '../scripts/entry-points.ts';
 import { exportsOf, program, root } from './helpers/exports.js';
 
 const MAIN_VALUES = [
@@ -195,15 +196,30 @@ const CLUSTER_TYPES = [
   'ShardedRuns',
 ];
 
-const ENTRY_POINTS = {
-  main: { specifier: '@kylewillett/steadfast', dts: 'dist/index.d.ts' },
-  testkit: { specifier: '@kylewillett/steadfast/testkit', dts: 'dist/testkit/index.d.ts' },
-  anthropic: { specifier: '@kylewillett/steadfast/anthropic', dts: 'dist/anthropic/index.d.ts' },
-  openai: { specifier: '@kylewillett/steadfast/openai', dts: 'dist/openai/index.d.ts' },
-  evals: { specifier: '@kylewillett/steadfast/evals', dts: 'dist/evals/index.d.ts' },
-  cluster: { specifier: '@kylewillett/steadfast/cluster', dts: 'dist/cluster/index.d.ts' },
+// Each entry point's short name here, by its subpath. Where each one's declarations are, and what
+// it's called, come from scripts/entry-points.ts, the list the API reports are built from (0026).
+const SUBPATHS = {
+  main: '.',
+  testkit: './testkit',
+  anthropic: './anthropic',
+  openai: './openai',
+  evals: './evals',
+  cluster: './cluster',
 } as const;
-type Entry = keyof typeof ENTRY_POINTS;
+
+function listed(subpath: string): EntryPoint {
+  const found = LISTED.find((e) => e.subpath === subpath);
+  if (found === undefined) throw new Error(`${subpath} isn't in scripts/entry-points.ts`);
+  return found;
+}
+
+const ENTRY_POINTS = Object.fromEntries(
+  Object.entries(SUBPATHS).map(([name, subpath]) => {
+    const entry = listed(subpath);
+    return [name, { specifier: entry.specifier, dts: entry.types }];
+  }),
+) as Record<keyof typeof SUBPATHS, { specifier: string; dts: string }>;
+type Entry = keyof typeof SUBPATHS;
 const ENTRIES = Object.keys(ENTRY_POINTS) as Entry[];
 
 const EXPECTED: Record<Entry, { values: string[]; types: string[] }> = {
@@ -245,6 +261,12 @@ function loadedBy(specifier: string): string[] {
     console.log(JSON.stringify(seen));
   `) as string[];
 }
+
+describe('the export lists', () => {
+  it('cover exactly the entry points the API reports are built from', () => {
+    expect(sorted(Object.values(SUBPATHS))).toEqual(sorted(LISTED.map((e) => e.subpath)));
+  });
+});
 
 describe('the built package', () => {
   beforeAll(() => {

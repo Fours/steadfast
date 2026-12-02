@@ -86,8 +86,9 @@
     "demo:preview": "vite preview --config demo/vite.config.ts",
     "test:e2e": "npm run demo:build && playwright test",
     "deploy": "bash scripts/deploy.sh",
-    "check:package": "node scripts/check-pack.ts && publint && attw --pack --profile esm-only",
-    "smoke": "scripts/smoke.sh"
+    "check:package": "node scripts/check-pack.ts && node scripts/api.ts --check && publint && attw --pack --profile esm-only",
+    "smoke": "scripts/smoke.sh",
+    "api": "npm run build && node scripts/api.ts"
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -107,6 +108,7 @@
     "@arethetypeswrong/cli": "^0.18.5",
     "@eslint/js": "^10.0.1",
     "@kylewillett/troupe": "^1.4.0",
+    "@microsoft/api-extractor": "7.60.2",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",

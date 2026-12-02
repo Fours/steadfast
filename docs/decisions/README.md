@@ -45,3 +45,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0023](0023-runs-are-rehearsed-on-three-nodes.md) | Runs are rehearsed on three nodes, with milestone 4's invariants over every run and new ones for the cluster | Accepted | 5 |
 | [0024](0024-what-failover-costs-measured-with-real-processes-on-postgres.md) | What failover costs, measured with real processes on Postgres | Accepted | 5 |
 | [0025](0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal.md) | The cluster page runs its nodes in the page, counts calls as the example's tables do, and marks each run's incarnations from its journal | Accepted | 5 |
+| [0026](0026-the-api-is-a-committed-report.md) | The public API's shape is a committed report, checked in CI, and a change to it is a reviewed commit | Accepted | 6 |

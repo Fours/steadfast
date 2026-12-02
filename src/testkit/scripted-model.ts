@@ -13,7 +13,7 @@ export interface ScriptedModelOptions {
   readonly name?: string;
 }
 
-/** A {@link Model} that answers from a script, and records what it was asked. */
+/** A `Model` that answers from a script, and records what it was asked. */
 export interface ScriptedModel extends Model {
   /** Every request, in the order it came, including any past the end of the script. */
   readonly requests: readonly ModelRequest[];
@@ -31,7 +31,7 @@ function wordsOf(text: string): string[] {
 /**
  * A model that answers each call with the next entry of `script`. It streams each response's text
  * to `onText` a word at a time, with no delay, before it answers, so tests see streamed text on
- * virtual time. A call past the end throws a {@link ModelError} that isn't retryable, so a run
+ * virtual time. A call past the end throws a `ModelError` that isn't retryable, so a run
  * that calls the model more than expected ends `failed` and its test notices.
  */
 export function scriptedModel(

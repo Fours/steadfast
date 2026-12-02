@@ -166,7 +166,7 @@ async function streamed(
 }
 
 /**
- * A {@link Model} over OpenAI's Responses API, named `openai:<model>`. Requests are stateless:
+ * A `Model` over OpenAI's Responses API, named `openai:<model>`. Requests are stateless:
  * `store: false`, with reasoning asked for encrypted so it can go back in the next request, and
  * the journal, not OpenAI, holds the conversation.
  *
