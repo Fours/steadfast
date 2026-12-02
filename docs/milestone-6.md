@@ -152,7 +152,7 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | --- | --- | --- |
 | T1. The API report | Done | 45ca11c |
 | T2. Journals across versions | Done | 9cb6988 |
-| T3. Audition, round one | Done | |
+| T3. Audition, round one | Done | 912ae9d |
 | T4. Mutation testing | Not started | |
 | T5. Splitting the complex functions | Not started | |
 | T6. The review, and what 1.0 promises | Not started | |
@@ -351,6 +351,8 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
    *Answer (spec review, 2026-12-02): raise it with Troupe during T4, and keep `src/evals/history.ts`'s readings until a Troupe release has them.*
 
 8. **A tool that isn't idempotent runs twice** (found by Audition's round one, [0030](decisions/0030-audition.md)). When one model response asks for several tool calls, the run acts again as each result is journaled, and spawns again a call whose child has replied and stopped but whose result is still in its mailbox. It's in 0.4.0, and breaks [0003](decisions/0003-unfinished-steps-retry-only-when-safe.md)'s promise. Options: (a) fix it now, with a test, as its own commit before T4, and release 0.4.1 so 0.4 users have it; (b) fix it now, and ship it with 1.0; (c) fix it in T7 with Audition's other fixes. Recommendation: (a). It moves money twice in the one case the runtime exists to prevent, and round two should run on a build without it.
+
+   *Answer (2026-12-02): fixed before T4, with a test of a step whose calls all finish before any is journaled. Whether to release it as 0.4.1 is still to decide.*
 
 9. **Reaching a run another `startRun` hosts** (Audition's round one). Every task 3 solution kept a module-level map of `RunHandle`s, since a second `startRun` on a hosted run throws and nothing returns the first handle. Options: (a) a clearer error only; (b) `startRun` on a hosted run returns a handle to it; (c) a way to look a hosted run up. Recommendation: settle it in T6's review, since (b) changes what `startRun` means, and do (a) in T7 whatever T6 decides.
 

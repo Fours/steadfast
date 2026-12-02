@@ -212,6 +212,17 @@ export function runActor(
    */
   let handingOff = false;
 
+  /**
+   * The tool calls this incarnation has started, by child name. A call's child tells its result
+   * and stops, and the result waits in the mailbox until it's journaled. A call whose child has
+   * gone is still pending until then, so the run would start it again whenever it acted in
+   * between: as each of a step's other results was journaled, say. This is what says it has
+   * started. It's the incarnation's, not the journal's: a recovered run starts with it empty, and
+   * a call in flight at a crash is started again or reported interrupted, by whether it's
+   * idempotent (decision 0003).
+   */
+  const startedCalls = new Set<string>();
+
   /** Whether any call or sub-run is in flight: any child but the watchers. */
   const inFlight = (ctx: ActorContext<RunMsg>): boolean => {
     const watching = ctx.child(WATCHERS);
@@ -332,6 +343,8 @@ export function runActor(
         ...(onText === undefined ? {} : { onText }),
         checkApprovals: (response) => checkApprovals(tools, response),
       });
+      // Every call of the steps before is journaled, so only this step's need remembering.
+      startedCalls.clear();
       ctx.spawn(child, name, { supervision: STEP_BACKOFF });
       return;
     }
@@ -376,7 +389,7 @@ export function runActor(
           return;
         }
         const name = toolChildName(state.step, call.id, index);
-        if (ctx.child(name) !== undefined) return;
+        if (ctx.child(name) !== undefined || startedCalls.has(name)) return;
         // Nothing to run, so the result is known now. It goes through the mailbox like any other,
         // so it's journaled by the same command.
         const known = (error: string): void => {
@@ -417,6 +430,7 @@ export function runActor(
           replyTo: ctx.self,
           ...(isPlanted(agent, 'key-per-attempt') ? { keyPerAttempt: true } : {}),
         });
+        startedCalls.add(name);
         ctx.spawn(child, name, { supervision: STEP_BACKOFF });
       });
     }
@@ -994,6 +1008,8 @@ export function runActor(
         return;
       }
       if (signal.type !== 'recoveryCompleted') return;
+      // A new incarnation: its children are gone, and what it starts again is the journal's call.
+      startedCalls.clear();
       // Restarted in the middle of a handoff: nothing is in flight, so it goes.
       if (handingOff) {
         ctx.self.tell({ type: 'handoff' });

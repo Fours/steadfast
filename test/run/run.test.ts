@@ -161,6 +161,37 @@ describe('a run', () => {
     });
   });
 
+  // Found by Audition's round one (0030): once the first result was journaled, the run acted
+  // again, and started a second time each call whose child had replied and stopped but whose
+  // result was still in the run's mailbox. A tool that isn't idempotent must run at most once.
+  it.each([
+    ['isn’t idempotent', false],
+    ['is idempotent', true],
+  ])(
+    'runs each of a step’s calls once when they all finish before any is journaled, for a tool that %s',
+    async (_, idempotent) => {
+      const pay = recordingTool('pay', () => Promise.resolve({ paid: true }), idempotent);
+      const call = callTools([1, 2, 3].map((n) => ({ name: 'pay', input: { n } })));
+      const model = scriptedModel([call, say('Paid all three.')]);
+      const a = makeAgent(kit, recorded.persistence, model, [pay.tool]);
+      startRun(kit, a);
+      await kit.settle();
+
+      expect(pay.calls.map((c) => c.ctx.idempotencyKey)).toEqual([
+        `${RUN_ID}:1:pay_1`,
+        `${RUN_ID}:1:pay_2`,
+        `${RUN_ID}:1:pay_3`,
+      ]);
+      const events = await journalOf(recorded.persistence, a);
+      expect(events.filter((e) => e.type === 'toolFinished')).toHaveLength(3);
+      expect(events.at(-1)).toEqual({
+        type: 'runFinished',
+        outcome: 'completed',
+        text: 'Paid all three.',
+      });
+    },
+  );
+
   describe('over five steps', () => {
     const script: ModelResponse[] = [
       callTool(
