@@ -534,6 +534,100 @@ The incident-triage example has three recorded cases. `npm run example:eval` rep
 
 `@kylewillett/steadfast/cluster` spreads one agent's runs across a cluster of Node processes, on Troupe's cluster sharding. From any node you can start a run, follow it, decide its approvals and cancel it, without knowing which node it's on. When a node dies, its runs come back on the others, recovered from their journals, and carry on from the step each was on.
 
+### Quick start
+
+This runs as it is, with no API key: three nodes in one process, on Troupe's in-memory network. Node 1 starts 30 runs, and while they read logs, node 3 leaves, as it would for a deploy:
+
+```ts
+import { createActorSystem, realScheduler } from '@kylewillett/troupe';
+import { inMemoryNetwork, inMemoryShardStore, joinCluster } from '@kylewillett/troupe/cluster';
+import { inMemoryPersistence } from '@kylewillett/troupe/persistence';
+import { agent, tool, type Model } from '@kylewillett/steadfast';
+import { shardRuns } from '@kylewillett/steadfast/cluster';
+import { callTool, say } from '@kylewillett/steadfast/testkit';
+
+// A log that takes a second to read, so runs are in the middle of a call when a node leaves.
+const readLog = tool({
+  name: 'read_log',
+  description: 'Read the last lines of a service log.',
+  input: {
+    type: 'object',
+    properties: { service: { type: 'string' } },
+    required: ['service'],
+    additionalProperties: false,
+  },
+  idempotent: true,
+  run: async ({ service }: { service: string }) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    return [`${service}: upstream payments timed out after 30000 ms`];
+  },
+});
+
+// Scripted by step, so a run gets the same answers on whichever node it's on.
+const model: Model = {
+  name: 'scripted',
+  call: async (request) =>
+    request.transcript.length === 1
+      ? callTool('read_log', { service: 'checkout' })
+      : say('Payments is timing out. Roll back its last deploy.'),
+};
+
+const triage = agent({
+  name: 'triage',
+  model,
+  system: 'You triage production incidents. Find the cause, then say what to do next.',
+  tools: [readLog],
+  budget: { maxSteps: 10 },
+  // One journal for every node, as nodes share Postgres.
+  persistence: inMemoryPersistence(),
+});
+
+// Three nodes in one process. On three machines, each would have tcpTransport and Postgres.
+const network = inMemoryNetwork({ scheduler: realScheduler() });
+const shards = inMemoryShardStore();
+const seeds = ['node-1', 'node-2', 'node-3'];
+function startNode(address: string) {
+  const cluster = joinCluster(createActorSystem({ name: address }), {
+    name: 'incidents',
+    transport: network.transport(address),
+    seeds,
+    shards,
+    // How long the first seed waits for the others before it forms the cluster alone. Default 5 s.
+    seedTimeoutMs: 500,
+  });
+  // Handles renew their watch on a run every third of watchMs, which is how a run that moved
+  // finds them again. Default 30 s.
+  return { cluster, runs: shardRuns(cluster, triage, { watchMs: 3_000 }) };
+}
+const [node1, node2, node3] = [startNode('node-1'), startNode('node-2'), startNode('node-3')];
+const nodes = [node1, node2, node3];
+await Promise.all(nodes.map((node) => node.cluster.whenUp));
+
+// Start 30 runs from node 1. Each goes to whichever node holds its shard.
+const handles = Array.from({ length: 30 }, (_, i) =>
+  node1.runs.start(`incident-${String(i + 1)}`, { input: 'Checkout is returning 502s.' }),
+);
+
+// Half a second in, node 3 leaves. Its runs finish reading their logs, then carry on elsewhere.
+await new Promise((resolve) => setTimeout(resolve, 500));
+await node3.cluster.leave();
+
+const reports = await Promise.all(handles.map((handle) => handle.done));
+const completed = reports.filter((report) => report.outcome === 'completed').length;
+console.log(`${String(completed)} of ${String(reports.length)} completed`); // 30 of 30 completed
+await Promise.all(nodes.map((node) => node.cluster.system.terminate()));
+```
+
+About a third of the runs are on node 3 when it leaves. Each one finishes its `read_log` call before it moves, so nothing is cut off or made again, and its next model call is made on node 1 or node 2, from its journal. Every handle hears its run's report, wherever the run finished. The whole script takes about a second.
+
+- **`shardRuns(cluster, agent, options?)`** hosts an agent's root runs on this node, as Troupe sharded entities: one entity type per agent, `run-<agent name>` by default, and each run an entity named by its run id. Call it on every node, with the same `type` and `shardCount`, and with `host: false` on a node that only routes, such as a web server. Runs are remembered, so a shard that lands on a node starts its runs at once, with nobody sending them anything. A run's sub-runs are its children, so its whole tree lives on one node and moves with it ([0020](docs/decisions/0020-a-run-on-a-cluster-is-a-remembered-sharded-entity.md)).
+- **A run id is an actor name** there: 1 to 64 letters, digits, `.`, `_`, `~` or `-`. Any other throws a `TypeError` at once.
+- **`runs.start(runId, { input })`** starts a run from any node, or follows it if it has started already with the same input. It returns a handle with `done`, `decide` and `cancel`, as `startRun`'s does. `runs.follow(runId)` follows a run started elsewhere. `runs.decide(decision)` and `runs.cancel(runId, reason)` reach a run, or a sub-run, through its root. Messages between nodes are delivered at most once, so each of these asks again until it's answered, and each is safe to repeat. A `start` with a different input rejects `done` with a `RunConflictError`.
+- **Handles follow a run by a watch they renew,** so the run's next incarnation, on another node, finds them again. Progress and the report reach each handle at most once, and any events it missed are read from the journal ([0021](docs/decisions/0021-callers-follow-a-run-by-a-watch-they-renew.md)).
+- **A graceful leave interrupts nothing.** When a run's shard moves, by `cluster.leave()` or a rebalance, the run starts nothing new, lets its tree's calls in flight finish, for `handoffMs` at most (30 s), and then moves ([0022](docs/decisions/0022-a-run-being-handed-off-finishes-its-calls-in-flight.md)). After a kill, its runs come back once their shards' leases run out, and calls in flight are treated as after any crash: a model call is made again, an idempotent tool runs again with the same key, and a tool that isn't idempotent never runs twice ([0003](docs/decisions/0003-unfinished-steps-retry-only-when-safe.md)).
+- **Counting every run's outcome.** `runStarted` and `runFinished` carry the tag `RUN_TAG`, `steadfast.run`, so a Troupe projection on it hears every run start and finish, across every node, durably, without asking any run anything. Journals written before 0.4.0 have no tags.
+- **Rehearsed across nodes.** `/evals`'s `rehearseRun` takes `nodes: 3`, starts copies of a recorded run from a client that hosts nothing, and checks `CLUSTER_INVARIANTS` beside milestone 4's, over every run on every node: one live instance of each run, every report reaching its handle, a killed node's runs back elsewhere within a lease, and a graceful leave cutting off no call ([0023](docs/decisions/0023-runs-are-rehearsed-on-three-nodes.md)).
+
 ### The demo in Docker
 
 This needs Docker and Node 22.18 or later, and no API key:

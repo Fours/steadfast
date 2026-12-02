@@ -299,13 +299,14 @@ describe('the built package', () => {
     expect(rehearsal(loadedBy(ENTRY_POINTS.evals.specifier))).not.toEqual([]);
   });
 
-  it('loads no Troupe cluster code from the main entry, /testkit or an adapter', () => {
-    // They host runs on one system, so a single-node user never loads remoting or sharding (the
-    // milestone 5 spec's "Runs on one node don't change"). /cluster takes the caller's Cluster,
-    // so it needs only Troupe's types, and /evals loads it through Rehearsal.
+  it('loads Troupe’s cluster code only through /evals’ Rehearsal', () => {
+    // The main entry, /testkit and the adapters host runs on one system, so a single-node user
+    // never loads remoting or sharding (the milestone 5 spec's "Runs on one node don't change").
+    // /cluster takes the caller's Cluster, from Troupe's own /cluster, so it needs only Troupe's
+    // types, and a user who loads it loads Troupe's cluster code once, from Troupe.
     const cluster = (urls: string[]) =>
       urls.filter((url) => url.includes('/node_modules/@kylewillett/troupe/dist/cluster/'));
-    for (const entry of ['main', 'testkit', 'anthropic', 'openai'] as const) {
+    for (const entry of ['main', 'testkit', 'anthropic', 'openai', 'cluster'] as const) {
       expect(cluster(loadedBy(ENTRY_POINTS[entry].specifier)), entry).toEqual([]);
     }
     // So the check above looks where Troupe's cluster code really is.

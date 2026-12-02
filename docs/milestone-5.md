@@ -245,7 +245,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T5. Rehearsing runs across nodes, and planted bugs | Done | ae8de0f |
 | T6. Real processes, the numbers and the Docker demo | Done | 363cc25 |
 | T7. The cluster page and the write-up | Done | 7ec59dc |
-| T8. 0.4.0 | Not started | |
+| T8. 0.4.0 | In progress | |
 
 ### T1. Troupe: a handoff that waits for the entity
 
@@ -446,10 +446,17 @@ Notes from T7:
 
 **Done when:**
 
-- [ ] `test/package.test.ts` lists `/cluster`'s exports, and checks that only `/cluster` loads Troupe's cluster code
-- [ ] `check:package` and the smoke test pass from a tarball on Node 22, 24 and 26, with the new quick start
+- [x] `test/package.test.ts` lists `/cluster`'s exports, and checks that only `/evals`, through Rehearsal, loads Troupe's cluster code: the main entry, `/testkit` and the adapters load none, and `/cluster` only its types (reworded in T8's plan: `/cluster` takes the caller's `Cluster`, so it never needed Troupe's cluster code at runtime)
+- [x] `check:package` and the smoke test pass from a tarball on Node 22, 24 and 26, with the new quick start
 - [ ] CI passes on the lowest Troupe in the peer range and on the locked one
 - [ ] After your approval in chat, `v0.4.0` is tagged and published with provenance, and the quick start works from npm
+
+Notes from T8:
+
+- **Where it is:** the README's "Runs across nodes" gained a quick start and a list of the API, citing 0020 to 0023, before the Docker demo. `scripts/smoke.sh` runs it as a third quick start, `test/readme.test.ts` type-checks it with the rest, and `test/package.test.ts`'s check of Troupe's cluster code now covers `/cluster` too. The version is 0.4.0 in `package.json` and `src/version.ts`, and the changelog has its entry. No decision record: nothing here is a new choice, and 0014 covers the release.
+- **Implementation answers** (recommended in T8's plan): the quick start shows a graceful leave, not a kill, since a kill in one process means cutting a node off from the shared store and journal too, as the cluster page does, which is too much for a quick start. The Docker demo and the page show the kill. It prints only `30 of 30 completed`, since which runs land on which node changes with each start's member uids.
+- **Two defaults slow a quick start in one process,** and it sets both, with a comment on each: the first seed waits `seedTimeoutMs`, 5 s, before it forms the cluster, and a handle hears a run that moved only when it renews its watch, every third of `watchMs`, 10 s. Without them it took 15 s, with them about a second. The second is 0021 as designed. A run being handed off could tell its watchers it's moving, so they renew at once rather than up to a third of `watchMs` later. Nothing in this milestone needs it, so it's only noted here.
+- **Broken to prove the tests fail:** `/cluster` importing a value from Troupe's `/cluster`, which fails `test/package.test.ts`'s check.
 
 ## Definition of done
 
