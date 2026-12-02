@@ -244,7 +244,7 @@ Do these in order, except T1, which runs in Troupe alongside T2 and T3. Each one
 | T4. A graceful handoff | Done | efb54b4 |
 | T5. Rehearsing runs across nodes, and planted bugs | Done | ae8de0f |
 | T6. Real processes, the numbers and the Docker demo | Done | 363cc25 |
-| T7. The cluster page and the write-up | In progress: your check | 7ec59dc |
+| T7. The cluster page and the write-up | Done | 7ec59dc |
 | T8. 0.4.0 | Not started | |
 
 ### T1. Troupe: a handoff that waits for the entity
@@ -426,12 +426,12 @@ Accept 0020 to 0024 with their evidence.
 - [x] Clicking a run opens it in the run view, with each incarnation's node marked
 - [x] The write-up cites 0020 to 0024, which `test/demo/records.test.ts` checks, and the page works at 375 px with nothing scrolling sideways
 - [x] Playwright covers the page, and the deployed site passes the suite
-- [ ] Someone non-technical can say what the page shows without help (you check this)
+- [x] Someone non-technical can say what the page shows without help (you check this)
 
 Notes from T7:
 
 - **Where it is:** the cluster, its models and tools, the ledger behind the counter and the page's words in `demo/src/cluster/domain/`, the hook and the page beside them, and `demo/cluster/index.html`, a fourth Vite entry. The run view's `RunTimeline` takes optional marks, which the page uses for each incarnation's node. Recorded in [0025](decisions/0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal.md), Accepted, beside 0020 to 0024, now Accepted with T7's evidence.
-- **Implementation answers** (recommended in T7's plan): the incident's scripted models, paced by step as the Docker demo's are, rather than replaying the recording's JSON, so a call made again after a failover gets the same answer; an on-call bot approves the pages; and the last box waits on your check.
+- **Implementation answers** (recommended in T7's plan): the incident's scripted models, paced by step as the Docker demo's are, rather than replaying the recording's JSON, so a call made again after a failover gets the same answer; an on-call bot approves the pages; and the last box was your check, done on 2026-12-01.
 - **No worker, after all.** The plan put the nodes in a worker, as the evals page's seeds are, on the guess that a hundred runs recovering at once would break the frame budget. It was built that way and passed, and then the same cluster measured on the main thread had no long frame through a kill at 4×, even with Chromium's CPU slowed 6×, since the driven clock does its work one event-loop turn at a time. So the nodes run in the page, as Troupe's do, with no message protocol (0025).
 - **Placement is luck with few shards.** The default type on 30 shards put 172 of the 300 runs on node 1 and 36 on node 3. Troupe's rendezvous hashing is even over a thousand shards, so it's the sample, not a gap in Troupe. The page uses the type `incident-runs` on 60 shards, which puts 100, 101 and 99 on the three nodes.
 - **The first wave waits** until every node sees every other up, so no shard is taken by whichever node the dispatcher knew of first.
