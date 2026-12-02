@@ -10,3 +10,5 @@ coverage/
 # Playwright (npm run test:e2e).
 test-results/
 playwright-report/
+# Claude Code's local config, such as its preview's launch.json.
+.claude/
