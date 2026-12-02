@@ -28,9 +28,16 @@
     "paths": {
       "@kylewillett/steadfast": ["../src/index.ts"],
       "@kylewillett/steadfast/testkit": ["../src/testkit/index.ts"],
-      "@kylewillett/steadfast/evals": ["../src/evals/index.ts"]
+      "@kylewillett/steadfast/evals": ["../src/evals/index.ts"],
+      "@kylewillett/steadfast/cluster": ["../src/cluster/index.ts"]
     }
   },
-  // The incident the demo shares with the example is checked here too, without Node.
-  "include": ["src", "../examples/incident-triage/incident"]
+  // The incident the demo shares with the example is checked here too, without Node, and so are
+  // the cluster example's models and journal tap, which the cluster page shares.
+  "include": [
+    "src",
+    "../examples/incident-triage/incident",
+    "../examples/cluster/model.ts",
+    "../examples/cluster/journal-tap.ts"
+  ]
 }

@@ -1,0 +1,282 @@
+/* The cluster page's own styles, over the demo's (styles.css) and the run view's. Wide, the nodes
+   sit beside one pane at a time; on a phone, every panel is a tab, and nothing scrolls sideways. */
+
+:root {
+  --spot-model: #7c4dff;
+  --spot-tool: #2a6fdb;
+  --spot-person: #c26a00;
+  --spot-finished: #2f7d32;
+  --spot-lost: #a6a49b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --spot-model: #a98bff;
+    --spot-tool: #73a7ff;
+    --spot-person: #f0a24a;
+    --spot-finished: #7fd08a;
+    --spot-lost: #5f5e58;
+  }
+}
+
+.cluster-stage {
+  display: grid;
+  gap: 0 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'tabs' 'nodes' 'pane';
+  align-items: start;
+}
+
+.cluster-stage .tabs {
+  grid-area: tabs;
+}
+
+.panel-nodes {
+  grid-area: nodes;
+  min-width: 0;
+}
+
+.cluster-stage .pane {
+  grid-area: pane;
+}
+
+@media (max-width: 59.99rem) {
+  .cluster-stage .tabs {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  /* The Nodes tab names this panel on a phone. */
+  #title-nodes {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 60rem) {
+  .cluster-stage {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    /* The nodes span both rows, and their height goes to the pane's, never to the tabs'. */
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'nodes tabs'
+      'nodes pane';
+  }
+}
+
+.panel-run {
+  container-type: inline-size;
+}
+
+.panel-run h2 {
+  margin-bottom: 0.25rem;
+}
+
+.panel-run .steps-layout {
+  margin-top: 1rem;
+}
+
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.status-line {
+  font-variant-numeric: tabular-nums;
+  margin: 0.25rem 0 0;
+}
+
+.legend {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  vertical-align: -0.05rem;
+}
+
+/* What a run is doing. Moving is an outline: it's on no node for the moment. */
+.spot-model {
+  background: var(--spot-model);
+}
+.spot-tool {
+  background: var(--spot-tool);
+}
+.spot-person {
+  background: var(--spot-person);
+}
+.spot-finished {
+  background: var(--spot-finished);
+}
+.spot-lost {
+  background: var(--spot-lost);
+}
+.spot-moving {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--spot-model);
+}
+.spot-waiting {
+  background: var(--sub);
+}
+
+.nodes {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+}
+
+.node {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  padding: 0.6rem 0.75rem 0.75rem;
+  min-width: 0;
+}
+
+.node[data-state='killed'],
+.node[data-state='left'] {
+  background: var(--sub);
+  border-style: dashed;
+}
+
+.node[data-state='leaving'] {
+  border-color: var(--warn);
+}
+
+.node-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+}
+
+.node-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.node-state {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.node[data-state='killed'] .node-state {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.node-count {
+  margin-left: auto;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.node-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+  min-height: 2rem;
+}
+
+.dots {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-height: 0.9rem;
+}
+
+.dots li {
+  display: flex;
+}
+
+.dot {
+  width: 0.85rem;
+  height: 0.85rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.dot:hover,
+.dot:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+.dot[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tray {
+  margin-top: 1rem;
+}
+
+.tray h3 {
+  font-size: 0.95rem;
+  margin: 0 0 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-total {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  padding: 0.6rem 0.75rem;
+}
+
+.presses {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.presses li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: 0 0.5rem;
+  border-left: 3px solid var(--line);
+  padding-left: 0.6rem;
+}
+
+.presses li[data-press='kill'] {
+  border-left-color: var(--warn);
+}
+
+.presses p {
+  grid-column: 2;
+  margin: 0;
+}
+
+.press-at {
+  grid-row: 1 / span 2;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.press-cost {
+  color: var(--muted);
+  font-size: 0.9rem;
+}

@@ -234,6 +234,21 @@
   padding: 0.15rem 0.35rem;
 }
 
+/* A mark before an event, such as the node a run's next incarnation was on. */
+.rv-mark {
+  margin: 0.5rem 0 0.15rem;
+  padding: 0.1rem 0.35rem;
+  border-top: 1px solid var(--line, #dcd9cf);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent, #6236e0);
+}
+
+.rv-events li:first-child .rv-mark {
+  margin-top: 0;
+  border-top: none;
+}
+
 .rv-events li[aria-current] .rv-event {
   background: var(--mark, #fff3c4);
   color: var(--mark-fg, #3d3000);

@@ -18,6 +18,7 @@ const SECTIONS = [
   ['people', 'People: an approval is a wait in the journal'],
   ['watching', 'Watching a run'],
   ['evals', 'Evals on replay'],
+  ['cluster', 'Many runs across nodes'],
   ['providers', 'Two providers and no dependencies'],
   ['browser', 'Why the demo runs in your browser'],
   ['others', 'Where Steadfast sits among the others'],
@@ -69,10 +70,16 @@ export function WriteUp() {
               thousands of times over with things breaking on purpose, to check it never does what
               it mustn’t, such as paging someone twice.
             </p>
+            <p>
+              And since any computer can read the diary, thousands of agents can share several
+              computers. When one computer dies, its agents carry on from their diaries on the
+              others, a few seconds later.
+            </p>
             <p className="wu-cta">
               <a href="../">Watch it in the demo</a>, where an agent triages an outage in your
-              browser and you can break it, <a href="../evals/">see it tested</a> seed after seed,
-              or install it with <code>npm install @kylewillett/steadfast</code>.
+              browser and you can break it, <a href="../evals/">see it tested</a> seed after seed,{' '}
+              <a href="../cluster/">kill one of three computers</a> running 300 of them, or install
+              it with <code>npm install @kylewillett/steadfast</code>.
             </p>
           </section>
 
@@ -285,6 +292,52 @@ export function WriteUp() {
             </p>
           </section>
 
+          <section id="cluster" aria-labelledby="cluster-h">
+            <h2 id="cluster-h">Many runs across nodes</h2>
+            <p>
+              A run is already an actor with a journal <Record id="0001" />, so it can become one of
+              Troupe’s sharded entities: each run on one node of a cluster, reachable from any node
+              by its id. A shard belongs to whichever node holds its lease in the database{' '}
+              <TroupeRecord id="0029" />, and every node works out where a shard should be from the
+              members alone <TroupeRecord id="0030" />. Each run is an entity named by its id,
+              started by a message, and remembered, so a killed node’s runs come back on the others
+              with nobody asking, each with its whole tree of sub-runs, which live and move with
+              their root <Record id="0020" />.
+            </p>
+            <p>
+              Messages between nodes arrive at most once <TroupeRecord id="0026" />, so a caller
+              asks again until it’s answered, and every message a run takes is safe to repeat:
+              starting it, deciding its approvals, cancelling it. A caller on any node follows a run
+              by a watch it renews, so the run’s next incarnation, wherever it is, finds the caller
+              again, and any event lost on the way is read from the journal <Record id="0021" />.
+            </p>
+            <p>
+              A killed node can’t say it’s gone. Its runs wait out its leases rather than a vote on
+              whether it’s down, so two nodes never run the same run at once{' '}
+              <TroupeRecord id="0031" />, and a node cut off from most of the cluster stops itself{' '}
+              <TroupeRecord id="0042" />. A node that leaves for a deploy, or a shard that moves to
+              a new node, is another matter: each run lets its calls in flight finish before it
+              moves, so a graceful move repeats no model call and interrupts no tool{' '}
+              <Record id="0022" />.
+            </p>
+            <p>
+              All of it is rehearsed on three simulated nodes, 30 runs a seed, under kills, pauses,
+              leaves, partitions, slow disks and drifting clocks at once, and each bug planted in it
+              is found and replayed from one line <Record id="0023" />. On real processes and
+              Postgres, a node killed with <code>kill -9</code> has its runs carrying on elsewhere
+              in a median of nine seconds, about a lease, and the kill costs the model calls it had
+              in flight, plus about one in a hundred that were answered but not yet written down{' '}
+              <Record id="0024" />.
+            </p>
+            <p>
+              <a href="../cluster/">The cluster page</a> shows it in your browser: 300 incident runs
+              on three nodes, each run a dot on the node it’s on. Kill a node and its dots go grey,
+              then come back on the others a lease later, with a counter of what the kill cost; let
+              one leave gracefully and the counter stays at nothing. Open any run, and its timeline
+              marks the node each incarnation ran on, read from its journal <Record id="0025" />.
+            </p>
+          </section>
+
           <section id="providers" aria-labelledby="providers-h">
             <h2 id="providers-h">Two providers and no dependencies</h2>
             <p>
@@ -337,22 +390,9 @@ export function WriteUp() {
           <section id="next" aria-labelledby="next-h">
             <h2 id="next-h">What’s next</h2>
             <p>
-              <strong>Many runs across nodes.</strong> A run is already an actor with a journal{' '}
-              <Record id="0001" />, so it can become one of Troupe’s sharded entities: each run on
-              one node of a cluster, reachable by its id, and recovered on another when a node dies.
-              Each run is an entity named by its id, started by a message, and remembered, so a
-              killed node’s runs come back on the others with nobody asking, each with its whole
-              tree of sub-runs <Record id="0020" />. A caller on any node follows a run by a watch
-              it renews, so the run’s next incarnation, wherever it is, finds the caller again, and
-              any event lost on the way is read from the journal <Record id="0021" />. A node that
-              leaves for a deploy, or a shard that moves to a new node, lets each run’s calls in
-              flight finish before it goes, so a graceful move repeats no model call and interrupts
-              no tool <Record id="0022" />. All of it is rehearsed on three simulated nodes, 30 runs
-              a seed, under kills, pauses, leaves, partitions, slow disks and drifting clocks at
-              once, and each bug planted in it is found and replayed from one line{' '}
-              <Record id="0023" />. On real processes and Postgres, a node killed with{' '}
-              <code>kill -9</code> has its runs carrying on elsewhere in about ten seconds, the
-              length of a lease, at the cost of the model calls it cut off <Record id="0024" />.
+              <strong>1.0.</strong> Five milestones have added an entry point each, the last of them{' '}
+              <code>/cluster</code> <Record id="0020" />. Before 1.0, a milestone of its own reviews
+              them together, as one API, and hardens what the review finds.
             </p>
             <p>
               <strong>What log-triage asked for.</strong> Its agent ends by calling a tool with its

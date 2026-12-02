@@ -7,6 +7,7 @@ import './site.css';
 const PAGES = {
   demo: { label: 'Demo', folder: '' },
   evals: { label: 'Evals', folder: 'evals/' },
+  cluster: { label: 'Cluster', folder: 'cluster/' },
   'how-it-works': { label: 'How it works', folder: 'how-it-works/' },
 } as const;
 

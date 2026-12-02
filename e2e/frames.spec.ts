@@ -66,3 +66,33 @@ test(`the evals page rehearsing flat out keeps every frame under ${String(BUDGET
   );
   expect(long).toEqual([]);
 });
+
+// The cluster page keeps up too (decision 0025): 300 runs on three nodes on the page's own thread at
+// 4×, a node killed and its runs recovering on the others at once, a run open in the run view, and
+// no frame takes 50 ms or more.
+test(`the cluster page through a kill at 4× keeps every frame under ${String(BUDGET_MS)} ms`, async ({
+  page,
+}) => {
+  await page.goto('cluster/');
+  await page.getByRole('radio', { name: '4×' }).check();
+  await expect(page.getByRole('status')).toHaveText(/1\d\d still to start/, { timeout: 60_000 });
+  await page.getByRole('list', { name: 'Runs on Node 1' }).getByRole('button').first().click();
+  await page.evaluate(() => {
+    const seen: number[] = [];
+    (window as unknown as { longFrames: number[] }).longFrames = seen;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) seen.push(Math.round(entry.duration));
+    }).observe({ type: 'long-animation-frame' });
+  });
+  await page.getByRole('button', { name: 'Kill Node 2' }).click();
+  // The lease runs out about a second later at 4×, and the runs come back on the others.
+  await expect(page.getByRole('list', { name: 'Runs on Node 2' }).getByRole('button')).toHaveCount(
+    0,
+    { timeout: 30_000 },
+  );
+  await page.waitForTimeout(2_000);
+  const long = await page.evaluate(
+    () => (window as unknown as { longFrames: number[] }).longFrames,
+  );
+  expect(long).toEqual([]);
+});

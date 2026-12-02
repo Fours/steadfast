@@ -1,6 +1,6 @@
 # 0022. A run being handed off finishes its calls in flight, up to a bound, before it moves
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Milestone:** 5
 
@@ -46,7 +46,7 @@ Proposed in milestone 5's T4. `test/cluster/handoff.test.ts`, on three in-memory
 
 Broken to see them fail: `act` starting steps while handed off (two tests fail), stopping as soon as `handoff` arrives (three), not telling sub-runs (one), a bound a thousand times longer (one), and no check when a child stops, which leaves the run to Troupe's bound (two).
 
-Accepted in T7, once T5's rehearsal has run graceful leaves and rebalances with `drainsCleanly`, and T6 has stopped a node gracefully with real processes.
+Accepted in T7 (2026-12-01). T5's `drainsCleanly` held over graceful leaves and rebalances in every seed, and found the planted `drop-on-handoff` ([0023](0023-runs-are-rehearsed-on-three-nodes.md)). T6 stopped the busiest node gracefully on real processes with 300 runs open, and no call was made twice or interrupted ([0024](0024-what-failover-costs-measured-with-real-processes-on-postgres.md)). On the cluster page, a leave of a node holding a third of 300 runs, a restart's rebalance and two added nodes each cost no call (`test/demo/cluster-demo.test.ts`, `e2e/cluster.spec.ts`).
 
 ## Consequences
 

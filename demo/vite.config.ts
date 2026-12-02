@@ -4,8 +4,8 @@ import { defineConfig } from 'vite';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-// Three pages: the demo, the evals at evals/, and the write-up at how-it-works/, which loads none
-// of the demo.
+// Four pages: the demo, the evals at evals/, the cluster at cluster/, and the write-up at
+// how-it-works/, which loads none of the demo.
 //
 // The demo imports the package by name, pointed at this checkout's src/, so the site always runs
 // the code beside it, never a published copy. The more specific entry point comes first, since an
@@ -19,6 +19,7 @@ export default defineConfig({
     alias: [
       { find: '@kylewillett/steadfast/testkit', replacement: here('../src/testkit/index.ts') },
       { find: '@kylewillett/steadfast/evals', replacement: here('../src/evals/index.ts') },
+      { find: '@kylewillett/steadfast/cluster', replacement: here('../src/cluster/index.ts') },
       { find: '@kylewillett/steadfast', replacement: here('../src/index.ts') },
     ],
   },
@@ -29,6 +30,7 @@ export default defineConfig({
       input: {
         demo: here('index.html'),
         evals: here('evals/index.html'),
+        cluster: here('cluster/index.html'),
         howItWorks: here('how-it-works/index.html'),
       },
       // Named chunks, so the build says what each one is: posthog-js on its own, loaded only when

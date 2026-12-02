@@ -30,6 +30,7 @@ export const RECORDS = {
   '0022': '0022-a-run-being-handed-off-finishes-its-calls-in-flight',
   '0023': '0023-runs-are-rehearsed-on-three-nodes',
   '0024': '0024-what-failover-costs-measured-with-real-processes-on-postgres',
+  '0025': '0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;
@@ -48,6 +49,11 @@ export const TROUPE_RECORDS = {
   '0021': '0021-backstage-only-watches',
   '0022': '0022-demo-drives-virtual-time',
   '0024': '0024-publish-from-ci-with-provenance',
+  '0026': '0026-remoting-is-at-most-once-behind-a-transport',
+  '0029': '0029-a-shard-is-owned-by-whoever-holds-its-lease',
+  '0030': '0030-shards-are-placed-by-rendezvous-hashing',
+  '0031': '0031-failover-waits-for-the-lease-not-for-downing',
+  '0042': '0042-keep-the-majority',
   '0040': '0040-planted-bugs-are-found-by-what-they-break',
   '0041': '0041-a-failure-can-raise-its-backoff-delay',
   '0044': '0044-rehearsal-page-runs-in-a-worker-and-draws-recorded-runs',

@@ -13,10 +13,15 @@ export interface RunTimelineProps {
   readonly selected: SelectedView | undefined;
   /** Called with a `seq` to scrub to, or `undefined` for live. */
   readonly onScrub: (seq: number | undefined) => void;
+  /**
+   * Words to mark events with, by `seq`, shown before the event. The cluster page marks where each
+   * incarnation of the run began writing, with the node it was on.
+   */
+  readonly marks?: ReadonlyMap<number, string>;
 }
 
 /** The scrubber and the list of events. */
-export function RunTimeline({ run, selected, onScrub }: RunTimelineProps) {
+export function RunTimeline({ run, selected, onScrub, marks }: RunTimelineProps) {
   if (run === undefined) return <p className="rv-quiet">Pick a run to see its timeline.</p>;
   const { events } = run;
   if (events.length === 0) return <p className="rv-quiet">Nothing journaled yet.</p>;
@@ -55,8 +60,10 @@ export function RunTimeline({ run, selected, onScrub }: RunTimelineProps) {
       <ol className="rv-events" aria-label="Events">
         {events.map(({ seq: s, event }) => {
           const time = eventTime(event);
+          const mark = marks?.get(s);
           return (
             <li key={s} aria-current={s === seq ? 'step' : undefined}>
+              {mark === undefined ? null : <p className="rv-mark">{mark}</p>}
               <button
                 type="button"
                 className="rv-event"

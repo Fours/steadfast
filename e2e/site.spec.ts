@@ -9,6 +9,7 @@ const SITE = 'https://steadfast.kylewillett.com/';
 const PAGES = [
   { path: '/', url: SITE },
   { path: '/evals/', url: `${SITE}evals/` },
+  { path: '/cluster/', url: `${SITE}cluster/` },
   { path: '/how-it-works/', url: `${SITE}how-it-works/` },
 ];
 

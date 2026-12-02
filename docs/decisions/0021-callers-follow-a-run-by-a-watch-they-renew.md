@@ -1,6 +1,6 @@
 # 0021. Callers follow a run by a watch they renew, so its next incarnation finds them, and gaps are filled from the journal
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Milestone:** 5
 
@@ -46,7 +46,7 @@ Proposed in milestone 5's T3. `test/cluster/follow.test.ts` runs three hosting n
 
 `test/run/watch.test.ts` checks a watch on one system: where it joins, the tree's progress, lapsing, the report to a watch that wakes a finished run, the checks on a watch, and `cancel`'s replies. `test/cluster/shard-runs.test.ts` checks the handle's options and types.
 
-Broken to see them fail: no renewal, no report on a watch to a finished run, watches that never lapse, no gap filled from the journal, an idle run that stops at once, asks that aren't asked again, and a new watch that hears no `resumed`. Each fails at least one test. Accepted in T7, once T5 has rehearsed it under faults and T6 has run it on real processes.
+Broken to see them fail: no renewal, no report on a watch to a finished run, watches that never lapse, no gap filled from the journal, an idle run that stops at once, asks that aren't asked again, and a new watch that hears no `resumed`. Each fails at least one test. Accepted in T7 (2026-12-01). T5's `reportsReach` held under lost frames, lost replies and kills in every seed ([0023](0023-runs-are-rehearsed-on-three-nodes.md)), and T6's dispatcher followed 60,000 runs through 60 kills to their reports, approving each page from the handle's progress ([0024](0024-what-failover-costs-measured-with-real-processes-on-postgres.md)). On the cluster page, the run view follows a run through its handle's progress across a kill, and its timeline carries on with what the run's next incarnation journals on another node (`e2e/cluster.spec.ts`).
 
 ## Consequences
 

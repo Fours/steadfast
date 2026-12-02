@@ -1,6 +1,6 @@
 # 0024. What failover costs, measured with real processes on Postgres
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Milestone:** 5
 
@@ -57,6 +57,8 @@ How to read it:
 - **No two incarnations of a run wrote at once.** After the last round, every stream's events were checked in order of `seq`: each event carries its writer's tag, and no incarnation wrote after a later one had. No node was paused, so no `JournalConflictError` was expected, and none was logged.
 
 **In CI**, `npm run test:cluster` on the defaults. On the machine above, the failover test killed the busiest node with 409 runs on it and 398 model calls in flight. Each call was made again elsewhere 10.0 to 11.0 s after the kill, all 1,000 runs completed, and 402 model calls were made again, against 398 in flight. Eight idempotent tool calls were made again too, with the same keys, and no page twice. The graceful test stopped the busiest of three nodes with 300 runs open: it exited 0 once its calls in flight had answered, and the 300 runs completed with no model or tool call made twice and no tool reported interrupted.
+
+Accepted in T7 (2026-12-01), with the numbers above. The cluster page counts the same things in the browser, on leases scaled down to 4 s: a kill costs the calls in flight, and a graceful leave nothing ([0025](0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal.md)).
 
 **The demo**, `npm run cluster:smoke`: 1,200 runs in Docker Compose, 30 started a second. Killing node-2 brought each of its runs back on node-1 and node-3 within 9.3 s, and starting it again moved runs back to it. Stopping node-3 handed its runs off, and every run completed, with 51 model calls made again and no page twice.
 

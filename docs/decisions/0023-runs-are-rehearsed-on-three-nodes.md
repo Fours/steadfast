@@ -1,6 +1,6 @@
 # 0023. Runs are rehearsed on three nodes, with milestone 4's invariants over every run and new ones for the cluster
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Milestone:** 5
 
@@ -72,7 +72,7 @@ In `npm test`:
 
 Found on the way: a handle's journal read whose answer the database lost held its follower for good, a stall in Rehearsal's terms, so a read now fails after 5,000 ms and is read again ([0021](0021-callers-follow-a-run-by-a-watch-they-renew.md)). In 100 seeds of long, frequent pauses alone, no woken node repeated a call a run had made on another node: its leases had lapsed before it acted. Troupe's seed 138 gap, a remembered entity's shard not taken within the bound after a kill (milestone 5's T1 notes), didn't show in any case's 200 seeds.
 
-Accepted in T7, once T6 has measured failover with real processes on Postgres.
+Accepted in T7 (2026-12-01). T6's real processes found nothing the rehearsal hadn't: over 60 kills, no run was lost, no page went out twice, no two incarnations of a run wrote at once, and the calls made again were the ones in flight ([0024](0024-what-failover-costs-measured-with-real-processes-on-postgres.md)).
 
 ## Consequences
 

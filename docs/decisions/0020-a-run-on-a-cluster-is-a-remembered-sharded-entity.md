@@ -1,6 +1,6 @@
 # 0020. A run on a cluster is a remembered sharded entity named by its run id, started by a message, with its sub-runs as its children
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Milestone:** 5
 
@@ -44,7 +44,7 @@ Proposed in milestone 5's T2. On three in-memory nodes on one `ManualScheduler`,
 - a run cancelled before it starts finishes with no `runStarted`, and can't start later
 - a projection on `RUN_TAG` counts every run's outcome across the nodes
 
-`test/run/start.test.ts` checks starting by message, the run tag and idling on one system, and `test/package.test.ts` that the main entry and `/testkit` load no Troupe cluster code. Accepted in T7, once T3 to T6 have run it under Rehearsal's faults and on real processes.
+`test/run/start.test.ts` checks starting by message, the run tag and idling on one system, and `test/package.test.ts` that the main entry and `/testkit` load no Troupe cluster code. Accepted in T7 (2026-12-01). T5 rehearsed it across three nodes, 600 seeds of 30 runs under every fault at once with no run lost ([0023](0023-runs-are-rehearsed-on-three-nodes.md)), and T6 killed nodes 60 times on real processes and Postgres with 60,000 runs, all `completed` ([0024](0024-what-failover-costs-measured-with-real-processes-on-postgres.md)). The cluster page runs 300 runs on three nodes in a browser through kills, restarts, added nodes and leaves, and every run completes ([0025](0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal.md)).
 
 ## Consequences
 
