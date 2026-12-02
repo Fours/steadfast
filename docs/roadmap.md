@@ -48,6 +48,7 @@ All five are Proposed until milestone 1 proves them.
 | 3 | Run inspector, demo site, and the first npm release | **Yes: first portfolio point** |
 | 4 | Evals on replay: recorded runs as fixtures, fault injection from a seed, an eval harness | Yes |
 | 5 | Many runs across nodes, on Troupe's cluster sharding | Yes, a bonus |
+| 6 | 1.0: the API's shape, journals across versions, and hardening | Yes: 1.0.0 |
 
 Stopping after milestone 3 still leaves a complete project.
 
@@ -121,3 +122,18 @@ Scope:
 A graceful handoff that lets a run's calls in flight finish needs Troupe to wait for an entity on a handoff, which the spec raises with Troupe.
 
 Spec: [milestone-5.md](milestone-5.md).
+
+### 6. 1.0: the API's shape, journals across versions, and hardening
+
+**Outcome:** 1.0.0 on npm, with a written promise of what a minor version won't break, and checks that hold it to that promise. Milestone 5 put 1.0 after a review of every entry point together, not after a milestone's worth of new API. This milestone adds no runtime features.
+
+Scope:
+
+- A committed report of each entry point's API, checked in CI, as Troupe's milestone 6 does
+- From 1.0.0, each release's journals committed as fixtures, which every later 1.x folds and resumes
+- A review of every export, and a record of what 1.0 promises, after Troupe's 0039
+- The open questions carried from milestones 1 to 5, each settled as before 1.0 or after it
+- Mutation testing on the run's fold and the invariants, and a complexity limit on `src/`
+- Audition: coding agents with only the package, before and after the fixes, and `llms.txt`
+
+Spec: [milestone-6.md](milestone-6.md).
