@@ -75,6 +75,7 @@
     "example:eval": "npm run build --silent && node examples/incident-triage/evals/eval.ts",
     "example:record": "npm run build --silent && node examples/incident-triage/evals/record.ts",
     "rehearse": "npm run build --silent && node scripts/rehearse.ts",
+    "journals:record": "npm run build --silent && node scripts/record-journals.ts",
     "test:cluster": "npm run build --silent && vitest run --config vitest.multiprocess.config.ts",
     "cluster:numbers": "npm run build --silent && node scripts/cluster-numbers.ts",
     "cluster:up": "docker compose -f docker-compose.cluster.yml up -d --build --wait && npm run cluster:logs",

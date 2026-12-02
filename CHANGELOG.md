@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version can break the API, and the API will move in milestones 4 and 5. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
+## Unreleased
+
+- **`runStarted` journals the Steadfast version that started the run,** as an optional `version`, and `RunState` carries it, so a reader can say which version wrote a journal. Missing in a journal from before 1.0. The run's snapshots move to version 5, so a snapshot an earlier version saved is skipped once, and its run folds from its events ([0027](https://github.com/Fours/steadfast/blob/main/docs/decisions/0027-each-releases-journals-are-fixtures.md)).
+- **The fold refuses an event it doesn't know,** such as one a newer version wrote, rather than skipping it and resuming the run in the wrong place. `readRun` rejects and `foldRun` throws with an error that names the event's type, this version and the version that started the run, and the run's recovery fails with it.
+- **Journals across versions.** `test/fixtures/journals/` holds the journals of twelve runs, finished and stopped mid-way, and every build folds and resumes them. From 1.0.0, each release's are committed and never changed.
+
 ## 0.4.0 (2026-12-01)
 
 Milestone 5: many runs across nodes. One agent's runs spread across a cluster of Node processes on Troupe's cluster sharding, and a killed node's runs carry on elsewhere from their journals. The new entry point is `/cluster`. Runs on one system work as they did, and the main entry, `/testkit` and the adapters load no cluster code, which `test/package.test.ts` checks. The Troupe peer range rises, which breaks an install on an older Troupe.

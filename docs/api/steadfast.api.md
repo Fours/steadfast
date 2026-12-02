@@ -259,6 +259,7 @@ export type RunEvent = {
     readonly startedAt: number;
     readonly limits?: RunLimits;
     readonly agentHash?: string;
+    readonly version?: string;
 } | {
     readonly type: 'modelResponded';
     readonly step: number;
@@ -480,6 +481,7 @@ export interface RunState {
     readonly treeUsage: Usage;
     readonly unfinished: readonly string[];
     readonly usage: Usage;
+    readonly version?: string;
 }
 
 // @public

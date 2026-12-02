@@ -140,7 +140,9 @@ const KEYS = new Set(['upTo']);
  * running elsewhere, and one that crashed. Snapshots are skipped, so the state is exact at any
  * `upTo`.
  * @throws TypeError at once for a bad `runId` or bad options.
- * @returns A promise that rejects with a RangeError when `upTo` is past the journal's end.
+ * @returns A promise that rejects with a RangeError when `upTo` is past the journal's end, and with
+ * an Error when the journal has an event this version doesn't know, such as one a newer version
+ * wrote, naming both versions (decision 0027).
  */
 export function readRun(
   agent: Agent,
@@ -213,6 +215,7 @@ async function read(agent: Agent, runId: string, upTo: number): Promise<RunTimel
  * that hears them as `journaled` progress. `events[i]` is the event at `seq` i + 1, and each `seq`
  * in the steps counts that way. Pure: it reads nothing but its arguments.
  * @throws TypeError at once for a bad `runId`, or when `events` isn't an array.
+ * @throws Error when an event is one this version doesn't know, as {@link readRun} rejects.
  */
 export function foldRun(agent: Agent, runId: string, events: readonly RunEvent[]): RunFold {
   if (typeof runId !== 'string' || runId === '') {

@@ -1,0 +1,182 @@
+{
+  "steadfast": "0.4.0",
+  "troupe": "1.4.0",
+  "run": {
+    "name": "cancelled",
+    "about": "Cancelled while a call waited for approval.",
+    "finished": true
+  },
+  "streams": {
+    "run-triage-cancelled": [
+      {
+        "seq": 1,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runStarted",
+          "agent": "triage",
+          "model": "scripted",
+          "input": "Checkout is returning 502s.",
+          "startedAt": 0,
+          "agentHash": "7f0ee618b8da7134",
+          "version": "0.4.0"
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 1,
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_page",
+                "name": "page_oncall",
+                "input": {
+                  "team": "payments"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_page",
+                    "name": "page_oncall",
+                    "input": {
+                      "team": "payments"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.approval"
+        ],
+        "event": {
+          "type": "approvalRequested",
+          "runId": "cancelled",
+          "step": 1,
+          "callId": "call_page",
+          "tool": "page_oncall",
+          "input": {
+            "team": "payments"
+          },
+          "requestedAt": 0
+        }
+      },
+      {
+        "seq": 4,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runFinished",
+          "outcome": "cancelled",
+          "text": "Cancelled: The incident was resolved."
+        }
+      }
+    ]
+  },
+  "snapshots": {},
+  "states": {
+    "run-triage-cancelled": {
+      "phase": "finished",
+      "input": "Checkout is returning 502s.",
+      "startedAt": 0,
+      "limits": {},
+      "transcript": [
+        {
+          "role": "user",
+          "text": "Checkout is returning 502s."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_page",
+                "name": "page_oncall",
+                "input": {
+                  "team": "payments"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_page",
+                    "name": "page_oncall",
+                    "input": {
+                      "team": "payments"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "step": 1,
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "treeUsage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "pending": {
+        "kind": "none"
+      },
+      "stepResults": [],
+      "approvals": {
+        "call_page": {
+          "status": "waiting",
+          "requestedAt": 0
+        }
+      },
+      "attempts": {},
+      "unfinished": [
+        "call_page"
+      ],
+      "version": "0.4.0",
+      "outcome": "cancelled",
+      "text": "Cancelled: The incident was resolved."
+    }
+  }
+}

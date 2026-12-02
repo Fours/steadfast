@@ -372,7 +372,11 @@ export function WriteUp() {
               check runs first, including the tests against the lowest Troupe the peer range allows,
               so the range is one somebody tested. Each entry point’s declarations must also match a
               committed report of the API’s shape, so a changed signature is a reviewed commit,
-              never an accident <Record id="0026" />.
+              never an accident <Record id="0026" />. And a journal outlives the version that wrote
+              it, so each release’s journals, finished and stopped mid-run, are committed, and every
+              later build must fold them and resume the unfinished ones to the end. A journal from a
+              newer version is refused, naming both versions, rather than resumed in the wrong place{' '}
+              <Record id="0027" />.
             </p>
           </section>
 

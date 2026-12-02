@@ -150,8 +150,8 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. The API report | Done | |
-| T2. Journals across versions | Not started | |
+| T1. The API report | Done | 45ca11c |
+| T2. Journals across versions | Done | |
 | T3. Audition, round one | Not started | |
 | T4. Mutation testing | Not started | |
 | T5. Splitting the complex functions | Not started | |
@@ -184,12 +184,12 @@ Write [0027](#decision-records).
 
 **Done when:**
 
-- [ ] The script records, from `dist/` or from a version on npm, every run "Journals across versions" lists
-- [ ] `readRun` folds every fixture to the state its version printed
-- [ ] Every unfinished run resumes on the current build at the step it was on and finishes, with no tool that isn't idempotent run again
-- [ ] A snapshot whose version isn't the reader's is skipped and the run folds from its events
-- [ ] A journal with an event type the fold doesn't know fails with an error naming the versions, and a test shows it
-- [ ] A new run's `runStarted` carries the version, and `test/version.test.ts` holds it to `package.json`'s
+- [x] The script records, from `dist/` or from a version on npm, every run "Journals across versions" lists
+- [x] `readRun` folds every fixture to the state its version printed
+- [x] Every unfinished run resumes on the current build at the step it was on and finishes, with no tool that isn't idempotent run again
+- [x] A snapshot whose version isn't the reader's is skipped and the run folds from its events
+- [x] A journal with an event type the fold doesn't know fails with an error naming the versions, and a test shows it
+- [x] A new run's `runStarted` carries the version, and `test/version.test.ts` holds it to `package.json`'s
 
 ### T3. Audition, round one
 

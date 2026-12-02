@@ -12,6 +12,7 @@ import {
 } from '@kylewillett/troupe/persistence';
 import { checkLimits, type Agent, type RunOptions } from '../agent.js';
 import { isPlanted } from '../internal/plants.js';
+import { VERSION } from '../version.js';
 import { modelCall, retryAfterOf } from '../steps/model-call.js';
 import { mayHaveRun, toolCall } from '../steps/tool-call.js';
 import {
@@ -93,7 +94,7 @@ export const RUN_BACKOFF = supervise.restartWithBackoff({
  */
 export const RUN_TAG = 'steadfast.run';
 /** Snapshot every this many events. Bump the version whenever `RunState` changes shape. */
-const SNAPSHOTS = { every: 100, version: 4 } as const;
+export const SNAPSHOTS = { every: 100, version: 5 } as const;
 /** What the model is told about a tool call that wasn't safe to run again (decision 0003). */
 export const INTERRUPTED = mayHaveRun('The tool was interrupted');
 /** The key of the run's deadline timer. Each call waiting for approval has one of its own. */
@@ -624,6 +625,7 @@ export function runActor(
     startedAt: agent.clock(),
     ...(from.limits === undefined ? {} : { limits: { ...from.limits } satisfies RunLimits }),
     agentHash: agentHash(agent),
+    version: VERSION,
   });
 
   const onCommand = (state: RunState, msg: RunMsg, ctx: Ctx): Effect<RunEvent, RunState> => {

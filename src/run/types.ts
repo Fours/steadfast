@@ -60,6 +60,11 @@ export type RunEvent =
        * before milestone 4.
        */
       readonly agentHash?: string;
+      /**
+       * The Steadfast version that started the run, so a reader can say which version wrote the
+       * journal (decision 0027). Missing in a journal from before 1.0.
+       */
+      readonly version?: string;
     }
   | { readonly type: 'modelResponded'; readonly step: number; readonly response: ModelResponse }
   | {
@@ -167,6 +172,11 @@ export interface RunState {
   readonly input: string;
   /** When the run started, in ms on the agent's clock. */
   readonly startedAt: number;
+  /**
+   * The Steadfast version that started the run, from `runStarted`. Missing in a journal from
+   * before 1.0.
+   */
+  readonly version?: string;
   /** What the model sees: the input, each response, and each batch of tool results. */
   readonly transcript: readonly Turn[];
   /** The limits the run started with: `{}` for none. */

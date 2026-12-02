@@ -4,6 +4,7 @@
 import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { agentHash } from '../../src/evals/index.ts';
+import { VERSION } from '../../src/version.ts';
 import type { JsonValue, RunEvent } from '../../src/index.ts';
 import { openaiModel } from '../../src/openai/index.ts';
 import {
@@ -71,6 +72,7 @@ describe('a run on openaiModel', () => {
         input: INPUT,
         startedAt: 1_700,
         agentHash: agentHash(a),
+        version: VERSION,
       },
       {
         type: 'modelResponded',

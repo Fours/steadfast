@@ -32,6 +32,7 @@ export const RECORDS = {
   '0024': '0024-what-failover-costs-measured-with-real-processes-on-postgres',
   '0025': '0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal',
   '0026': '0026-the-api-is-a-committed-report',
+  '0027': '0027-each-releases-journals-are-fixtures',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

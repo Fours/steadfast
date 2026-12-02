@@ -1,0 +1,276 @@
+{
+  "steadfast": "0.4.0",
+  "troupe": "1.4.0",
+  "run": {
+    "name": "failed-attempts",
+    "about": "A failed model attempt and a failed tool attempt, each retried, then an answer.",
+    "finished": true
+  },
+  "streams": {
+    "run-triage-failed-attempts": [
+      {
+        "seq": 1,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runStarted",
+          "agent": "triage",
+          "model": "scripted",
+          "input": "Checkout is returning 502s.",
+          "startedAt": 0,
+          "agentHash": "7f0ee618b8da7134",
+          "version": "0.4.0"
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "attemptFailed",
+          "step": 1,
+          "target": {
+            "kind": "model"
+          },
+          "error": {
+            "message": "Overloaded (529)"
+          },
+          "failedAt": 0
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 1125,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 1,
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 4,
+        "timestamp": 1125,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "attemptFailed",
+          "step": 1,
+          "target": {
+            "kind": "tool",
+            "callId": "call_log"
+          },
+          "error": {
+            "message": "The log service was busy."
+          },
+          "failedAt": 1125
+        }
+      },
+      {
+        "seq": 5,
+        "timestamp": 2126,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "toolFinished",
+          "step": 1,
+          "callId": "call_log",
+          "result": {
+            "ok": true,
+            "output": {
+              "lines": [
+                "502 from upstream"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "seq": 6,
+        "timestamp": 2126,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 2,
+          "response": {
+            "stop": "endTurn",
+            "text": "A bad deploy of checkout.",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "endTurn",
+                "text": "A bad deploy of checkout.",
+                "toolCalls": []
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 7,
+        "timestamp": 2126,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runFinished",
+          "outcome": "completed",
+          "text": "A bad deploy of checkout."
+        }
+      }
+    ]
+  },
+  "snapshots": {},
+  "states": {
+    "run-triage-failed-attempts": {
+      "phase": "finished",
+      "input": "Checkout is returning 502s.",
+      "startedAt": 0,
+      "limits": {},
+      "transcript": [
+        {
+          "role": "user",
+          "text": "Checkout is returning 502s."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "toolResults",
+          "results": [
+            {
+              "callId": "call_log",
+              "result": {
+                "ok": true,
+                "output": {
+                  "lines": [
+                    "502 from upstream"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "endTurn",
+            "text": "A bad deploy of checkout.",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "endTurn",
+                "text": "A bad deploy of checkout.",
+                "toolCalls": []
+              }
+            }
+          }
+        }
+      ],
+      "step": 2,
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "treeUsage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "pending": {
+        "kind": "none"
+      },
+      "stepResults": [],
+      "approvals": {},
+      "attempts": {
+        "1:model": 1,
+        "1:tool:call_log": 1
+      },
+      "unfinished": [],
+      "version": "0.4.0",
+      "outcome": "completed",
+      "text": "A bad deploy of checkout."
+    }
+  }
+}

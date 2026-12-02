@@ -129,7 +129,8 @@
             "model": "scripted",
             "input": "Checkout is returning 502s. Find the cause, and page the team that owns it.",
             "startedAt": 0,
-            "agentHash": "63931fd9abf96d3d"
+            "agentHash": "63931fd9abf96d3d",
+            "version": "0.4.0"
           }
         },
         {
@@ -464,7 +465,8 @@
               "maxTokens": 197158,
               "depthLeft": 2
             },
-            "agentHash": "839355e4d893915b"
+            "agentHash": "839355e4d893915b",
+            "version": "0.4.0"
           }
         },
         {

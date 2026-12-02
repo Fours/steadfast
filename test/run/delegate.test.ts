@@ -10,6 +10,7 @@ import {
 import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentHash } from '../../src/evals/index.ts';
+import { VERSION } from '../../src/version.ts';
 import {
   agent,
   delegate,
@@ -153,6 +154,7 @@ describe('delegation', () => {
         startedAt: 0,
         limits: { depthLeft: 2 },
         agentHash: agentHash(a),
+        version: VERSION,
       },
       {
         type: 'modelResponded',

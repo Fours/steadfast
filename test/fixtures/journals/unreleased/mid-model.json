@@ -1,0 +1,178 @@
+{
+  "steadfast": "0.4.0",
+  "troupe": "1.4.0",
+  "run": {
+    "name": "mid-model",
+    "about": "Stopped while the model was asked for step 2, after a tool call.",
+    "finished": false
+  },
+  "streams": {
+    "run-triage-mid-model": [
+      {
+        "seq": 1,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runStarted",
+          "agent": "triage",
+          "model": "scripted",
+          "input": "Checkout is returning 502s.",
+          "startedAt": 0,
+          "agentHash": "7f0ee618b8da7134",
+          "version": "0.4.0"
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 1,
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "toolFinished",
+          "step": 1,
+          "callId": "call_log",
+          "result": {
+            "ok": true,
+            "output": {
+              "tool": "read_log",
+              "input": {
+                "service": "checkout"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "snapshots": {},
+  "states": {
+    "run-triage-mid-model": {
+      "phase": "running",
+      "input": "Checkout is returning 502s.",
+      "startedAt": 0,
+      "limits": {},
+      "transcript": [
+        {
+          "role": "user",
+          "text": "Checkout is returning 502s."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "toolResults",
+          "results": [
+            {
+              "callId": "call_log",
+              "result": {
+                "ok": true,
+                "output": {
+                  "tool": "read_log",
+                  "input": {
+                    "service": "checkout"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "step": 1,
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "treeUsage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "pending": {
+        "kind": "model"
+      },
+      "stepResults": [],
+      "approvals": {},
+      "attempts": {},
+      "unfinished": [],
+      "version": "0.4.0"
+    }
+  }
+}

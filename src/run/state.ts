@@ -3,6 +3,7 @@
 // mutates them, and never throws for an event it has accepted (Troupe's 0012).
 
 import type { ModelResponse, StopReason, ToolResult, Turn, Usage } from '../model.js';
+import { VERSION } from '../version.js';
 import { attemptKey, type Outcome, type RunEvent, type RunState } from './types.js';
 
 const initial: RunState = {
@@ -86,6 +87,7 @@ export function onEvent(state: RunState, event: RunEvent): RunState {
         phase: 'running',
         input: event.input,
         startedAt: event.startedAt,
+        ...(event.version === undefined ? {} : { version: event.version }),
         // A journal from before limits existed has none.
         limits: event.limits ?? {},
         transcript: [{ role: 'user', text: event.input }],
@@ -150,7 +152,26 @@ export function onEvent(state: RunState, event: RunEvent): RunState {
         outcome: event.outcome,
         text: event.text,
       };
+    default:
+      // An event this version has never accepted, so throwing breaks no promise (Troupe's 0012).
+      // Skipping it would resume the run in the wrong place, so the fold refuses (decision 0027).
+      throw new Error(unknownEvent(state, event));
   }
+}
+
+/** Why the fold refuses `event`: what it is, and which versions wrote and read it. */
+function unknownEvent(state: RunState, event: never): string {
+  // The journal is JSON from outside this version, so the event can be anything at all.
+  const raw: unknown = event;
+  const type = typeof raw === 'object' && raw !== null && 'type' in raw ? raw.type : undefined;
+  const what = typeof type === 'string' ? `an event of type "${type}"` : 'an event with no type';
+  const writer =
+    state.version === undefined ? "a version that didn't record one" : `Steadfast ${state.version}`;
+  return (
+    `Steadfast ${VERSION} can't fold this run's journal: it has ${what}, which ${VERSION} ` +
+    `doesn't know, in a run started by ${writer}. A journal from a newer version can't be read ` +
+    `by an older one.`
+  );
 }
 
 function toolFinished(state: RunState, callId: string, result: ToolResult): RunState {
