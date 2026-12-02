@@ -33,8 +33,17 @@
       "@kylewillett/steadfast/cluster": ["./src/cluster/index.ts"]
     }
   },
-  "include": ["src", "test", "examples", "scripts", "*.config.ts", "demo/vite.config.ts"],
+  "include": [
+    "src",
+    "test",
+    "examples",
+    "scripts",
+    "audition",
+    "*.config.ts",
+    "demo/vite.config.ts"
+  ],
   // Node's types already declare these globals, and skipLibCheck would hide any clash, so the
-  // editor and tests see only Node's. The build config puts the file back.
-  "exclude": ["src/globals.d.ts"]
+  // editor and tests see only Node's. The build config puts the file back. audition/runs/ holds
+  // agents' solutions, never ours (0030).
+  "exclude": ["src/globals.d.ts", "audition/runs"]
 }

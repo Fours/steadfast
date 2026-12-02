@@ -89,7 +89,8 @@
     "deploy": "bash scripts/deploy.sh",
     "check:package": "node scripts/check-pack.ts && node scripts/api.ts --check && publint && attw --pack --profile esm-only",
     "smoke": "scripts/smoke.sh",
-    "api": "npm run build && node scripts/api.ts"
+    "api": "npm run build && node scripts/api.ts",
+    "audition": "node scripts/audition.ts"
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

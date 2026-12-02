@@ -5,5 +5,7 @@ package-lock.json
 *.md
 test-results
 playwright-report
+# Audition's runs: agents' solutions, as they wrote them (0030).
+audition/runs
 # Journals as a release's build wrote them, never changed (decision 0027).
 test/fixtures/journals

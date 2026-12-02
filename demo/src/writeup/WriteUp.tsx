@@ -378,6 +378,13 @@ export function WriteUp() {
               newer version is refused, naming both versions, rather than resumed in the wrong place{' '}
               <Record id="0027" />.
             </p>
+            <p>
+              Most people will try Steadfast through a coding agent, so agents with nothing but the
+              npm package try six real tasks, each checked by a test they never see, and what they
+              get wrong is fixed where they went wrong <Record id="0030" />. The first round, on
+              0.4.0, found that agents got the runtime’s ideas right and how to test them wrong, and
+              that one of them had found a tool that isn’t idempotent running twice.
+            </p>
           </section>
 
           <section id="others" aria-labelledby="others-h">

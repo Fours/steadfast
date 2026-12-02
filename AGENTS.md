@@ -40,6 +40,7 @@ npm run check:package   # the tarball's files, the API reports, publint and attw
 npm run api         # builds, then rewrites the API reports in docs/api/ (0026)
 npm run journals:record   # builds, then records the journal fixtures into test/fixtures/journals/unreleased/ (0027)
 npm run smoke -- <version or .tgz>   # the README's quick start, on Node 22, 24 and 26, in Docker
+npm run audition -- --round 1   # agents with only the package try audition/tasks/; spends tokens, never in CI (0030)
 npm run demo:dev    # the demo site on Vite
 npm run test:e2e    # builds the demo, then Playwright in Chromium
 npm run deploy      # the demo site to steadfast.kylewillett.com; needs AWS, see DEPLOY.md

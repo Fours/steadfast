@@ -10,5 +10,7 @@ coverage/
 # Playwright (npm run test:e2e).
 test-results/
 playwright-report/
+# Audition's runs: agents' transcripts and solutions, and the packages they ran on (0030).
+audition/runs/
 # Claude Code's local config, such as its preview's launch.json.
 .claude/

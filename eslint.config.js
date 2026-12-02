@@ -20,6 +20,8 @@ export default tseslint.config(
       'test-results/',
       'playwright-report/',
       'src/globals.d.ts',
+      // Audition's runs: agents' transcripts and solutions, never ours (0030).
+      'audition/runs/',
     ],
   },
   js.configs.recommended,
