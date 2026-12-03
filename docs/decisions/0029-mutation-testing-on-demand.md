@@ -1,6 +1,6 @@
 # 0029. Mutation testing covers the run's fold and the invariants, and runs on demand, not on every push
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-03
 - **Milestone:** 6
 
@@ -107,7 +107,7 @@ Before is the first run, before any test was added ([raw data](data/0029-mutatio
 
 **No bugs found.** Unlike Troupe's run, every survivor was a missing test or an equivalent mutant. Nothing in `src/` changed.
 
-**The workflow, on demand:** to be run once after the commit that adds it, with its result here.
+**The workflow, on demand:** its first run ([47143598480](https://github.com/Fours/steadfast/actions/runs/47143598480)), on GitHub's `ubuntu-latest` with Node 24 and two test runners, scored the same as the recorded run on every file, with the same survivors. It took 101 s for the fold and 779 s for the invariants: 15 minutes in all, inside the job's 60.
 
 ## Consequences
 

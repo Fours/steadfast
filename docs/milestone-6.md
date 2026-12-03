@@ -153,7 +153,7 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | T1. The API report | Done | 45ca11c |
 | T2. Journals across versions | Done | 9cb6988 |
 | T3. Audition, round one | Done | 912ae9d |
-| T4. Mutation testing | In progress | |
+| T4. Mutation testing | Done | 6e8604e |
 | T5. Splitting the complex functions | Not started | |
 | T6. The review, and what 1.0 promises | Not started | |
 | T7. The fixes, the guide for agents, and round two | Not started | |
@@ -217,7 +217,7 @@ Write [0029](#decision-records).
 - [x] `npm run mutate` runs both targets and prints a score per file
 - [x] Every surviving mutant is killed by a new or stronger test, or listed in 0029 as equivalent, with why
 - [x] The final run's scores are in `docs/decisions/data/`, and 0029's Evidence has the scores before and after
-- [ ] The job runs in CI on demand, and passed once
+- [x] The job runs in CI on demand, and passed once
 
 ### T5. Splitting the complex functions
 
