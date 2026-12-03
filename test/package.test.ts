@@ -2,6 +2,7 @@
 // them in dist/. A name added to or dropped from the public API fails here, so every change to it
 // is a decision. Nothing was removed in the review: see the milestone 3 spec's notes from T5.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ENTRY_POINTS as LISTED, type EntryPoint } from '../scripts/entry-points.ts';
 import { exportsOf, program, root } from './helpers/exports.js';
@@ -265,6 +266,23 @@ function loadedBy(specifier: string): string[] {
 describe('the export lists', () => {
   it('cover exactly the entry points the API reports are built from', () => {
     expect(sorted(Object.values(SUBPATHS))).toEqual(sorted(LISTED.map((e) => e.subpath)));
+  });
+});
+
+describe('the record of what 1.0 promises', () => {
+  // 0028's review table: one row per entry point, with the number of names its list has, so the
+  // record can't fall behind the lists 1.0 promises.
+  it('names every entry point with as many names as its list has', () => {
+    const record = readFileSync(`${root}docs/decisions/0028-what-1-0-promises.md`, 'utf8');
+    const rows = [...record.matchAll(/^\| `([./a-z]+)` \| (\d+) \|/gm)].map((m) => [
+      m[1] === '.' ? '.' : `.${String(m[1])}`,
+      Number(m[2]),
+    ]);
+    const expected = ENTRIES.map((entry) => [
+      SUBPATHS[entry],
+      EXPECTED[entry].values.length + EXPECTED[entry].types.length,
+    ]);
+    expect(rows).toEqual(expected);
   });
 });
 

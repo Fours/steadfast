@@ -114,7 +114,16 @@ function toMessage(turn: Turn): AnthropicMessageParam {
             : { type: 'tool_result', tool_use_id: callId, content: result.error, is_error: true },
         ),
       };
+    default:
+      // A minor version can add roles (decision 0028), and adds them here in the same release.
+      return fail(`a turn of a role this adapter doesn't know: ${roleOf(turn)}`);
   }
+}
+
+/** The role of a turn the switch above doesn't know, for its error. */
+function roleOf(turn: never): string {
+  const raw: unknown = turn;
+  return typeof raw === 'object' && raw !== null && 'role' in raw ? String(raw.role) : 'none';
 }
 
 /** A Steadfast request as Messages API params. */

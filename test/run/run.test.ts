@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { agentHash } from '../../src/evals/index.ts';
 import { VERSION } from '../../src/version.ts';
 import type { JsonValue, ModelResponse, RunEvent, Turn } from '../../src/index.ts';
+import { atStep } from '../../src/testkit/responses.ts';
 import {
   callTool,
   callTools,
@@ -115,7 +116,7 @@ describe('a run', () => {
     expect(started).toEqual(['read_log', 'query_metrics', 'page_oncall']);
     expect((await statusOf(kit, ref)).pending).toEqual({
       kind: 'tools',
-      callIds: ['read_log_1', 'query_metrics_1', 'page_oncall_1'],
+      callIds: ['read_log_1_1', 'query_metrics_1_1', 'page_oncall_1_1'],
     });
 
     // They finish in the reverse order.
@@ -130,19 +131,19 @@ describe('a run', () => {
       {
         type: 'toolFinished',
         step: 1,
-        callId: 'page_oncall_1',
+        callId: 'page_oncall_1_1',
         result: { ok: true, output: { from: 'page_oncall' } },
       },
       {
         type: 'toolFinished',
         step: 1,
-        callId: 'query_metrics_1',
+        callId: 'query_metrics_1_1',
         result: { ok: true, output: { from: 'query_metrics' } },
       },
       {
         type: 'toolFinished',
         step: 1,
-        callId: 'read_log_1',
+        callId: 'read_log_1_1',
         result: { ok: true, output: { from: 'read_log' } },
       },
     ]);
@@ -150,7 +151,7 @@ describe('a run', () => {
     expect(model.requests[1]?.transcript.at(-1)).toEqual<Turn>({
       role: 'toolResults',
       results: names.map((n) => ({
-        callId: `${n}_1`,
+        callId: `${n}_1_1`,
         result: { ok: true, output: { from: n } },
       })),
     });
@@ -178,9 +179,9 @@ describe('a run', () => {
       await kit.settle();
 
       expect(pay.calls.map((c) => c.ctx.idempotencyKey)).toEqual([
-        `${RUN_ID}:1:pay_1`,
-        `${RUN_ID}:1:pay_2`,
-        `${RUN_ID}:1:pay_3`,
+        `${RUN_ID}:1:pay_1_1`,
+        `${RUN_ID}:1:pay_1_2`,
+        `${RUN_ID}:1:pay_1_3`,
       ]);
       const events = await journalOf(recorded.persistence, a);
       expect(events.filter((e) => e.type === 'toolFinished')).toHaveLength(3);
@@ -238,8 +239,10 @@ describe('a run', () => {
         const turn = assistant?.[i];
         expect(turn?.role).toBe('assistant');
         if (turn?.role !== 'assistant') continue;
-        expect(turn.response.raw).toEqual(script[i]?.raw);
-        expect(turn.response).toEqual(script[i]);
+        // As the script built it, with its default call ids given the step it answered.
+        const answered = atStep(script[i] as ModelResponse, i + 1);
+        expect(turn.response.raw).toEqual(answered.raw);
+        expect(turn.response).toEqual(answered);
       }
     });
 
@@ -297,7 +300,7 @@ describe('a run', () => {
         step: 1,
         usage: usage(100, 10),
         treeUsage: usage(100, 10),
-        pending: { kind: 'tools', callIds: ['read_log_1'] },
+        pending: { kind: 'tools', callIds: ['read_log_1_1'] },
         approvals: [],
         subRuns: [],
       });
@@ -461,7 +464,7 @@ describe('a run', () => {
       role: 'toolResults',
       results: [
         {
-          callId: 'restart_pod_1',
+          callId: 'restart_pod_1_1',
           result: {
             ok: false,
             error: 'There is no tool named "restart_pod". The tools are: read_log, query_metrics.',

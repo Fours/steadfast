@@ -1,6 +1,6 @@
 {
   "steadfast": "0.4.1",
-  "troupe": "1.4.0",
+  "troupe": "1.5.0",
   "run": {
     "name": "tree",
     "about": "A delegation to a sub-agent, which called a tool and answered.",

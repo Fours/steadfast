@@ -285,6 +285,7 @@ Each request carries the `runId` and `callId` a decision needs.
 `{ type: 'cancel', reason }` finishes a run with `cancelled`, and every run under it too. Each one journals its own `runFinished`, so no sub-run's journal is left open ([0008](docs/decisions/0008-cancellation-is-journaled-in-every-run.md)).
 
 - **It cascades by message.** A run that finishes for any reason stops its tool calls, and tells each live sub-run `cancel`, with the reason `The parent run finished: <outcome>`. It reports once its whole tree has closed.
+- **What the tree spent still counts.** Each closing sub-run's report is journaled after the run's `runFinished`, as `subRunClosed`, with its whole tree's usage, so the run's `treeUsage` counts it. One that hasn't reported within 30 s isn't counted, and the run reports without it ([0028](docs/decisions/0028-what-1-0-promises.md)). Look for a run's `runFinished` rather than taking its last event.
 - **A crash halfway through can't leave a sub-run open.** A finished run that's spawned again closes any sub-run its journal says was still working.
 - **`cancel` can target a sub-run** with a `runId`, forwarded as `decide` is. The sub-run finishes `cancelled`, and its parent's model sees that as the delegation's error result, and carries on.
 - Cancelling ends pending approvals with the run: a decision that arrives afterwards replies `notWaiting`.
@@ -433,7 +434,7 @@ await kit.advance(5_000); // past the 429's backoff
 reporter.expectMessage((report) => report.outcome === 'completed');
 ```
 
-- `scriptedModel(script)` answers each call with the next entry, a response or a function of the request, and records every request. It streams each response's text a word at a time, with no delay. A call past the end fails the run, so a test notices.
+- `scriptedModel(script)` answers each call with the next entry, a response or a function of the request, and records every request. It streams each response's text a word at a time, with no delay. A call past the end fails the run, so a test notices. `callTool` and `callTools` build its responses: a call's id defaults to `<name>_<step>_<n>`, with the step it's answered at, so it's unique in the run. Give `id` to name one in a test.
 - `faultyModel(inner, faults)` fails chosen steps' first attempts with chosen errors: `rateLimited`, `overloaded`, `timedOut` and `badRequest`.
 - Pass the kit's scheduler as the agent's `clock`, so deadlines run on virtual time too. The same seed gives the same run.
 

@@ -2,6 +2,16 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version can break the API, and the API will move in milestones 4 and 5. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
+## Unreleased
+
+The review before 1.0 ([0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md)), which says what 1.0 promises: the names each entry point exports, the journal, the unions a minor version can add to, and a replay line within its version. Nothing was removed or renamed. Two questions carried from earlier milestones change what a run or a test does, so they're settled now.
+
+- **A cancelled sub-run's usage reaches its parent.** When a run finishes with sub-runs still working, it cancels them, and now journals each one's report as a new event, `subRunClosed`, with the usage of the sub-run's whole tree, after its own `runFinished`. The run's `treeUsage`, in `readRun` and in its report, counts what the tree spent. A sub-run that doesn't report within the closing timeout isn't counted. Before, the parent's journal had ended, and that usage was lost. A run's journal can now end with `subRunClosed` events, so code that reads a run's ending should look for `runFinished` rather than the last event.
+- **A scripted call's default id has its step in it.** `callTool` and `callTools` default an id to `<name>_<step>_<n>`, filled in by `scriptedModel` from the step it answers, so a run that calls one tool in two steps has two ids, as a provider's would, and its recording passes `stableIdempotencyKeys`. A response built by `callTool` still has `<name>_<n>` until a scripted model serves it. Ids given with `id` are kept.
+- **Open unions.** `RunEvent`, `RunProgress`, `RunMsg`, `StopReason`, `Turn`, the reasons of `StartReply`, `CancelReply` and `DecideReply`, and `/evals`' `Divergence`, `CaseOutcome`, `StepFault`, `ReplayAssumption` and invariant names say in their TSDoc that a minor version can add to them, so a `switch` over one needs a `default`. `Outcome` stays closed. Steadfast's own switches have defaults: a follower and a run's watchers skip a progress type they don't know, as a cluster in a rolling deploy needs, and each adapter refuses a turn of a role it doesn't know.
+- **A replay line carries Steadfast's version** beside Troupe's, through Troupe 1.5.0's scenario version, so one from another version that doesn't reproduce names both. Lines from before carry none, and still run. **Troupe** `^1.5.0` is the peer range.
+- TSDoc that dated journals "before milestone 4" says "before 0.2.0", and `RunMsg`'s names every message for callers.
+
 ## 0.4.1 (2026-12-03)
 
 A fix for a tool that isn't idempotent running twice, which every release from 0.1.0 to 0.4.0 has. Upgrade if an agent has a tool that isn't idempotent and a model that asks for several calls at once. It also carries the first of milestone 6, which adds to journals and to `RunState` and removes nothing: a 0.4.0 still folds what 0.4.1 writes, and the API report for each entry point is in [docs/api](https://github.com/Fours/steadfast/tree/main/docs/api).

@@ -107,6 +107,37 @@ describe('responses', () => {
     ]);
   });
 
+  it('gives default ids the step it answers at, and keeps ids given by hand', async () => {
+    const built = callTools([
+      { name: 'read_log', input: { service: 'checkout' } },
+      { name: 'query_metrics', input: { metric: 'errors' }, id: 'toolu_01' },
+      { name: 'read_log', input: { service: 'payments' } },
+    ]);
+    const model = scriptedModel([built, built, built]);
+    const at3 = await model.call(request('a'), { signal, step: 3 });
+    expect(at3.toolCalls.map((c) => c.id)).toEqual(['read_log_3_1', 'toolu_01', 'read_log_3_2']);
+    expect(at3.raw).toEqual({
+      scripted: { stop: 'toolUse', text: '', toolCalls: at3.toolCalls },
+    });
+    // Called directly, with no step, it answers as it was built.
+    expect(await model.call(request('b'), { signal })).toBe(built);
+    // A response with no default ids is the one built.
+    const given = callTool('read_log', null, { id: 'toolu_02' });
+    expect(await scriptedModel([given]).call(request('c'), { signal, step: 2 })).toBe(given);
+    expect(built.toolCalls.map((c) => c.id)).toEqual(['read_log_1', 'toolu_01', 'read_log_2']);
+  });
+
+  it('fails a step, not retryably, when a default id is one given by hand', async () => {
+    const response = callTools([
+      { name: 'read_log', input: 1 },
+      { name: 'read_log', input: 2, id: 'read_log_4_1' },
+    ]);
+    const call = scriptedModel([response]).call(request('a'), { signal, step: 4 });
+    await expect(call).rejects.toThrow(ModelError);
+    await expect(call).rejects.toMatchObject({ retryable: false });
+    await expect(call).rejects.toThrow(/at step 4 is one given by hand/);
+  });
+
   it('callTools throws on no calls and on duplicate ids', () => {
     expect(() => callTools([])).toThrow(RangeError);
     expect(() =>

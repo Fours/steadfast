@@ -977,11 +977,20 @@ export function runActor(
     const call = subRunsOf(state).find((r) => r.runId === msg.runId);
     if (call === undefined) return ctx.none();
     if (state.phase === 'finished') {
-      // One the run is closing. It reports once its own tree has closed, so it can be stopped
-      // now, and the run hears when it has terminated.
-      const child = ctx.child(call.childName);
-      if (child !== undefined) ctx.stop(child);
-      return ctx.none();
+      // One the run is closing. Its tree's usage is journaled, so the run's own counts what the
+      // tree spent before it was cancelled (decision 0028). It reports once its own tree has
+      // closed, so it can be stopped once that's written, and the run hears when it has
+      // terminated.
+      const closedSub: RunEvent = {
+        type: 'subRunClosed',
+        callId: call.callId,
+        runId: msg.runId,
+        usage: msg.treeUsage,
+      };
+      return persist(ctx, closedSub).thenRun(() => {
+        const child = ctx.child(call.childName);
+        if (child !== undefined) ctx.stop(child);
+      });
     }
     const done: RunEvent = {
       type: 'toolFinished',

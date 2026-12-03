@@ -36,7 +36,7 @@ Line numbers are those of the run after milestone 6's T5 split the complex funct
 | Line | Mutant | Why no input tells it apart |
 | --- | --- | --- |
 | `state.ts` 66 | `case 'toolUse'`'s `return` removed, in `outcomeOf` | It falls through to `case 'paused'`, which returns `'failed'` as well. |
-| `state.ts` 222 | `: []` → `['Stryker was here']`, in `inCallOrder` | Unreachable: while tools are pending, the last turn is the response that called them. And an order holding no call id sorts the same as an empty one, since `indexOf` is -1 for every result. |
+| `state.ts` 237 | `: []` → `['Stryker was here']`, in `inCallOrder` | Unreachable: while tools are pending, the last turn is the response that called them. And an order holding no call id sorts the same as an empty one, since `indexOf` is -1 for every result. |
 | `budget.ts` 115 | `budget.deadlineMs !== undefined` → `true`, in `deadlinePassed` | Without a deadline of its own, `own` is `undefined`, so the comparison after it is false unless the limit is `undefined` too, and a run whose deadline passed has one or the other. |
 | `budget.ts` 116 | `limits.deadlineAt === undefined` → `false`, in `deadlinePassed` | With no limit, `deadlineOf` is the run's own deadline, so the comparison after it is true anyway. |
 | `approvals.ts` 77 | `typeof input !== 'object'` → `false`, in `hasTask` | A string, number or boolean has no `task` property, so the check after it is false for them anyway. |
@@ -110,6 +110,8 @@ Before is the first run, before any test was added ([raw data](data/0029-mutatio
 **The workflow, on demand:** its first run ([47143598480](https://github.com/Fours/steadfast/actions/runs/47143598480)), on GitHub's `ubuntu-latest` with Node 24 and two test runners, scored the same as the recorded run on every file, with the same survivors. It took 101 s for the fold and 779 s for the invariants: 15 minutes in all, inside the job's 60.
 
 **After T5's split (2026-12-03):** milestone 6's T5 split the fold's `onEvent` into a function per event, `budgetViolations` into a step per limit, and `drainsCleanly`'s `check` into named steps, under lint's complexity limit of 15, and the run was redone ([raw data](data/0029-mutation-2026-12-03-after-t5.json)). The fold scored 97.44%: 191 killed, 4 survived and 1 with no coverage, in 32 s. The invariants scored 97.46%: 723 killed, 7 timed out, 13 survived and 6 with no coverage, in 166 s. Both are above T4's, and above their floors. The survivors are the same 5 and 19 mutants as before, one for one, at the lines the tables above now give.
+
+**After T6 (2026-12-03):** milestone 6's T6 added `subRunClosed` to the fold. The fold scored 97.54%: 199 killed, 4 survived and 1 with no coverage. The invariants, whose code T6 didn't change but whose tests gained cases they don't know, scored 97.46% again. The survivors are the same as before. One new survivor, the fold's check that a run had finished before it counted a closing sub-run, was a check nothing needed, since only `runFinished` fills the list of sub-runs being closed, so it was removed rather than listed as equivalent.
 
 ## Consequences
 

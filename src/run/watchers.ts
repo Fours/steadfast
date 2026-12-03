@@ -133,6 +133,10 @@ export function watchers(runId: string): ActorDef<WatchersMsg, WatchersState> {
         case 'close':
           ctx.stop();
           return state;
+        default:
+          // Progress of a type this version doesn't know: a minor version can add types
+          // (decision 0028), and only the ones above are passed on.
+          return state;
       }
     },
   });

@@ -58,7 +58,8 @@ export interface Usage {
 
 /**
  * Why the model stopped. `paused` is a turn the provider stopped to be resumed, such as
- * Anthropic's `pause_turn`: the run calls the model again with the transcript as it is.
+ * Anthropic's `pause_turn`: the run calls the model again with the transcript as it is. A minor
+ * version can add reasons, so a `switch` over one needs a `default` (decision 0028).
  */
 export type StopReason = 'endTurn' | 'toolUse' | 'maxOutputTokens' | 'refusal' | 'paused';
 
@@ -80,7 +81,9 @@ export interface ModelResponse {
 
 /**
  * One entry of the transcript: the run's input, a model response, or the results of every tool
- * call of one step, in call order. The transcript only grows: turns are never edited.
+ * call of one step, in call order. The transcript only grows: turns are never edited. A minor
+ * version can add roles, so a `switch` over `role`, as a model adapter has, needs a `default`
+ * (decision 0028).
  */
 export type Turn =
   | { readonly role: 'user'; readonly text: string }

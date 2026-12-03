@@ -41,7 +41,7 @@ export interface AgentSpec {
   /** Its `agentHash` (decision 0015). */
   readonly hash: string;
   /**
-   * Set when a run of the agent journaled no hash, from before milestone 4, or another hash, and
+   * Set when a run of the agent journaled no hash, from before 0.2.0, or another hash, and
    * `record` was told to take it anyway. The spec is then the agent as it was when it was
    * recorded, which may not be what its runs ran with.
    */

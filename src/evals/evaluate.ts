@@ -135,7 +135,10 @@ export interface LiveEvalOptions {
 /** How {@link evaluate} runs its cases. */
 export type EvaluateOptions = ReplayEvalOptions | LiveEvalOptions;
 
-/** How a case went, before it was scored. */
+/**
+ * How a case went, before it was scored. A minor version can add kinds, and fields to one, so a
+ * `switch` over `kind` needs a `default` (decision 0028).
+ */
 export type CaseOutcome =
   /** Its recording replayed to the end. */
   | { readonly kind: 'matched' }

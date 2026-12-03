@@ -1,6 +1,6 @@
 {
   "steadfast": "0.4.1",
-  "troupe": "1.4.0",
+  "troupe": "1.5.0",
   "run": {
     "name": "failed-attempts",
     "about": "A failed model attempt and a failed tool attempt, each retried, then an answer.",

@@ -40,7 +40,7 @@ export interface ReplayOptions {
   /**
    * Parts of a request that may differ from the recorded one, as if the model would answer the
    * same: what a change to a tool's body or a budget wants checked, when a description changed
-   * too. Default: none, so any difference stops the replay (open question 2).
+   * too. Default: none, so any difference stops the replay (decision 0016).
    */
   readonly assume?: readonly ReplayAssumption[];
 }

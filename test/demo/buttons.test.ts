@@ -141,10 +141,11 @@ describe('Cancel', () => {
     await until(demo.clock, () => finishedIn(events, runId));
 
     expect(events).toContainEqual({ type: 'finished', runId, outcome: 'cancelled' });
-    expect((await journalOf(demo, streams.triage)).at(-1)).toMatchObject({
-      type: 'runFinished',
-      outcome: 'cancelled',
-    });
+    // The analyst's report comes after the triage run's end, with what its tree used (0028).
+    expect((await journalOf(demo, streams.triage)).slice(-2)).toMatchObject([
+      { type: 'runFinished', outcome: 'cancelled' },
+      { type: 'subRunClosed' },
+    ]);
     expect((await journalOf(demo, streams.analyst)).at(-1)).toMatchObject({
       type: 'runFinished',
       outcome: 'cancelled',

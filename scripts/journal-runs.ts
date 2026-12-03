@@ -56,6 +56,12 @@ export const JOURNAL_RUNS: readonly JournalRun[] = [
     finished: false,
   },
   {
+    name: 'tree-cancelled',
+    about:
+      "Cancelled while the sub-run's model was asked for its step 2, so the root's end comes before the sub-run's report.",
+    finished: true,
+  },
+  {
     name: 'approval-pending',
     about: 'Stopped while a call waited for a person to approve it.',
     finished: false,

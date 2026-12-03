@@ -101,6 +101,8 @@ export function onEvent(state: RunState, event: RunEvent): RunState {
     }
     case 'runFinished':
       return runFinished(state, event);
+    case 'subRunClosed':
+      return subRunClosed(state, event);
     default:
       // An event this version has never accepted, so throwing breaks no promise (Troupe's 0012).
       // Skipping it would resume the run in the wrong place, so the fold refuses (decision 0027).
@@ -176,6 +178,19 @@ function runFinished(state: RunState, event: EventOf<'runFinished'>): RunState {
     unfinished: state.pending.kind === 'tools' ? state.pending.callIds : [],
     outcome: event.outcome,
     text: event.text,
+  };
+}
+
+function subRunClosed(state: RunState, event: EventOf<'subRunClosed'>): RunState {
+  // `unfinished` is filled only as `runFinished` folds, so this also covers a run that hasn't
+  // finished. The run only persists a report for a sub-run it's closing, so this is never true of
+  // a journaled event, and a no-op rather than a throw, as for a tool's result.
+  if (!state.unfinished.includes(event.callId)) return state;
+  return {
+    ...state,
+    // Closed, so a run spawned again doesn't close it a second time.
+    unfinished: state.unfinished.filter((id) => id !== event.callId),
+    treeUsage: addUsage(state.treeUsage, event.usage),
   };
 }
 

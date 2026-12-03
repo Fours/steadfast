@@ -130,6 +130,39 @@ describe('the fold, at its edges', () => {
     expect(onEvent(state, finished('z', { inputTokens: 100, outputTokens: 100 }))).toBe(state);
   });
 
+  describe('a closed sub-run’s report (0028)', () => {
+    const closed = (callId: string, inputTokens = 5): RunEvent => ({
+      type: 'subRunClosed',
+      callId,
+      runId: `r/1.0`,
+      usage: { inputTokens, outputTokens: 2, cacheReadTokens: 1 },
+    });
+    const cancelled: RunEvent = { type: 'runFinished', outcome: 'cancelled', text: 'Cancelled' };
+    const closing = () => fold([started, responded(1, [call('a'), call('b')]), cancelled]);
+
+    it('counts its usage in the tree’s, not the run’s, and stops closing it', () => {
+      const before = closing();
+      expect(before.unfinished).toEqual(['a', 'b']);
+      const after = onEvent(before, closed('b'));
+      expect(after.unfinished).toEqual(['a']);
+      expect(after.treeUsage).toEqual({ inputTokens: 6, outputTokens: 3, cacheReadTokens: 1 });
+      expect(after.usage).toEqual(before.usage);
+      expect(after.phase).toBe('finished');
+      expect(after.outcome).toBe('cancelled');
+      expect(onEvent(after, closed('a', 10)).unfinished).toEqual([]);
+    });
+
+    it('changes nothing for a call the run isn’t closing, or before it has finished', () => {
+      const state = closing();
+      expect(onEvent(state, closed('z'))).toBe(state);
+      const running = fold([started, responded(1, [call('a')])]);
+      expect(onEvent(running, closed('a'))).toBe(running);
+      // Once counted, a second report of the same sub-run counts nothing.
+      const once = onEvent(state, closed('a'));
+      expect(onEvent(once, closed('a'))).toBe(once);
+    });
+  });
+
   it('puts a later step’s results in its own calls’ order, whichever finished first', () => {
     const state = fold([
       started,

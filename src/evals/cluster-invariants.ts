@@ -33,7 +33,10 @@ import {
   type JournaledRun,
 } from './invariants.js';
 
-/** The invariants for a cluster's names, in the order they're checked, after milestone 4's. */
+/**
+ * The invariants for a cluster's names, in the order they're checked, after {@link INVARIANTS}'.
+ * A minor version can add invariants, so a `switch` over one needs a `default` (decision 0028).
+ */
 export const CLUSTER_INVARIANTS = Object.freeze([
   'oneLiveInstance',
   'reportsReach',
@@ -41,7 +44,7 @@ export const CLUSTER_INVARIANTS = Object.freeze([
   'drainsCleanly',
 ] as const);
 
-/** One of {@link CLUSTER_INVARIANTS}. */
+/** One of {@link CLUSTER_INVARIANTS}. A minor version can add names (decision 0028). */
 export type ClusterInvariant = (typeof CLUSTER_INVARIANTS)[number];
 
 /** The note the dispatcher makes as it starts a copy of the tree. */

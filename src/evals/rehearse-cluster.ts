@@ -24,6 +24,7 @@ import {
   recordedStart,
   type RecordedWorld,
 } from './rehearsal-world.js';
+import { VERSION } from '../version.js';
 
 /** The client that starts the runs and decides their approvals. */
 export const DISPATCHER = 'dispatcher';
@@ -66,6 +67,8 @@ export function clusterScenario(options: ClusterScenarioOptions): Scenario {
   });
   return scenario({
     nodes: hosts,
+    // A line is promised within one Steadfast version, so it carries this one (decision 0028).
+    version: VERSION,
     spares: [`node-${String(nodes + 1)}`],
     clients: [DISPATCHER],
     durationMs: quietFrom + finishWithinMs,

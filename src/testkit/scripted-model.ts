@@ -2,6 +2,7 @@
 
 import type { Model, ModelRequest, ModelResponse } from '../model.js';
 import { ModelError } from '../model.js';
+import { atStep } from './responses.js';
 
 /** One answer: a response, or a function of the request and the call's number, from 1. */
 export type ScriptEntry =
@@ -28,11 +29,21 @@ function wordsOf(text: string): string[] {
   return text.match(/\s*\S+\s*|\s+/g) ?? [];
 }
 
+/** `response` with its default call ids at `step`, or a `ModelError` if one collides. */
+function stepIds(response: ModelResponse, step: number): ModelResponse {
+  try {
+    return atStep(response, step);
+  } catch (error) {
+    throw new ModelError((error as Error).message, { retryable: false });
+  }
+}
+
 /**
  * A model that answers each call with the next entry of `script`. It streams each response's text
  * to `onText` a word at a time, with no delay, before it answers, so tests see streamed text on
  * virtual time. A call past the end throws a `ModelError` that isn't retryable, so a run
- * that calls the model more than expected ends `failed` and its test notices.
+ * that calls the model more than expected ends `failed` and its test notices. A tool call whose
+ * id a script left to its default is given the run's step, as `<name>_<step>_<n>`.
  */
 export function scriptedModel(
   script: readonly ScriptEntry[],
@@ -43,7 +54,7 @@ export function scriptedModel(
   return {
     name: options.name ?? 'scripted',
     requests,
-    async call(request, { onText }) {
+    async call(request, { onText, step }) {
       requests.push(request);
       const call = requests.length;
       const entry = entries[call - 1];
@@ -53,7 +64,9 @@ export function scriptedModel(
           { retryable: false },
         );
       }
-      const response = typeof entry === 'function' ? await entry(request, call) : entry;
+      const built = typeof entry === 'function' ? await entry(request, call) : entry;
+      // A call id left to its default takes the run's step, so it's unique within the run.
+      const response = step === undefined ? built : stepIds(built, step);
       if (onText !== undefined) for (const piece of wordsOf(response.text)) onText(piece);
       return response;
     },

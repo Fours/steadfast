@@ -23,6 +23,7 @@ import {
   type Agent,
   type Model,
   type ModelResponse,
+  type RunEvent,
   type RunProgress,
   type RunTimeline,
 } from '../../src/index.ts';
@@ -652,6 +653,50 @@ describe('createRunStore', () => {
     store.select(RUN_ID);
     expect(told).toBe(1);
     expect(store.view().selected?.run?.activity).toBe('starting');
+  });
+
+  // A minor version can add event and progress types (0028). The view skips a progress type it
+  // doesn't know, and shows a run up to an event of a type it doesn't know, saying why.
+  it('skips what a later version adds, and shows a run up to an event it doesn’t know', async () => {
+    const store = createRunStore({
+      agents: [a],
+      read: () => Promise.reject(new Error('no reads')),
+    });
+    store.add(a, RUN_ID);
+    const started: RunEvent = {
+      type: 'runStarted',
+      agent: a.name,
+      model: 'scripted',
+      input: INPUT,
+      startedAt: 0,
+    };
+    const newer = { type: 'contextCompacted', step: 1 } as unknown as RunEvent;
+    const finished: RunEvent = { type: 'runFinished', outcome: 'completed', text: 'Done.' };
+    store.progress({ type: 'resumed', runId: RUN_ID, seq: 0 });
+    store.progress({ type: 'journaled', runId: RUN_ID, seq: 1, event: started });
+    store.progress({ type: 'compacting', runId: RUN_ID } as unknown as RunProgress);
+    expect(store.view().runs[0]?.newer).toBeUndefined();
+    store.progress({ type: 'journaled', runId: RUN_ID, seq: 2, event: newer });
+    store.progress({ type: 'journaled', runId: RUN_ID, seq: 3, event: finished });
+    await store.idle();
+
+    const run = store.view().runs[0];
+    // Every event is listed, and the state is the fold of those before the one it doesn't know.
+    expect(run?.events.map((e) => e.event.type)).toEqual([
+      'runStarted',
+      'contextCompacted',
+      'runFinished',
+    ]);
+    expect(run?.state.phase).toBe('running');
+    expect(run?.error).toBeUndefined();
+    expect(run?.newer).toBe(
+      'Event 2 is of type "contextCompacted", which this view doesn\'t know, so it\'s from a later ' +
+        'version of Steadfast. The run is shown as of event 1.',
+    );
+    // Scrubbed past it, it's the same.
+    store.select(RUN_ID, 3);
+    await store.idle();
+    expect(store.view().selected?.run?.state.phase).toBe('running');
   });
 
   it('shows why a read failed, and doesn’t read the same gap again', async () => {

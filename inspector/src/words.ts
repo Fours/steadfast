@@ -152,5 +152,11 @@ export function changeOf(event: RunEvent, steps: readonly TimelineStep[]): Chang
       };
     case 'runFinished':
       return { words: OUTCOME_WORDS[event.outcome] };
+    case 'subRunClosed':
+      return { words: `A sub-run it stopped reported, having used ${tokensOf(event.usage)}` };
+    default:
+      // A later version can add events (decision 0028). The store never folds one it doesn't
+      // know, but a view can still be handed one.
+      return { words: 'Something this view doesn’t know about' };
   }
 }

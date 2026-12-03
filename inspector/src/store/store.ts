@@ -21,6 +21,45 @@ import {
   type RunView,
 } from './view.ts';
 
+/**
+ * Every type of event this version folds. A record, so a type added to `RunEvent` has to be added
+ * here too.
+ */
+const KNOWN: Readonly<Record<RunEvent['type'], true>> = {
+  runStarted: true,
+  modelResponded: true,
+  toolFinished: true,
+  attemptFailed: true,
+  approvalRequested: true,
+  approvalDecided: true,
+  runFinished: true,
+  subRunClosed: true,
+};
+
+/**
+ * How many of `events`' first `upTo` the fold can take: those before the first of a type this
+ * version doesn't know. A minor version can add types (decision 0028), and the fold refuses one it
+ * doesn't know (0027), so the view folds what comes before it and says why it stops there.
+ */
+function foldable(events: readonly (RunEvent | undefined)[], upTo: number): number {
+  for (let i = 0; i < upTo; i++) {
+    const event = events[i];
+    if (event === undefined || !Object.hasOwn(KNOWN, event.type)) return i;
+  }
+  return upTo;
+}
+
+/** What the view says of a run it shows only up to an event of a type it doesn't know. */
+function unknownNotice(run: Run): string | undefined {
+  const at = foldable(run.events, run.contiguous);
+  if (at === run.contiguous) return undefined;
+  const type = run.events[at]?.type ?? 'unknown';
+  return (
+    `Event ${String(at + 1)} is of type "${type}", which this view doesn't know, so it's from a ` +
+    `later version of Steadfast. The run is shown as of event ${String(at)}.`
+  );
+}
+
 /** What the store reads from and shows. */
 export interface RunStoreInputs {
   /** The agents whose runs it shows: roots, and every agent they delegate to. */
@@ -87,7 +126,7 @@ interface Run {
    * never asks twice with the same events. A new reason may: it's news the last read couldn't have.
    */
   readonly wholeReads: Set<string>;
-  /** The fold of events 1 to `contiguous`. */
+  /** The fold of events 1 to `contiguous`, or to the first of a type this version doesn't know. */
   fold: RunFold;
   foldAt: number;
   /** By step. */
@@ -210,9 +249,10 @@ export function createRunStore(inputs: RunStoreInputs): RunStore {
    */
   const settle = (run: Run): void => {
     while (run.events[run.contiguous] !== undefined) run.contiguous++;
-    if (run.foldAt !== run.contiguous) {
-      run.fold = foldRun(run.agent, run.runId, run.events.slice(0, run.contiguous) as RunEvent[]);
-      run.foldAt = run.contiguous;
+    const upTo = foldable(run.events, run.contiguous);
+    if (run.foldAt !== upTo) {
+      run.fold = foldRun(run.agent, run.runId, run.events.slice(0, upTo) as RunEvent[]);
+      run.foldAt = upTo;
     }
     for (const step of run.fold.steps) {
       if (step.response !== undefined) run.previews.delete(step.step);
@@ -276,6 +316,10 @@ export function createRunStore(inputs: RunStoreInputs): RunStore {
         }
         return;
       }
+      default:
+        // Progress of a type this view doesn't know: a minor version can add types (decision
+        // 0028), and the view shows what it does know.
+        return;
     }
     settle(run);
   };
@@ -286,7 +330,7 @@ export function createRunStore(inputs: RunStoreInputs): RunStore {
       const events = run.events.slice(0, seq) as RunEvent[];
       run.scrubs.set(seq, {
         events: events.map((event, i) => ({ seq: i + 1, event })),
-        fold: foldRun(run.agent, run.runId, events),
+        fold: foldRun(run.agent, run.runId, events.slice(0, foldable(events, events.length))),
       });
       return;
     }
@@ -321,7 +365,8 @@ export function createRunStore(inputs: RunStoreInputs): RunStore {
     const events = run.events
       .slice(0, run.contiguous)
       .map((event, i) => ({ seq: i + 1, event: event as RunEvent }));
-    const view = runViewOf(run.agent, run.runId, events, run.fold, run.previews, run, run.error);
+    const { agent, runId, fold, previews, error } = run;
+    const view = runViewOf(agent, runId, events, fold, previews, run, error, unknownNotice(run));
     run.view = { version: run.version, view };
     return view;
   };

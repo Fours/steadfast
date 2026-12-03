@@ -1,6 +1,6 @@
 {
   "steadfast": "0.4.1",
-  "troupe": "1.4.0",
+  "troupe": "1.5.0",
   "run": {
     "name": "approval-pending",
     "about": "Stopped while a call waited for a person to approve it.",

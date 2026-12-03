@@ -29,7 +29,7 @@ const KEYS = new Set(['unchecked']);
  * Records the run tree rooted at `runId`: every run's journal, verbatim, and the spec of every
  * agent in the tree. `agents[0]` is the root's agent, and the agents it delegates to are found
  * through its delegations, as the run finds them, so a case's whole list can be passed as it is.
- * A run whose journal has no hash, from before milestone 4, makes its agent `unchecked`.
+ * A run whose journal has no hash, from before 0.2.0, makes its agent `unchecked`.
  * @throws TypeError at once for bad arguments.
  * @returns A promise that rejects when an agent's hash doesn't match a run's journal, unless
  *   `unchecked` is set, or when two agents in the tree share a name.

@@ -65,6 +65,11 @@ export interface RunView {
   readonly activity: Activity;
   /** Why the store last failed to read the run, if it did. */
   readonly error?: string;
+  /**
+   * Why `state` and `steps` stop short of `events`, when one is of a type this version doesn't
+   * know: it's from a later version, and the fold can't take it (decisions 0027 and 0028).
+   */
+  readonly newer?: string;
 }
 
 /** What the run is doing, from its state and steps. */
@@ -109,6 +114,7 @@ export function runViewOf(
   previews: ReadonlyMap<number, Preview>,
   placement: Placement,
   error?: string,
+  newer?: string,
 ): RunView {
   const steps = fold.steps.map((step): StepView => {
     const preview = previewFor(step, previews.get(step.step));
@@ -125,5 +131,6 @@ export function runViewOf(
     steps,
     activity: activityOf(fold.state, fold.steps),
     ...(error === undefined ? {} : { error }),
+    ...(newer === undefined ? {} : { newer }),
   };
 }

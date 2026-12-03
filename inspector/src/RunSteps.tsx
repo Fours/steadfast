@@ -47,6 +47,7 @@ export function RunSteps({ selected, runs, onSelect, nameOf = (r) => r.agent }: 
       {run.error !== undefined && (
         <p className="rv-error">Reading the journal failed: {run.error}</p>
       )}
+      {run.newer !== undefined && <p className="rv-error">{run.newer}</p>}
       {run.steps.length === 0 ? (
         <p className="rv-quiet">No steps yet.</p>
       ) : (

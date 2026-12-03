@@ -97,7 +97,7 @@
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "@kylewillett/troupe": "^1.4.0",
+    "@kylewillett/troupe": "^1.5.0",
     "openai": "^7.65.0"
   },
   "peerDependenciesMeta": {
@@ -112,7 +112,7 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "@arethetypeswrong/cli": "^0.18.5",
     "@eslint/js": "^10.0.1",
-    "@kylewillett/troupe": "^1.4.0",
+    "@kylewillett/troupe": "^1.5.0",
     "@microsoft/api-extractor": "7.60.2",
     "@playwright/test": "^1.65.1",
     "@stryker-mutator/core": "10.1.1",

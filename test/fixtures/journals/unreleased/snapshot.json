@@ -1,6 +1,6 @@
 {
   "steadfast": "0.4.1",
-  "troupe": "1.4.0",
+  "troupe": "1.5.0",
   "run": {
     "name": "snapshot",
     "about": "Ten steps of ten tool calls, a snapshot at event 100, and stopped at the model's step 11.",

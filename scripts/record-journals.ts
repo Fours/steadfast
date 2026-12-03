@@ -215,6 +215,29 @@ const RECORDERS: Record<string, (r: Recorder) => Promise<void>> = {
     await until(() => held);
   },
 
+  async 'tree-cancelled'({ b, kit, agents, spawn, until }) {
+    const { callTool } = b.testkit;
+    let held = false;
+    const ref = spawn(
+      agents({
+        triage: script(b, [
+          callTool('research', { task: 'Find why checkout fails.' }, { id: 'call_research' }),
+        ]),
+        researcher: script(b, [
+          callTool(
+            'read_log',
+            { service: 'checkout' },
+            { id: 'call_sub_log', usage: { inputTokens: 40, outputTokens: 10 } },
+          ),
+          () => hold(() => (held = true)),
+        ]),
+      }),
+    );
+    await until(() => held);
+    ref.tell({ type: 'cancel', reason: 'The incident was resolved.' });
+    await kit.settle();
+  },
+
   async 'approval-pending'({ b, kit, agents, spawn }) {
     const { callTool } = b.testkit;
     spawn(

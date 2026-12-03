@@ -348,6 +348,10 @@ export function follower(opts: FollowerOptions): ActorDef<FollowMsg, FollowState
           if (run?.readingTo !== undefined) startRead(msg.runId, run.seq + 1, run.readingTo);
           return state;
         }
+        default:
+          // Progress of a type this version doesn't know, from a node on a later one in a rolling
+          // deploy: a minor version can add types (decision 0028), and a follower skips them.
+          return state;
       }
     },
     onSignal: (state, signal) => {

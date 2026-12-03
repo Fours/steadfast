@@ -3,13 +3,14 @@
 // run replays exactly from its line, kills end as recorded except where 0003 says they can't, and
 // a model or tool fault is retried with backoff, never journaled as the step's result.
 
-import { rehearse, type FaultPlan } from '@kylewillett/troupe/rehearsal';
+import { rehearse, replay, type FaultPlan } from '@kylewillett/troupe/rehearsal';
 import { describe, expect, it } from 'vitest';
 import { CASES } from '../../examples/incident-triage/evals/cases.ts';
 import { recordCase } from '../../examples/incident-triage/evals/cases.ts';
 import { foldRecording } from '../../src/evals/index.ts';
 import { NODE, rehearseRun, STEP_FAULTS } from '../../src/evals/rehearse-run.ts';
 import type { RunEvent } from '../../src/index.ts';
+import { VERSION } from '../../src/version.ts';
 import {
   caseScenario,
   journalOf,
@@ -79,6 +80,45 @@ describe('the example’s recorded cases', () => {
       const again = await s.run({ replay: run.replay });
       expect(JSON.stringify(again.history)).toBe(JSON.stringify(run.history));
     }
+  });
+});
+
+/** A line's fields, read as Troupe writes them: JSON, in base64url. */
+function fieldsOf(line: string): Record<string, unknown> {
+  return JSON.parse(atob(line.replace(/-/g, '+').replace(/_/g, '/'))) as Record<string, unknown>;
+}
+
+function lineOf(fields: Record<string, unknown>): string {
+  return btoa(JSON.stringify(fields)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// Milestone 6, T6: a line is promised within one version of Steadfast (0028), so it says which
+// printed it, through Troupe's scenario version (Troupe's 0055).
+describe('a replay line', () => {
+  it.each([1, 3])('carries the Steadfast version that printed it, on %i node(s)', async (nodes) => {
+    const run = await caseScenario(approved, { nodes }).run({ seed: 3 });
+    expect(fieldsOf(run.replay)).toMatchObject({ scenarioVersion: VERSION });
+  });
+
+  it('from another version, that doesn’t reproduce, names both versions', async () => {
+    const s = caseScenario(approved, { nodes: 1 });
+    const run = await s.run({ seed: 3 });
+    const violation = { invariant: 'finishes', message: 'The run never finished.' };
+    const line = lineOf({ ...fieldsOf(run.replay), scenarioVersion: '1.0.0-old', violation });
+    const replayed = await replay(s, line);
+    expect(replayed.reproduced).toBe(false);
+    expect(replayed.message).toContain('with the scenario at 1.0.0-old, and this is Troupe');
+    expect(replayed.message).toContain(`with the scenario at ${VERSION}.`);
+  });
+
+  it('from before 1.0, with no Steadfast version, still runs', async () => {
+    const s = caseScenario(approved, { nodes: 1 });
+    const run = await s.run({ seed: 3 });
+    const old = fieldsOf(run.replay);
+    delete old.scenarioVersion;
+    const replayed = await replay(s, lineOf(old));
+    expect(replayed.reproduced).toBe(true);
+    expect(JSON.stringify(replayed.run?.history)).toBe(JSON.stringify(run.history));
   });
 });
 

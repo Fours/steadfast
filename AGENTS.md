@@ -23,7 +23,7 @@ Steadfast is a runtime for durable AI agents in TypeScript, built on Troupe (`@k
 ## Stack
 
 - Node 22.18 or later (CI runs 22, 24 and 26), TypeScript in strict mode, ESM
-- `@kylewillett/troupe` as a peer dependency (`^1.4.0`, which `/cluster` needs for `cluster.system`; CI also tests the range's lowest version), and no other runtime dependencies
+- `@kylewillett/troupe` as a peer dependency (`^1.5.0`, which a replay line needs for its scenario version, as `/cluster` needs 1.4.0 for `cluster.system`; CI also tests the range's lowest version), and no other runtime dependencies
 - Vitest for tests, ESLint and Prettier
 
 ## Commands

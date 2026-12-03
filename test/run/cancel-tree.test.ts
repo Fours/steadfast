@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   agent,
   delegate,
+  readRun,
   tool,
   type Agent,
   type Budget,
@@ -85,25 +86,38 @@ interface Tree {
  * a tool that runs until it's stopped, alongside its delegation. With `scripted: false`, every
  * model has an empty script, so a call to any of them shows up in its requests and fails.
  */
-function threeLevels(kit: TestKit, persistence: Persistence, scripted = true): Tree {
+function threeLevels(
+  kit: TestKit,
+  persistence: Persistence,
+  scripted = true,
+  /** Input tokens each level's model call uses: the root's, the analyst's and the reader's. */
+  tokens: readonly [number, number, number] = [0, 0, 0],
+): Tree {
+  const used = (level: 0 | 1 | 2) => ({ usage: { inputTokens: tokens[level], outputTokens: 0 } });
   const clock = (): number => kit.scheduler.now();
   const queryMetrics = heldTool('query_metrics');
   const grepLogs = heldTool('grep_logs');
   const readLog = heldTool('read_log');
   const script = (entries: Parameters<typeof scriptedModel>[0]) =>
     scriptedModel(scripted ? entries : []);
-  const readerModel = script([callTool('read_log', {}, { id: 'toolu_r' })]);
+  const readerModel = script([callTool('read_log', {}, { id: 'toolu_r', ...used(2) })]);
   const analystModel = script([
-    callTools([
-      { name: 'ask_reader', input: { task: 'Read the checkout log.' }, id: 'toolu_ar' },
-      { name: 'grep_logs', input: {}, id: 'toolu_g' },
-    ]),
+    callTools(
+      [
+        { name: 'ask_reader', input: { task: 'Read the checkout log.' }, id: 'toolu_ar' },
+        { name: 'grep_logs', input: {}, id: 'toolu_g' },
+      ],
+      used(1),
+    ),
   ]);
   const rootModel = script([
-    callTools([
-      { name: 'ask_log_analyst', input: { task: 'Find errors in checkout.' }, id: 'toolu_d' },
-      { name: 'query_metrics', input: {}, id: 'toolu_q' },
-    ]),
+    callTools(
+      [
+        { name: 'ask_log_analyst', input: { task: 'Find errors in checkout.' }, id: 'toolu_d' },
+        { name: 'query_metrics', input: {}, id: 'toolu_q' },
+      ],
+      used(0),
+    ),
   ]);
   const reader = agent({
     name: 'reader',
@@ -163,6 +177,18 @@ const cancelledWith = (text: string): RunEvent => ({
 });
 const BY_PARENT = cancelledWith('The parent run finished: cancelled');
 
+/** The report of a sub-run a finished run was closing, with what its tree used (0028). */
+const closedSub = (callId: string, runId: string, tokens = 0): RunEvent => ({
+  type: 'subRunClosed',
+  callId,
+  runId,
+  usage: { inputTokens: tokens, outputTokens: 0 },
+});
+
+/** A run's `runFinished`, wherever it is in its journal. */
+const finishOf = (events: readonly RunEvent[] | undefined): RunEvent | undefined =>
+  events?.find((e) => e.type === 'runFinished');
+
 /** Every actor under the root that was spawned, and whether each has stopped. */
 function actorsUnderRoot(kit: TestKit): Map<string, boolean> {
   const actors = new Map<string, boolean>();
@@ -190,8 +216,12 @@ describe('cancelling the root of a three-level tree', () => {
     ref.tell({ type: 'cancel', reason: 'the incident was resolved' });
     await kit.settle();
     const [root, analyst, reader] = await journals(persistence, tree);
-    expect(root?.at(-1)).toEqual(cancelledWith('the incident was resolved'));
-    expect(analyst?.at(-1)).toEqual(BY_PARENT);
+    // Each run's end, then the report of the sub-run it was closing.
+    expect(root?.slice(-2)).toEqual([
+      cancelledWith('the incident was resolved'),
+      closedSub('toolu_d', ANALYST_ID),
+    ]);
+    expect(analyst?.slice(-2)).toEqual([BY_PARENT, closedSub('toolu_ar', READER_ID)]);
     expect(reader?.at(-1)).toEqual(BY_PARENT);
 
     // The root reports once, after every run under it has journaled its end.
@@ -224,6 +254,76 @@ describe('cancelling the root of a three-level tree', () => {
     // The root itself is finished, and still answers.
     expect(await statusOf(kit, ref)).toMatchObject({ outcome: 'cancelled', subRuns: [] });
     expect(desk.messages().filter((m) => m.type === 'runFinished')).toHaveLength(0);
+  });
+});
+
+// Milestone 2's open question 8, settled before 1.0 (0028): a cancelled sub-run's usage was lost
+// to its parent, since the parent's journal had ended before the sub-run reported. Each closing
+// sub-run's report is journaled after the parent's end now, so the journal has what it spent.
+describe('what a cancelled tree spent', () => {
+  it('reaches the root’s journal, its readRun and its report', async () => {
+    const kit = newKit();
+    const persistence = inMemoryPersistence({ clock: () => 0 });
+    const tree = threeLevels(kit, persistence, true, [100, 20, 3]);
+    const { ref, reporter } = spawnRoot(kit, tree.root);
+    await kit.settle();
+    ref.tell({ type: 'cancel', reason: 'the incident was resolved' });
+    await kit.settle();
+
+    const [root, analyst] = await journals(persistence, tree);
+    // Each level's report carries its whole tree: the analyst's own and the reader's.
+    expect(analyst?.at(-1)).toEqual(closedSub('toolu_ar', READER_ID, 3));
+    expect(root?.at(-1)).toEqual(closedSub('toolu_d', ANALYST_ID, 23));
+    const tree123 = { inputTokens: 123, outputTokens: 0 };
+    expect(reporter.messages()).toMatchObject([{ outcome: 'cancelled', treeUsage: tree123 }]);
+    expect((await readRun(tree.root, RUN_ID)).state.treeUsage).toEqual(tree123);
+    expect((await readRun(tree.root, RUN_ID)).state.usage).toEqual({
+      inputTokens: 100,
+      outputTokens: 0,
+    });
+  });
+
+  it('leaves out a sub-run that doesn’t report before the closing timeout', async () => {
+    const memory = inMemoryPersistence({ clock: () => 0 });
+    const kit = newKit();
+    const shape = threeLevels(kit, memory);
+    // The analyst dies once its end is written, so it never reports to the root.
+    const dying = dieAfterFinishing(memory, shape.analyst.persistenceId(ANALYST_ID));
+    const tree = threeLevels(kit, dying, true, [100, 20, 3]);
+    const { ref, reporter } = spawnRoot(kit, tree.root);
+    await kit.settle();
+    ref.tell({ type: 'cancel', reason: 'the incident was resolved' });
+    await kit.settle();
+    expect(reporter.messages()).toEqual([]);
+
+    await kit.advance(CLOSE_TIMEOUT_MS);
+    const own = { inputTokens: 100, outputTokens: 0 };
+    expect(reporter.messages()).toMatchObject([{ outcome: 'cancelled', treeUsage: own }]);
+    const [root] = await journals(memory, tree);
+    expect(root?.at(-1)).toEqual(cancelledWith('the incident was resolved'));
+  });
+
+  it('isn’t closed or counted again when the finished root is spawned again', async () => {
+    const persistence = inMemoryPersistence({ clock: () => 0 });
+    const kit = newKit();
+    const tree = threeLevels(kit, persistence, true, [100, 20, 3]);
+    const first = spawnRoot(kit, tree.root);
+    await kit.settle();
+    first.ref.tell({ type: 'cancel', reason: 'the incident was resolved' });
+    await kit.settle();
+    const before = await journals(persistence, tree);
+    await kit.shutdown();
+
+    const next = newKit();
+    const again = threeLevels(next, persistence, false);
+    const second = spawnRoot(next, again.root);
+    await next.settle();
+    expect(await journals(persistence, again)).toEqual(before);
+    expect(second.reporter.messages()).toMatchObject([
+      { outcome: 'cancelled', treeUsage: { inputTokens: 123, outputTokens: 0 } },
+    ]);
+    // No sub-run was spawned to be closed.
+    expect([...actorsUnderRoot(next).keys()]).toEqual([]);
   });
 });
 
@@ -273,7 +373,10 @@ describe('a parent that finishes for another reason', () => {
     await kit.settle();
 
     const rootEvents = await journalOf(persistence, root);
-    expect(rootEvents.at(-1)).toMatchObject({ type: 'runFinished', outcome: 'tokensExceeded' });
+    expect(rootEvents.slice(-2)).toMatchObject([
+      { type: 'runFinished', outcome: 'tokensExceeded' },
+      closedSub('toolu_s', `${RUN_ID}/1.0`),
+    ]);
     const slow = await journalOf(persistence, analyst, `${RUN_ID}/1.0`);
     expect(slow.at(-1)).toEqual(cancelledWith('The parent run finished: tokensExceeded'));
     expect(readLog.calls[0]?.signal.aborted).toBe(true);
@@ -324,8 +427,12 @@ describe('a finished run spawned again', () => {
       await kit.shutdown();
 
       const before = await journals(memory, tree);
-      expect(before.map((events) => events.at(-1)?.type === 'runFinished')).toEqual(
+      expect(before.map((events) => finishOf(events) !== undefined)).toEqual(
         [true, true, false].map((finished, i) => i < level && finished),
+      );
+      // Each journal that ends with its run's end was cut off before it heard its sub-runs close.
+      expect(before.slice(0, level).map((events) => events.at(-1)?.type)).toEqual(
+        before.slice(0, level).map(() => 'runFinished'),
       );
 
       const next = newKit();
@@ -333,8 +440,10 @@ describe('a finished run spawned again', () => {
       const second = spawnRoot(next, again.root);
       await next.settle();
       const after = await journals(memory, again);
-      expect(after[0]).toEqual(before[0]);
-      expect(after.slice(1).map((events) => events.at(-1))).toEqual([BY_PARENT, BY_PARENT]);
+      // The root's journal gains only the report of the sub-run it closed.
+      expect(after[0]).toEqual([...(before[0] ?? []), closedSub('toolu_d', ANALYST_ID)]);
+      expect(after.slice(1).map(finishOf)).toEqual([BY_PARENT, BY_PARENT]);
+      expect(after[1]?.at(-1)).toEqual(closedSub('toolu_ar', READER_ID));
       expect(second.reporter.messages()).toMatchObject([{ outcome: 'cancelled' }]);
       // Nothing was called to be cancelled: no model call and no tool call, at any level.
       expect(again.models.map((m) => m.requests.length)).toEqual([0, 0, 0]);

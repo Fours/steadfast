@@ -1,6 +1,6 @@
 {
   "steadfast": "0.4.1",
-  "troupe": "1.4.0",
+  "troupe": "1.5.0",
   "run": {
     "name": "tree-mid-sub-run",
     "about": "Stopped while the sub-run's model was asked for its step 2.",

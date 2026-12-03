@@ -37,7 +37,7 @@ export interface TimelineAttempt {
   readonly error: StepError;
   /**
    * When the run heard of the failure, in ms on the agent's clock. Missing in a journal from
-   * before milestone 4.
+   * before 0.2.0.
    */
   readonly failedAt?: number;
 }
@@ -368,7 +368,10 @@ function stepsOf(
       case 'runStarted':
         depthLeft = depthLeftOf(agent.budget, event.limits ?? {});
         break;
-      case 'runFinished':
+      default:
+        // `runFinished` and `subRunClosed` name no step: a closed sub-run's usage is the state's,
+        // in `treeUsage`. An event the fold doesn't know never gets here, since the fold has
+        // refused it (decision 0027).
         break;
     }
   });

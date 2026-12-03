@@ -30,13 +30,15 @@ import {
   type RecordedWorld,
 } from './rehearsal-world.js';
 import { endingOf, type RecordedRunFold } from './replay-model.js';
+import { VERSION } from '../version.js';
 
 export { LEFT, MODEL_CALL, TOOL_CALL, TOOL_EFFECT } from './rehearsal-world.js';
 
 /**
  * Steadfast's own kinds of fault, on a run's models and tools, which Rehearsal draws into each
  * seed's plan beside its own. Each lasts a window of simulated time, and every call that starts in
- * the window has it.
+ * the window has it. A minor version can add kinds, so a `switch` over one needs a `default`
+ * (decision 0028).
  */
 export type StepFault =
   /** The model answers 429, with a `retry-after` drawn from 500 to 5,000 ms. */
@@ -59,7 +61,10 @@ export type StepFault =
    */
   | 'toolCrash';
 
-/** Every {@link StepFault}, in the order a scenario declares them. */
+/**
+ * Every {@link StepFault}, in the order a scenario declares them. A minor version can add kinds
+ * (decision 0028).
+ */
 export const STEP_FAULTS: readonly StepFault[] = Object.freeze([
   'rateLimited',
   'overloaded',
@@ -96,7 +101,7 @@ export interface RehearsalFaults {
   readonly steps?: boolean | readonly StepFault[];
   /**
    * Draws faults a run isn't meant to survive too: `modelError`, and `toolCrash` on tools that
-   * aren't idempotent. Default false (milestone 4's design: only survivable faults by default).
+   * aren't idempotent. Default false: only survivable faults (decision 0017).
    */
   readonly unsurvivable?: boolean;
   /** As Rehearsal's: how many faults start a minute, on average. Default 6. */
@@ -127,7 +132,7 @@ export interface RehearseRunOptions {
    */
   readonly finishWithinMs?: number;
   /**
-   * How many nodes host runs, from 1 to 8. One is milestone 4's single system, with no cluster.
+   * How many nodes host runs, from 1 to 8. One is a single system, with no cluster (decision 0017).
    * More are a Troupe cluster, `node-1` and on, with a spare to join and a client, `dispatcher`,
    * that hosts nothing and starts the runs (decision 0023). Default 1.
    */
@@ -256,6 +261,8 @@ export function rehearseRunWith(
   });
   return scenario({
     nodes: [NODE],
+    // A line is promised within one Steadfast version, so it carries this one (decision 0028).
+    version: VERSION,
     durationMs: quietFrom + finishWithinMs,
     quietMs: finishWithinMs,
     setup: (ctx) => {

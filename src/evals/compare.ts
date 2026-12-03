@@ -15,10 +15,16 @@ export interface Ending {
   readonly text: string;
 }
 
-/** What a replay may carry on past, as if the model would answer as it did (open question 2). */
+/**
+ * What a replay may carry on past, as if the model would answer as it did (decision 0016). A
+ * minor version can add assumptions, so a `switch` over one needs a `default` (decision 0028).
+ */
 export type ReplayAssumption = 'system' | 'tools' | 'model';
 
-/** Why a replay left its recording: what was recorded, and what happened now. */
+/**
+ * Why a replay left its recording: what was recorded, and what happened now. A minor version can
+ * add kinds, and fields to one, so a `switch` over `kind` needs a `default` (decision 0028).
+ */
 export type Divergence =
   /** A call's result isn't the one the recording's next request was made with. */
   | {

@@ -150,6 +150,10 @@ export function startRun(
         case 'decide':
           run?.tell(msg);
           return state;
+        default:
+          // Progress of a type this version doesn't pass on: a minor version can add types
+          // (decision 0028), and `onProgress` hears only the ones it documents.
+          return state;
       }
     },
     onSignal: (state, signal, ctx) => {

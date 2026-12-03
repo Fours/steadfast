@@ -9,7 +9,10 @@ import type { AttemptFailed, StepError, StepTarget, ToolReturned } from '../step
 
 export type { StepError, StepTarget } from '../steps/messages.js';
 
-/** How a run ended. */
+/**
+ * How a run ended. Closed: unlike the run's other unions, a new outcome waits for a major version,
+ * so a `switch` that covers every one has covered every way a run can end (decision 0028).
+ */
 export type Outcome =
   | 'completed'
   | 'refused'
@@ -43,7 +46,12 @@ export type Pending =
   | { readonly kind: 'tools'; readonly callIds: readonly string[] }
   | { readonly kind: 'none' };
 
-/** The run's journal: facts it learned, never what it meant to do (decision 0001). */
+/**
+ * The run's journal: facts it learned, never what it meant to do (decision 0001). A minor version
+ * can add types of event, and optional fields to one, so a `switch` over `type` needs a
+ * `default`. Every 1.x folds the journals of the 1.x releases before it, and refuses an event
+ * from a later one it doesn't know (decisions 0027 and 0028).
+ */
 export type RunEvent =
   | {
       readonly type: 'runStarted';
@@ -57,7 +65,7 @@ export type RunEvent =
       /**
        * A fingerprint of what the run's model calls are built from: the model's name, the system
        * prompt and the tools the model is told about (decision 0015). Missing in a journal from
-       * before milestone 4.
+       * before 0.2.0.
        */
       readonly agentHash?: string;
       /**
@@ -82,7 +90,7 @@ export type RunEvent =
       readonly error: StepError;
       /**
        * Wall-clock ms from the agent's clock, when the run heard of the failure, so a recording keeps
-       * how long a failed attempt took. Missing in a journal from before milestone 4.
+       * how long a failed attempt took. Missing in a journal from before 0.2.0.
        */
       readonly failedAt?: number;
     }
@@ -116,7 +124,22 @@ export type RunEvent =
       readonly decidedAt: number;
       readonly timedOut?: true;
     }
-  | { readonly type: 'runFinished'; readonly outcome: Outcome; readonly text: string };
+  | { readonly type: 'runFinished'; readonly outcome: Outcome; readonly text: string }
+  /**
+   * A sub-run the run was closing when it finished has reported, with everything its tree used,
+   * so the run's `treeUsage` counts what a cancelled tree spent (decision 0028). Journaled after
+   * `runFinished`, one for each sub-run that reports before the closing timeout. Missing in a
+   * journal from before 1.0.
+   */
+  | {
+      readonly type: 'subRunClosed';
+      /** The delegation the sub-run answered. */
+      readonly callId: string;
+      /** The sub-run's id. */
+      readonly runId: string;
+      /** Everything the sub-run's tree used. */
+      readonly usage: Usage;
+    };
 
 /** Where one of the current step's calls stands with its approval. */
 export interface Approval {
@@ -154,7 +177,10 @@ export interface SubRun {
   readonly runId: string;
 }
 
-/** What `decide` replies with. */
+/**
+ * What `decide` replies with. A minor version can add reasons, so a `switch` over `reason` needs
+ * a `default` (decision 0028).
+ */
 export type DecideReply =
   | { readonly ok: true }
   /**
@@ -247,7 +273,8 @@ export interface RunReport {
 
 /**
  * What a run tells its `progressTo` as it goes (decision 0009). Every message names the run it's
- * from, since a tree's runs will share one ref.
+ * from, since a tree's runs will share one ref. A minor version can add types, and optional fields
+ * to one, so a `switch` over `type` needs a `default` (decision 0028).
  */
 export type RunProgress =
   /**
@@ -314,9 +341,12 @@ export interface ModelFailed {
 export type ModelCallReport = ModelReplied | ModelFailed | AttemptFailed;
 
 /**
- * The run's messages. `status` and `cancel` are for callers. The rest are internal, sent by the run
- * itself, its children and its timers, and exported so the type is complete. Each message from a
+ * The run's messages. `status`, `cancel`, `decide`, `start` and `watch` are for callers. The rest
+ * are internal, sent by the run itself, its children and its timers, and exported so the type is
+ * complete. Each message from a
  * child carries its step, or a sub-run's id, and the run ignores one for a call it isn't waiting on.
+ * A minor version can add types, and optional fields to the ones for callers. The internal ones
+ * can change in any version, since only the run and its children send them (decision 0028).
  */
 export type RunMsg =
   | { readonly type: 'status'; readonly replyTo: ActorRef<RunStatus> }
@@ -403,7 +433,8 @@ export interface Start {
 /**
  * What `start` replies with. `alreadyStarted` when the run has events already, with whether it
  * started with the same input. A run cancelled before it started has none, so its `sameInput` is
- * false.
+ * false. A minor version can add reasons, so a `switch` over `reason` needs a `default` (decision
+ * 0028).
  */
 export type StartReply =
   | { readonly started: true }
@@ -429,7 +460,8 @@ export interface Watch {
 
 /**
  * What `cancel` replies with. `finished`: the run had finished already, so nothing changed.
- * `unknownRun`: no live run in the tree has the id.
+ * `unknownRun`: no live run in the tree has the id. A minor version can add reasons, so a
+ * `switch` over `reason` needs a `default` (decision 0028).
  */
 export type CancelReply =
   { readonly ok: true } | { readonly ok: false; readonly reason: 'finished' | 'unknownRun' };

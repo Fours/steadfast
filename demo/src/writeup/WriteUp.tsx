@@ -376,7 +376,11 @@ export function WriteUp() {
               it, so each release’s journals, finished and stopped mid-run, are committed, and every
               later build must fold them and resume the unfinished ones to the end. A journal from a
               newer version is refused, naming both versions, rather than resumed in the wrong place{' '}
-              <Record id="0027" />.
+              <Record id="0027" />. What 1.0 promises is written down: the names each entry point
+              exports, the journal, and the unions a minor version can add to, so code that switches
+              over one needs a default. How a run ended is the one union that stays closed, since a
+              caller acting on it must know every case. A rehearsal’s seed and its replay line are
+              promised within one version, and the line says which <Record id="0028" />.
             </p>
             <p>
               The tests that everything else trusts are tested too. Mutation testing makes small

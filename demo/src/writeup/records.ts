@@ -33,6 +33,7 @@ export const RECORDS = {
   '0025': '0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal',
   '0026': '0026-the-api-is-a-committed-report',
   '0027': '0027-each-releases-journals-are-fixtures',
+  '0028': '0028-what-1-0-promises',
   '0029': '0029-mutation-testing-on-demand',
   '0030': '0030-audition',
 } as const;

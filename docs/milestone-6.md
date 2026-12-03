@@ -154,8 +154,8 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | T2. Journals across versions | Done | 9cb6988 |
 | T3. Audition, round one | Done | 912ae9d |
 | T4. Mutation testing | Done | 6e8604e |
-| T5. Splitting the complex functions | Done | |
-| T6. The review, and what 1.0 promises | Not started | |
+| T5. Splitting the complex functions | Done | ae0ef76 |
+| T6. The review, and what 1.0 promises | Done | |
 | T7. The fixes, the guide for agents, and round two | Not started | |
 | T8. 1.0.0 | Not started | |
 
@@ -251,11 +251,17 @@ Write [0028](#decision-records).
 
 **Done when:**
 
-- [ ] 0028 has a table of every entry point, its names, and what the review found, and anything renamed or removed is in the changelog with why
-- [ ] Each open union's TSDoc says a minor version can add to it, and the run view and the invariants skip a case they don't know, which a test shows
-- [ ] Each carried question is in 0028 as before 1.0 or after, and each before-1.0 one has its test
-- [ ] A replay line from another version that doesn't reproduce names both versions, and one from before 1.0, with none, still runs
-- [ ] The API reports show only the changes 0028 lists
+- [x] 0028 has a table of every entry point, its names, and what the review found, and anything renamed or removed is in the changelog with why
+- [x] Each open union's TSDoc says a minor version can add to it, and the run view and the invariants skip a case they don't know, which a test shows
+- [x] Each carried question is in 0028 as before 1.0 or after, and each before-1.0 one has its test
+- [x] A replay line from another version that doesn't reproduce names both versions, and one from before 1.0, with none, still runs
+- [x] The API reports show only the changes 0028 lists
+
+[0028](decisions/0028-what-1-0-promises.md) reviews 163 names across six entry points. Nothing is removed or renamed. The open unions are the ones open question 2 meant, plus `StopReason` and `Turn`, which a user's own adapter switches over. `test/unions.test.ts` checks each one's TSDoc, and that `Outcome` says it's closed. The run view shows a run as of the event before one it doesn't know, and says the run is from a later version. The invariants skip a history entry or an event they don't know, except `journalFolds`, whose job is to say that a journal can't be folded (`test/evals/unknown-cases.test.ts`).
+
+Two carried questions were settled before 1.0. Scripted calls default to `<name>_<step>_<n>`, numbered by the model's step. A cancelled sub-run's usage reaches its parent's journal, but not as open question 5's answer put it. A run doesn't wait before it journals `runFinished`. It journals `runFinished` as it did, then a new event, `subRunClosed`, as each closing sub-run reports, up to the closing timeout. Waiting would have kept a cancelled run's end, and the progress, the report and `done` behind it, for as long as the slowest sub-run took to close. It would also have needed a new phase between running and finished, which every reader of the state would have to learn. The journal still holds everything the report says. `runFinished`'s meaning doesn't change, and a reader before 1.0 that sees a run as finished still does. A new journal fixture, `tree-cancelled`, holds the event.
+
+A replay line needed Troupe: its decoder refuses keys it doesn't know, so Steadfast couldn't add its version to the line by itself. Troupe 1.5.0 lets a scenario give its own version ([Troupe's 0055](https://github.com/Fours/troupe/blob/main/docs/decisions/0055-a-scenario-can-give-its-own-version.md)), and the peer range is `^1.5.0`. `rehearseRun` and `rehearseCluster` give Steadfast's.
 
 ### T7. The fixes, the guide for agents, and round two
 
@@ -360,10 +366,14 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
 
    *Raised in T4 (2026-12-03), in Troupe's roadmap under "Later ideas" ([b3c5de0](https://github.com/Fours/troupe/commit/b3c5de0)). T4 also mutates `history.ts`, so its readings are tested as hard as the invariants until then.*
 
+   *T6 did need Troupe changed: a replay line couldn't carry Steadfast's version without it. Troupe 1.5.0 added a scenario's own version ([Troupe's 0055](https://github.com/Fours/troupe/blob/main/docs/decisions/0055-a-scenario-can-give-its-own-version.md)).*
+
 8. **A tool that isn't idempotent runs twice** (found by Audition's round one, [0030](decisions/0030-audition.md)). When one model response asks for several tool calls, the run acts again as each result is journaled, and spawns again a call whose child has replied and stopped but whose result is still in its mailbox. It's in 0.4.0, and breaks [0003](decisions/0003-unfinished-steps-retry-only-when-safe.md)'s promise. Options: (a) fix it now, with a test, as its own commit before T4, and release 0.4.1 so 0.4 users have it; (b) fix it now, and ship it with 1.0; (c) fix it in T7 with Audition's other fixes. Recommendation: (a). It moves money twice in the one case the runtime exists to prevent, and round two should run on a build without it.
 
    *Answer (2026-12-02): fixed before T4, with a test of a step whose calls all finish before any is journaled. Released as 0.4.1 (2026-12-03), from main, so it carries T1 and T2 as well.*
 
 9. **Reaching a run another `startRun` hosts** (Audition's round one). Every task 3 solution kept a module-level map of `RunHandle`s, since a second `startRun` on a hosted run throws and nothing returns the first handle. Options: (a) a clearer error only; (b) `startRun` on a hosted run returns a handle to it; (c) a way to look a hosted run up. Recommendation: settle it in T6's review, since (b) changes what `startRun` means, and do (a) in T7 whatever T6 decides.
+
+   *Answer (T6, 2026-12-03): (a) in T7, and (c) after 1.0 if anyone needs it, since a lookup is additive. Not (b): returning the first handle would ignore the second call's `input` and `onProgress` without a word ([0028](decisions/0028-what-1-0-promises.md)).*
 
 10. **Troupe, from Audition** (round one). Two fixes belong in Troupe: a warning on `TestKit.settle` and `SettleTimeoutError` that a promise awaited outside a handler neither blocks nor is moved by `settle`, and a public way to tell which node owns an entity, which Steadfast would expose for a run. Recommendation: raise both with Troupe in T7, alongside Steadfast's own fixes.

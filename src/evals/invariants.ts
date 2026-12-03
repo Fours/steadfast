@@ -40,7 +40,10 @@ export interface AgentRunInvariantsOptions {
   readonly roots?: readonly string[];
 }
 
-/** The invariants' names, in the order they're checked. */
+/**
+ * The invariants' names, in the order they're checked. A minor version can add invariants, so a
+ * `switch` over one needs a `default` (decision 0028).
+ */
 export const INVARIANTS = Object.freeze([
   'endsAsRecorded',
   'noRepeatedCalls',
@@ -52,7 +55,7 @@ export const INVARIANTS = Object.freeze([
   'approvalsSurvive',
 ] as const);
 
-/** One of {@link INVARIANTS}. */
+/** One of {@link INVARIANTS}. A minor version can add names (decision 0028). */
 export type AgentRunInvariant = (typeof INVARIANTS)[number];
 
 /** How long past the end of the faults that delayed it a run may finish past its deadline, in ms. */

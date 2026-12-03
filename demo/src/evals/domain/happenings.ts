@@ -143,5 +143,10 @@ export function eventWords(event: RunEvent, tools: ReadonlyMap<string, string>):
         : `${event.by} ${event.approved ? 'approved' : 'denied'} ${tools.get(event.callId) ?? 'the call'}`;
     case 'runFinished':
       return `The run finished: ${event.outcome}`;
+    case 'subRunClosed':
+      return 'A sub-run it stopped reported what it used';
+    default:
+      // A later version can add events (decision 0028).
+      return 'Something this page doesn’t know about';
   }
 }

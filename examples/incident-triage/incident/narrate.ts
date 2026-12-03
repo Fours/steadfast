@@ -168,7 +168,7 @@ export function narrator(): Narrator {
 
   const key = (runId: string, step: number) => `${runId} ${String(step)}`;
 
-  function journaled(runId: string, event: RunEvent): NarrationLine {
+  function journaled(runId: string, event: RunEvent): NarrationLine | undefined {
     const who = whoIs(runId);
     const root = !runId.includes('/');
     const line = (words: string, ...detail: string[]): NarrationLine => ({
@@ -259,6 +259,15 @@ export function narrator(): Narrator {
           `finished: ${event.outcome}`,
           `  ${root ? event.text : short(event.text)}`,
         );
+      case 'subRunClosed':
+        return line(
+          `${who} counts what ${whoIs(event.runId)} used before it was stopped.`,
+          `closed ${event.runId} (${tokens(event.usage)})`,
+        );
+      default:
+        // A later version can add events (decision 0028), and one this narration doesn't know
+        // isn't told.
+        return undefined;
     }
   }
 
@@ -273,8 +282,10 @@ export function narrator(): Narrator {
     },
     narrate(progress) {
       switch (progress.type) {
-        case 'journaled':
-          return [journaled(progress.runId, progress.event)];
+        case 'journaled': {
+          const told = journaled(progress.runId, progress.event);
+          return told === undefined ? [] : [told];
+        }
         case 'text':
           streamed.add(key(progress.runId, progress.step));
           return [{ kind: 'text', ...progress }];

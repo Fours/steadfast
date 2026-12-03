@@ -305,6 +305,18 @@ export type RunEvent = {
     readonly type: 'runFinished';
     readonly outcome: Outcome;
     readonly text: string;
+}
+/**
+* A sub-run the run was closing when it finished has reported, with everything its tree used,
+* so the run's `treeUsage` counts what a cancelled tree spent (decision 0028). Journaled after
+* `runFinished`, one for each sub-run that reports before the closing timeout. Missing in a
+* journal from before 1.0.
+*/
+| {
+    readonly type: 'subRunClosed';
+    readonly callId: string;
+    readonly runId: string;
+    readonly usage: Usage;
 };
 
 // @public

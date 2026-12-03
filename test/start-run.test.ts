@@ -125,11 +125,11 @@ describe('startRun', () => {
     await drive(kit, done);
     expect((await run.done).outcome).toBe('cancelled');
     expect(slow.calls[0]?.ctx.signal.aborted).toBe(true);
-    expect((await journalOf(persistence, triage)).at(-1)).toMatchObject({
-      type: 'runFinished',
-      outcome: 'cancelled',
-      text: 'Cancelled: Superseded by incident-4212',
-    });
+    // The analyst's report comes after the triage run's end, with what its tree used (0028).
+    expect((await journalOf(persistence, triage)).slice(-2)).toMatchObject([
+      { type: 'runFinished', outcome: 'cancelled', text: 'Cancelled: Superseded by incident-4212' },
+      { type: 'subRunClosed', runId: `${RUN_ID}/1.0` },
+    ]);
     expect((await journalOf(persistence, analyst, `${RUN_ID}/1.0`)).at(-1)).toMatchObject({
       type: 'runFinished',
       outcome: 'cancelled',
