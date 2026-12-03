@@ -1,5 +1,5 @@
 {
-  "steadfast": "0.4.0",
+  "steadfast": "0.4.1",
   "troupe": "1.4.0",
   "run": {
     "name": "tree-mid-sub-run",
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "0.4.0"
+          "version": "0.4.1"
         }
       },
       {
@@ -87,7 +87,7 @@
             "depthLeft": 2
           },
           "agentHash": "1e8b2590fc458409",
-          "version": "0.4.0"
+          "version": "0.4.1"
         }
       },
       {
@@ -223,7 +223,7 @@
       "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "0.4.0"
+      "version": "0.4.1"
     },
     "run-researcher-tree-mid-sub-run/1.0": {
       "phase": "running",
@@ -307,7 +307,7 @@
       "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "0.4.0"
+      "version": "0.4.1"
     }
   }
 }

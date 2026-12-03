@@ -2,7 +2,9 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version can break the API, and the API will move in milestones 4 and 5. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
-## Unreleased
+## 0.4.1 (2026-12-03)
+
+A fix for a tool that isn't idempotent running twice, which every release from 0.1.0 to 0.4.0 has. Upgrade if an agent has a tool that isn't idempotent and a model that asks for several calls at once. It also carries the first of milestone 6, which adds to journals and to `RunState` and removes nothing: a 0.4.0 still folds what 0.4.1 writes, and the API report for each entry point is in [docs/api](https://github.com/Fours/steadfast/tree/main/docs/api).
 
 - **Fixed: a tool that isn't idempotent could run twice.** When one model response asked for several tool calls and they finished before the run had journaled any, the run started each later call again as the earlier results were journaled, since a call whose result was still in its mailbox looked as if it had never started. Each call now runs once in an incarnation, as [0003](https://github.com/Fours/steadfast/blob/main/docs/decisions/0003-unfinished-steps-retry-only-when-safe.md) promises. Journals don't change: the second results were dropped, but the second calls were made. In every release up to 0.4.0. Found by Audition's round one ([0030](https://github.com/Fours/steadfast/blob/main/docs/decisions/0030-audition.md)).
 - **`runStarted` journals the Steadfast version that started the run,** as an optional `version`, and `RunState` carries it, so a reader can say which version wrote a journal. Missing in a journal from before 1.0. The run's snapshots move to version 5, so a snapshot an earlier version saved is skipped once, and its run folds from its events ([0027](https://github.com/Fours/steadfast/blob/main/docs/decisions/0027-each-releases-journals-are-fixtures.md)).

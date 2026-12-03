@@ -1,5 +1,5 @@
 {
-  "steadfast": "0.4.0",
+  "steadfast": "0.4.1",
   "troupe": "1.4.0",
   "run": {
     "name": "budget",
@@ -25,7 +25,7 @@
             "maxTokens": 100
           },
           "agentHash": "7f0ee618b8da7134",
-          "version": "0.4.0"
+          "version": "0.4.1"
         }
       },
       {
@@ -155,7 +155,7 @@
       "unfinished": [
         "call_log"
       ],
-      "version": "0.4.0",
+      "version": "0.4.1",
       "outcome": "tokensExceeded",
       "text": "The run used 120 tokens, reaching its budget of 100."
     }
