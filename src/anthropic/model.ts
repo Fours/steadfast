@@ -101,7 +101,16 @@ function settingsOf(raw: unknown): Checked {
   for (const key of Object.keys(raw)) {
     if (!KEYS.has(key)) throw new TypeError(`${WHERE}: unknown option "${key}"`);
   }
-  const { client } = raw;
+  const client = checkClient(raw.client);
+  const stream = raw.stream === undefined ? true : raw.stream;
+  if (typeof stream !== 'boolean') {
+    throw new TypeError(`${WHERE}: stream must be a boolean, got ${describe(stream)}`);
+  }
+  return { client, stream, settings: { ...sizing(raw, stream), ...extras(raw) } };
+}
+
+/** The client, which must have what the adapter calls. */
+function checkClient(client: unknown): AnthropicClient {
   if (
     !isObject(client) ||
     !isObject(client.beta) ||
@@ -113,19 +122,15 @@ function settingsOf(raw: unknown): Checked {
       `${WHERE}: client must have beta.messages.create and beta.messages.stream, as new Anthropic() does`,
     );
   }
-  const { stream = true } = raw;
-  if (typeof stream !== 'boolean') {
-    throw new TypeError(`${WHERE}: stream must be a boolean, got ${describe(stream)}`);
-  }
-  const {
-    model = 'claude-opus-5-5',
-    maxTokens = stream ? 64_000 : 16_000,
-    effort = 'high',
-    thinking,
-    serverTools = [],
-  } = raw;
-  const fallbacks = raw.fallbacks ?? 'default';
-  const cache = raw.cache ?? false;
+  return client as unknown as AnthropicClient;
+}
+
+/** The model, its most output tokens and its effort, with their defaults. */
+function sizing(
+  raw: Record<string, unknown>,
+  stream: boolean,
+): Pick<RequestSettings, 'model' | 'maxTokens' | 'effort'> {
+  const { model = 'claude-opus-5-5', maxTokens = stream ? 64_000 : 16_000, effort = 'high' } = raw;
   if (typeof model !== 'string' || model === '') {
     throw new TypeError(`${WHERE}: model must be a non-empty string, got ${describe(model)}`);
   }
@@ -139,6 +144,16 @@ function settingsOf(raw: unknown): Checked {
       `${WHERE}: effort must be one of ${[...EFFORTS].join(', ')}, got ${describe(effort)}`,
     );
   }
+  return { model, maxTokens, effort };
+}
+
+/** Thinking, server tools, fallbacks and caching, with their defaults. */
+function extras(
+  raw: Record<string, unknown>,
+): Pick<RequestSettings, 'thinking' | 'fallbacks' | 'cache' | 'serverTools'> {
+  const { thinking, serverTools = [] } = raw;
+  const fallbacks = raw.fallbacks ?? 'default';
+  const cache = raw.cache ?? false;
   if (thinking !== undefined && !isTyped(thinking)) {
     throw new TypeError(`${WHERE}: thinking must be a JSON object with a string type`);
   }
@@ -156,18 +171,11 @@ function settingsOf(raw: unknown): Checked {
     throw new TypeError(`${WHERE}: cache must be a boolean, got ${describe(cache)}`);
   }
   return {
-    client: client as unknown as AnthropicClient,
-    stream,
-    settings: {
-      model,
-      maxTokens,
-      effort,
-      ...(thinking === undefined ? {} : { thinking: thinking as JsonValue }),
-      fallbacks,
-      cache,
-      // Copied, so a caller changing their array later can't change what's sent.
-      serverTools: [...(serverTools as JsonValue[])],
-    },
+    ...(thinking === undefined ? {} : { thinking: thinking as JsonValue }),
+    fallbacks,
+    cache,
+    // Copied, so a caller changing their array later can't change what's sent.
+    serverTools: [...(serverTools as JsonValue[])],
   };
 }
 

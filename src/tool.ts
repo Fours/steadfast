@@ -137,11 +137,33 @@ function describe(value: unknown): string {
  * @throws RangeError if `timeoutMs` or `approvalTimeoutMs` isn't a positive integer.
  */
 export function tool<I extends JsonValue, O extends JsonValue>(def: ToolDef<I, O>): Tool<I, O> {
+  const { d, where } = namedDefinition(def);
+  checkInput(d, where);
+  const timeoutMs = checkRunOptions(d, where);
+  const approval = checkApproval(d.needsApproval, d.approvalTimeoutMs, where);
+  if (typeof d.run !== 'function') throw new TypeError(`${where}: run must be a function`);
+
+  const checked: Tool<I, O> = {
+    name: def.name,
+    description: def.description,
+    input: def.input,
+    ...(def.parse === undefined ? {} : { parse: def.parse }),
+    idempotent: def.idempotent ?? false,
+    timeoutMs,
+    needsApproval: def.needsApproval ?? false,
+    ...(approval === undefined ? {} : { approvalTimeoutMs: approval }),
+    // A wrapper rather than the method itself, so `run` keeps `def` as its `this`.
+    run: (input, ctx) => def.run(input, ctx),
+  };
+  return Object.freeze(checked);
+}
+
+/** The definition as an object, with a valid name and only known keys, and where it's named. */
+function namedDefinition(def: unknown): { d: Record<string, unknown>; where: string } {
   // The definition's type can't stop untyped callers, or values built at runtime.
-  const raw: unknown = def;
-  if (typeof raw !== 'object' || raw === null)
+  if (typeof def !== 'object' || def === null)
     throw new TypeError('tool: give a definition object');
-  const d = raw as Record<string, unknown>;
+  const d = def as Record<string, unknown>;
   const name = d.name;
   if (typeof name !== 'string' || !NAME.test(name)) {
     throw new TypeError(`tool: name must match ${NAME.source}, got ${describe(name)}`);
@@ -150,6 +172,11 @@ export function tool<I extends JsonValue, O extends JsonValue>(def: ToolDef<I, O
   for (const key of Object.keys(d)) {
     if (!KEYS.has(key)) throw new TypeError(`${where}: unknown option "${key}"`);
   }
+  return { d, where };
+}
+
+/** Checks what the model is told about the tool, and how its input is read. */
+function checkInput(d: Record<string, unknown>, where: string): void {
   if (typeof d.description !== 'string' || d.description.trim() === '') {
     throw new TypeError(`${where}: description must be a non-empty string`);
   }
@@ -167,6 +194,10 @@ export function tool<I extends JsonValue, O extends JsonValue>(def: ToolDef<I, O
   if (d.parse !== undefined && !isStandardSchema(d.parse)) {
     throw new TypeError(`${where}: parse must be a Standard Schema`);
   }
+}
+
+/** Checks how a call is run, `idempotent` and `timeoutMs`, and returns the timeout. */
+function checkRunOptions(d: Record<string, unknown>, where: string): number {
   if (d.idempotent !== undefined && typeof d.idempotent !== 'boolean') {
     throw new TypeError(`${where}: idempotent must be a boolean, got ${describe(d.idempotent)}`);
   }
@@ -176,22 +207,7 @@ export function tool<I extends JsonValue, O extends JsonValue>(def: ToolDef<I, O
       `${where}: timeoutMs must be a positive integer, got ${describe(timeoutMs)}`,
     );
   }
-  const approval = checkApproval(d.needsApproval, d.approvalTimeoutMs, where);
-  if (typeof d.run !== 'function') throw new TypeError(`${where}: run must be a function`);
-
-  const checked: Tool<I, O> = {
-    name: def.name,
-    description: def.description,
-    input: def.input,
-    ...(def.parse === undefined ? {} : { parse: def.parse }),
-    idempotent: def.idempotent ?? false,
-    timeoutMs,
-    needsApproval: def.needsApproval ?? false,
-    ...(approval === undefined ? {} : { approvalTimeoutMs: approval }),
-    // A wrapper rather than the method itself, so `run` keeps `def` as its `this`.
-    run: (input, ctx) => def.run(input, ctx),
-  };
-  return Object.freeze(checked);
+  return timeoutMs;
 }
 
 /**

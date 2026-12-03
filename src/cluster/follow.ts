@@ -157,18 +157,20 @@ export function follower(opts: FollowerOptions): ActorDef<FollowMsg, FollowState
     return [];
   };
 
+  /** Watches the run, or renews the watch, for `watchMs`, with `self` as its listener. */
+  const watch = (self: ActorRef<FollowMsg>): void => {
+    ref.tell({
+      type: 'watch',
+      reportTo: self,
+      ...(onProgress === undefined ? {} : { progressTo: self }),
+      forMs: watchMs,
+    });
+  };
+
   return actor<FollowMsg, FollowState>({
     initial: (ctx) => {
       // Before `start`, on the same connection, so the watch is there when the run begins.
-      const watch = (): void => {
-        ref.tell({
-          type: 'watch',
-          reportTo: ctx.self,
-          ...(onProgress === undefined ? {} : { progressTo: ctx.self }),
-          forMs: watchMs,
-        });
-      };
-      watch();
+      watch(ctx.self);
       if (!isPlanted(agent, 'no-renewal')) {
         ctx.timers.startPeriodic('renew', { type: 'renew' }, Math.max(1, Math.floor(watchMs / 3)));
       }
@@ -256,6 +258,64 @@ export function follower(opts: FollowerOptions): ActorDef<FollowMsg, FollowState
         return next;
       };
 
+      /** Ends the follow if its `start` failed, or found the run started with another input. */
+      const startReplied = (result: Result<StartReply>): void => {
+        if (!result.ok) {
+          finish({ ok: false, error: result.error });
+          ctx.stop();
+        } else if (!result.value.started && !result.value.sameInput) {
+          finish({ ok: false, error: new RunConflictError(runId) });
+          ctx.stop();
+        }
+      };
+
+      /** Hands on what a read of a run's journal found, and what was held behind it. */
+      const readReturned = (msg: Extract<FollowMsg, { readonly type: 'read' }>): FollowState => {
+        ctx.timers.cancel(`timeout:${msg.runId}`);
+        timeouts.delete(msg.runId);
+        const run = new Map(state.runs).get(msg.runId);
+        if (run?.readingTo === undefined) return state;
+        if (!msg.result.ok) {
+          ctx.log.warn(`follow: reading ${msg.runId}'s journal failed, and will be tried again`, {
+            error: msg.result.error,
+          });
+          ctx.timers.startSingle(
+            `read:${msg.runId}`,
+            { type: 'readAgain', runId: msg.runId },
+            READ_AGAIN_MS,
+          );
+          return state;
+        }
+        let seq = run.seq;
+        for (const stored of msg.result.value) {
+          if (stored.seq !== seq + 1) continue;
+          seq = stored.seq;
+          // The run's events are its own and have no schema, as its recovery reads them.
+          tellListener({
+            type: 'journaled',
+            runId: msg.runId,
+            seq,
+            event: stored.event as RunEvent,
+          });
+        }
+        if (seq < run.readingTo) {
+          // The journal had less than the run had told, which a read that raced a write can
+          // see. Read the rest again shortly, rather than at once.
+          ctx.timers.startSingle(
+            `read:${msg.runId}`,
+            { type: 'readAgain', runId: msg.runId },
+            READ_AGAIN_MS,
+          );
+          const runs = new Map(state.runs);
+          runs.set(msg.runId, { ...run, seq });
+          return { ...state, runs: [...runs] };
+        }
+        const runs = new Map(state.runs);
+        runs.set(msg.runId, { seq, held: [] });
+        for (const heard of run.held) hear(runs, heard);
+        return settleIfDone({ ...state, runs: [...runs] });
+      };
+
       switch (msg.type) {
         case 'journaled':
         case 'resumed': {
@@ -272,73 +332,17 @@ export function follower(opts: FollowerOptions): ActorDef<FollowMsg, FollowState
           if (msg.runId !== runId || state.report !== undefined) return state;
           return settleIfDone({ ...state, report: msg });
         case 'renew':
-          ref.tell({
-            type: 'watch',
-            reportTo: ctx.self,
-            ...(onProgress === undefined ? {} : { progressTo: ctx.self }),
-            forMs: watchMs,
-          });
+          watch(ctx.self);
           return state;
-        case 'startReplied': {
-          const { result } = msg;
-          if (!result.ok) {
-            finish({ ok: false, error: result.error });
-            ctx.stop();
-          } else if (!result.value.started && !result.value.sameInput) {
-            finish({ ok: false, error: new RunConflictError(runId) });
-            ctx.stop();
-          }
+        case 'startReplied':
+          startReplied(msg.result);
           return state;
-        }
         case 'readTimedOut':
           timeouts.get(msg.runId)?.(new Error(`no answer in ${String(READ_TIMEOUT_MS)} ms`));
           timeouts.delete(msg.runId);
           return state;
-        case 'read': {
-          ctx.timers.cancel(`timeout:${msg.runId}`);
-          timeouts.delete(msg.runId);
-          const run = new Map(state.runs).get(msg.runId);
-          if (run?.readingTo === undefined) return state;
-          if (!msg.result.ok) {
-            ctx.log.warn(`follow: reading ${msg.runId}'s journal failed, and will be tried again`, {
-              error: msg.result.error,
-            });
-            ctx.timers.startSingle(
-              `read:${msg.runId}`,
-              { type: 'readAgain', runId: msg.runId },
-              READ_AGAIN_MS,
-            );
-            return state;
-          }
-          let seq = run.seq;
-          for (const stored of msg.result.value) {
-            if (stored.seq !== seq + 1) continue;
-            seq = stored.seq;
-            // The run's events are its own and have no schema, as its recovery reads them.
-            tellListener({
-              type: 'journaled',
-              runId: msg.runId,
-              seq,
-              event: stored.event as RunEvent,
-            });
-          }
-          if (seq < run.readingTo) {
-            // The journal had less than the run had told, which a read that raced a write can
-            // see. Read the rest again shortly, rather than at once.
-            ctx.timers.startSingle(
-              `read:${msg.runId}`,
-              { type: 'readAgain', runId: msg.runId },
-              READ_AGAIN_MS,
-            );
-            const runs = new Map(state.runs);
-            runs.set(msg.runId, { ...run, seq });
-            return { ...state, runs: [...runs] };
-          }
-          const runs = new Map(state.runs);
-          runs.set(msg.runId, { seq, held: [] });
-          for (const heard of run.held) hear(runs, heard);
-          return settleIfDone({ ...state, runs: [...runs] });
-        }
+        case 'read':
+          return readReturned(msg);
         case 'readAgain': {
           const run = new Map(state.runs).get(msg.runId);
           if (run?.readingTo !== undefined) startRead(msg.runId, run.seq + 1, run.readingTo);

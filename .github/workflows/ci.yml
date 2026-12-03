@@ -83,7 +83,7 @@ jobs:
   # Real processes: three incident nodes and a dispatcher from examples/cluster/, on TCP and
   # The example's rehearsal, seeds 1 to 1,000 of each case on one node and on three, hashed against
   # the histories recorded before milestone 6's T5 split the complex functions. `npm test` checks
-  # one node and the first 100 seeds on three; three nodes' 1,000 take about ten minutes.
+  # one node and the first 25 seeds on three; three nodes' 1,000 take about ten minutes.
   histories:
     runs-on: ubuntu-latest
     timeout-minutes: 40

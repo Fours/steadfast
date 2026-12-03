@@ -191,6 +191,17 @@ async function run(
   // Built lazily, since a replay model needs the agent it's the model of, and the agent its model.
   const rebuilt = new Map<string, Agent>();
   const originals = new Map<string, Agent>();
+  /** Step `step` as `name`'s recorded run reached it, or nothing if it didn't. */
+  const recordedStep = (
+    recorded: RecordedRunFold | undefined,
+    name: string,
+    step: number,
+  ): TimelineStep | undefined =>
+    recorded?.agent === name
+      ? (recorded.timeline.steps.find((s) => s.step === step) ??
+        endedAsking(recorded.timeline, step, specs.get(name)))
+      : undefined;
+
   const answer = async (
     name: string,
     request: ModelRequest,
@@ -201,11 +212,7 @@ async function run(
     if (found !== undefined) return hang(signal);
     const now = rebuilt.get(name) as Agent;
     const recorded = folds.get(runId);
-    const was =
-      recorded?.agent === name
-        ? (recorded.timeline.steps.find((s) => s.step === step) ??
-          endedAsking(recorded.timeline, step, specs.get(name)))
-        : undefined;
+    const was = recordedStep(recorded, name, step);
     if (recorded === undefined || was === undefined) {
       diverge({ runId, agent: name, step, reason: pastRecording(recorded, name, runId, step) });
       return hang(signal);

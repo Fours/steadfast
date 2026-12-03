@@ -137,6 +137,23 @@ export function isResponse(value: unknown): value is OpenAIResponse {
  *   isn't JSON.
  */
 export function fromResponse(response: OpenAIResponse): ModelResponse {
+  const status = checkedStatus(response);
+  const problem = jsonProblem(response.output);
+  if (problem !== undefined) fail(`the response's output isn't JSON: ${problem}`);
+  const raw = response.output as JsonValue;
+  const { text, refused, toolCalls } = contentOf(response.output);
+  return {
+    stop: stopOf(response, status, refused, toolCalls),
+    text,
+    toolCalls,
+    usage: usageOf(response.usage),
+    model: response.model,
+    raw,
+  };
+}
+
+/** The response's status, `completed` or `incomplete`, or a failure for any other. */
+function checkedStatus(response: OpenAIResponse): 'completed' | 'incomplete' {
   const status = response.status ?? (response.incomplete_details ? 'incomplete' : 'completed');
   if (status === 'failed') {
     const code = response.error?.code ?? 'unknown';
@@ -148,14 +165,19 @@ export function fromResponse(response: OpenAIResponse): ModelResponse {
   if (status !== 'completed' && status !== 'incomplete') {
     fail(`unexpected status ${JSON.stringify(status)}`);
   }
-  const problem = jsonProblem(response.output);
-  if (problem !== undefined) fail(`the response's output isn't JSON: ${problem}`);
-  const raw = response.output as JsonValue;
+  return status;
+}
 
+/** The text, whether the model refused, and the tool calls, read from the output items. */
+function contentOf(output: OpenAIResponse['output']): {
+  readonly text: string;
+  readonly refused: boolean;
+  readonly toolCalls: ToolCall[];
+} {
   let text = '';
   let refused = false;
   const toolCalls: ToolCall[] = [];
-  for (const item of response.output) {
+  for (const item of output) {
     if (!isObject(item)) continue;
     if (item.type === 'function_call') toolCalls.push(toolCallOf(item));
     if (item.type !== 'message' || !Array.isArray(item.content)) continue;
@@ -165,38 +187,39 @@ export function fromResponse(response: OpenAIResponse): ModelResponse {
       if (part.type === 'refusal') refused = true;
     }
   }
+  return { text, refused, toolCalls };
+}
 
-  let stop: StopReason | undefined;
+/** Why the response stopped. */
+function stopOf(
+  response: OpenAIResponse,
+  status: 'completed' | 'incomplete',
+  refused: boolean,
+  toolCalls: readonly ToolCall[],
+): StopReason {
   if (status === 'incomplete') {
     const reason = response.incomplete_details?.reason;
-    stop = reason === undefined ? undefined : INCOMPLETE[reason];
+    const stop = reason === undefined ? undefined : INCOMPLETE[reason];
     // max_messages and steered come with features Steadfast doesn't use.
     if (stop === undefined) fail(`unexpected incomplete reason ${JSON.stringify(reason ?? null)}`);
-  } else if (refused) {
-    stop = 'refusal';
-  } else {
-    stop = toolCalls.length > 0 ? 'toolUse' : 'endTurn';
+    return stop;
   }
+  if (refused) return 'refusal';
+  return toolCalls.length > 0 ? 'toolUse' : 'endTurn';
+}
 
-  const { usage } = response;
+/** The response's usage. `input_tokens` already counts cached input, so nothing is added to it. */
+function usageOf(usage: OpenAIResponse['usage']): ModelResponse['usage'] {
   return {
-    stop,
-    text,
-    toolCalls,
-    // `input_tokens` already counts cached input, so nothing is added to it.
-    usage: {
-      inputTokens: tokens(usage?.input_tokens, 'input_tokens'),
-      outputTokens: tokens(usage?.output_tokens, 'output_tokens'),
-      ...(typeof usage?.input_tokens_details?.cached_tokens === 'number'
-        ? {
-            cacheReadTokens: tokens(
-              usage.input_tokens_details.cached_tokens,
-              'input_tokens_details.cached_tokens',
-            ),
-          }
-        : {}),
-    },
-    model: response.model,
-    raw,
+    inputTokens: tokens(usage?.input_tokens, 'input_tokens'),
+    outputTokens: tokens(usage?.output_tokens, 'output_tokens'),
+    ...(typeof usage?.input_tokens_details?.cached_tokens === 'number'
+      ? {
+          cacheReadTokens: tokens(
+            usage.input_tokens_details.cached_tokens,
+            'input_tokens_details.cached_tokens',
+          ),
+        }
+      : {}),
   };
 }

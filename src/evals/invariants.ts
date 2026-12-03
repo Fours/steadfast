@@ -18,7 +18,7 @@ import type { Agent } from '../agent.js';
 import type { ToolResult } from '../model.js';
 import { foldRun } from '../read-run.js';
 import { deadlineOf, maxTokensOf } from '../run/budget.js';
-import type { RunEvent } from '../run/types.js';
+import type { RunEvent, RunLimits } from '../run/types.js';
 import { foldRecording } from './fold-recording.js';
 import { entityInstances, faultNode, faultSpans, largestDrift } from './history.js';
 import type { Recording } from './recording.js';
@@ -340,48 +340,92 @@ function budgetViolations(
   const events = run.events.map((e) => e.event as RunEvent);
   const started = events[0];
   if (started?.type !== 'runStarted') return [];
-  const { budget } = run.agent;
   const limits = started.limits ?? {};
-  const out: Violation[] = [];
-  const fail = (message: string, time: number): void => {
-    out.push({ invariant: 'budgetsHold', message: `run ${run.runId} ${message}`, time });
-  };
+  const out = stepsViolations(run, written, history);
+  const tokens = tokensViolations(run, events, limits, history);
+  // A journal the fold refuses has no usage to judge, and no deadline worth judging either.
+  if (tokens === undefined) return out;
+  return [...out, ...tokens, ...deadlineViolations(run, started, limits, written, faults, history)];
+}
+
+/** A violation of `budgetsHold` by `run`. */
+function budgetViolation(run: JournaledRun, message: string, time: number): Violation {
+  return { invariant: 'budgetsHold', message: `run ${run.runId} ${message}`, time };
+}
+
+/** Whether `run` took more steps than its budget allows. */
+function stepsViolations(
+  run: JournaledRun,
+  written: ReadonlyMap<string, number>,
+  history: History,
+): Violation[] {
+  const { budget } = run.agent;
   const responses = run.events.filter((e) => (e.event as RunEvent).type === 'modelResponded');
   if (responses.length > budget.maxSteps) {
     const extra = responses[budget.maxSteps];
-    fail(
-      `took ${String(responses.length)} steps, past its budget of ${String(budget.maxSteps)}`,
-      (extra === undefined ? undefined : written.get(key(run.persistenceId, extra.seq))) ??
-        endOf(history),
+    return [
+      budgetViolation(
+        run,
+        `took ${String(responses.length)} steps, past its budget of ${String(budget.maxSteps)}`,
+        (extra === undefined ? undefined : written.get(key(run.persistenceId, extra.seq))) ??
+          endOf(history),
+      ),
+    ];
+  }
+  return [];
+}
+
+/**
+ * Whether `run`'s tree used more than a step past its token budget, or `undefined` if the fold
+ * refuses its journal.
+ */
+function tokensViolations(
+  run: JournaledRun,
+  events: readonly RunEvent[],
+  limits: RunLimits,
+  history: History,
+): Violation[] | undefined {
+  const maxTokens = maxTokensOf(run.agent.budget, limits);
+  if (maxTokens === undefined) return [];
+  let state;
+  try {
+    state = foldRun(run.agent, run.runId, events).state;
+  } catch {
+    return undefined;
+  }
+  let largest = 0;
+  for (const event of events) {
+    if (event.type !== 'modelResponded') continue;
+    largest = Math.max(
+      largest,
+      event.response.usage.inputTokens + event.response.usage.outputTokens,
     );
   }
-  const maxTokens = maxTokensOf(budget, limits);
-  if (maxTokens !== undefined) {
-    let state;
-    try {
-      state = foldRun(run.agent, run.runId, events).state;
-    } catch {
-      return out;
-    }
-    let largest = 0;
-    for (const event of events) {
-      if (event.type !== 'modelResponded') continue;
-      largest = Math.max(
-        largest,
-        event.response.usage.inputTokens + event.response.usage.outputTokens,
-      );
-    }
-    const used = state.treeUsage.inputTokens + state.treeUsage.outputTokens;
-    if (used > maxTokens + largest) {
-      fail(
+  const used = state.treeUsage.inputTokens + state.treeUsage.outputTokens;
+  if (used > maxTokens + largest) {
+    return [
+      budgetViolation(
+        run,
         `used ${String(used)} tokens, more than a step past its budget of ${String(maxTokens)}`,
         endOf(history),
-      );
-    }
+      ),
+    ];
   }
-  const deadline = deadlineOf(budget, limits, started.startedAt);
+  return [];
+}
+
+/** Whether `run` finished, or was still running, past its deadline and the faults then. */
+function deadlineViolations(
+  run: JournaledRun,
+  started: Extract<RunEvent, { type: 'runStarted' }>,
+  limits: RunLimits,
+  written: ReadonlyMap<string, number>,
+  faults: readonly (readonly [number, number])[],
+  history: History,
+): Violation[] {
+  const deadline = deadlineOf(run.agent.budget, limits, started.startedAt);
   const begun = written.get(key(run.persistenceId, 1));
-  if (deadline === undefined || begun === undefined) return out;
+  if (deadline === undefined || begun === undefined) return [];
   // Measured on each node's clock from a time in the journal, so after a failover a deadline
   // shifts by how far the two clocks drifted apart: the bound milestone 5 documents.
   const drift = Math.ceil(((deadline - started.startedAt) * 2 * largestDrift(history)) / 1_000_000);
@@ -392,14 +436,17 @@ function budgetViolations(
   const at = finished === undefined ? undefined : written.get(key(run.persistenceId, finished.seq));
   const bound = clear + DEADLINE_GRACE_MS + drift;
   if ((at ?? endOf(history)) > bound) {
-    fail(
-      at === undefined
-        ? `was still running at ${ms(endOf(history))}, past its deadline at ${ms(due)}`
-        : `finished at ${ms(at)}, past its deadline at ${ms(due)}${clear > due ? `, and the faults then over at ${ms(clear)}` : ''}`,
-      at ?? endOf(history),
-    );
+    return [
+      budgetViolation(
+        run,
+        at === undefined
+          ? `was still running at ${ms(endOf(history))}, past its deadline at ${ms(due)}`
+          : `finished at ${ms(at)}, past its deadline at ${ms(due)}${clear > due ? `, and the faults then over at ${ms(clear)}` : ''}`,
+        at ?? endOf(history),
+      ),
+    ];
   }
-  return out;
+  return [];
 }
 
 /** Every call a run asked approval for is asked once, decided at most once, and runs only once decided. */

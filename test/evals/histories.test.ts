@@ -2,7 +2,7 @@
 // example's rehearsal, seeds 1 to 1,000 of each case, on one node and on three, hash to what was
 // recorded in test/fixtures/histories.json before the complex functions were split.
 //
-//   npm test                     every case on one node, and the approved case's seeds 1 to 100 on three
+//   npm test                     every case on one node, and the approved case's seeds 1 to 25 on three
 //   npm run test:histories       every set, three nodes' 1,000 seeds included (CI's histories job)
 //   npm run histories:record     every set, written to the fixture
 //
@@ -28,9 +28,9 @@ const sets: readonly HistorySet[] =
     ? QUICK_SETS
     : [...FULL_SETS, ...QUICK_SETS.filter((q) => !FULL_SETS.some((f) => f.key === q.key))];
 
-// Three nodes run about 0.1 s a seed, the timed-out case three times that, and longer under
-// coverage and on CI's runners.
-const timeout = (set: HistorySet): number => (set.nodes === 1 ? 120_000 : set.seeds * 1_000);
+// Three nodes run about 0.1 s a seed on a laptop, the timed-out case three times that, and more
+// than ten times as long under coverage on CI's runners.
+const timeout = (set: HistorySet): number => (set.nodes === 1 ? 120_000 : set.seeds * 10_000);
 
 if (mode === 'record') {
   describe('recording the histories', () => {

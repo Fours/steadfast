@@ -195,6 +195,47 @@ function checkPositive(value: unknown, where: string): void {
   }
 }
 
+/** Checks that `cluster` is one Troupe's `joinCluster` made, with sharding and its own system. */
+function checkCluster(cluster: unknown): void {
+  if (
+    !isObject(cluster) ||
+    !isObject(cluster.sharding) ||
+    typeof cluster.sharding.init !== 'function' ||
+    !isObject(cluster.system) ||
+    typeof cluster.system.spawn !== 'function'
+  ) {
+    throw new TypeError(
+      'shardRuns: cluster must be a Troupe Cluster, from joinCluster in Troupe 1.4.0 or later',
+    );
+  }
+}
+
+/** Checks `shardRuns`' options, and returns the entity type the runs are, given or defaulted. */
+function checkOptions(options: unknown, agent: Agent): string {
+  if (!isObject(options)) throw new TypeError('shardRuns: options must be an object');
+  for (const key of Object.keys(options)) {
+    if (!KEYS.has(key)) throw new TypeError(`shardRuns: unknown option "${key}"`);
+  }
+  const type = options.type ?? `run-${agent.name}`;
+  if (typeof type !== 'string' || !ACTOR_NAME.test(type)) {
+    throw new TypeError(
+      `shardRuns: type must be an actor name, got ${describe(type)}` +
+        (options.type === undefined
+          ? '. The agent’s name is too long for the default: give a type'
+          : ''),
+    );
+  }
+  checkPositive(options.shardCount, 'shardRuns: shardCount');
+  checkPositive(options.idleMs, 'shardRuns: idleMs');
+  checkPositive(options.watchMs, 'shardRuns: watchMs');
+  checkPositive(options.timeoutMs, 'shardRuns: timeoutMs');
+  checkPositive(options.handoffMs, 'shardRuns: handoffMs');
+  if (options.host !== undefined && typeof options.host !== 'boolean') {
+    throw new TypeError(`shardRuns: host must be a boolean, got ${describe(options.host)}`);
+  }
+  return type;
+}
+
 /**
  * Hosts `agent`'s root runs on this node of `cluster`, as Troupe sharded entities: one entity type
  * per agent, each run an entity named by its run id. Call it on every node that hosts the agent's
@@ -220,41 +261,9 @@ export function shardRuns(
   options: ShardRunsOptions = {},
 ): ShardedRuns {
   // The types can't stop untyped callers, or values built at runtime.
-  const rawCluster: unknown = cluster;
-  if (
-    !isObject(rawCluster) ||
-    !isObject(rawCluster.sharding) ||
-    typeof rawCluster.sharding.init !== 'function' ||
-    !isObject(rawCluster.system) ||
-    typeof rawCluster.system.spawn !== 'function'
-  ) {
-    throw new TypeError(
-      'shardRuns: cluster must be a Troupe Cluster, from joinCluster in Troupe 1.4.0 or later',
-    );
-  }
+  checkCluster(cluster);
   if (!isAgent(agent)) throw new TypeError('shardRuns: agent must be made by agent()');
-  const raw: unknown = options;
-  if (!isObject(raw)) throw new TypeError('shardRuns: options must be an object');
-  for (const key of Object.keys(raw)) {
-    if (!KEYS.has(key)) throw new TypeError(`shardRuns: unknown option "${key}"`);
-  }
-  const type = raw.type ?? `run-${agent.name}`;
-  if (typeof type !== 'string' || !ACTOR_NAME.test(type)) {
-    throw new TypeError(
-      `shardRuns: type must be an actor name, got ${describe(type)}` +
-        (raw.type === undefined
-          ? '. The agent’s name is too long for the default: give a type'
-          : ''),
-    );
-  }
-  checkPositive(raw.shardCount, 'shardRuns: shardCount');
-  checkPositive(raw.idleMs, 'shardRuns: idleMs');
-  checkPositive(raw.watchMs, 'shardRuns: watchMs');
-  checkPositive(raw.timeoutMs, 'shardRuns: timeoutMs');
-  checkPositive(raw.handoffMs, 'shardRuns: handoffMs');
-  if (raw.host !== undefined && typeof raw.host !== 'boolean') {
-    throw new TypeError(`shardRuns: host must be a boolean, got ${describe(raw.host)}`);
-  }
+  const type = checkOptions(options, agent);
   const { shardCount, host } = options;
   const idleMs = options.idleMs ?? DEFAULT_IDLE_MS;
   const watchMs = options.watchMs ?? DEFAULT_WATCH_MS;

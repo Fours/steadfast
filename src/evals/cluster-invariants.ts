@@ -5,7 +5,10 @@
 
 import {
   invariants as troupe,
+  type History,
   type Invariant,
+  type NoteEntry,
+  type StopEntry,
   type Violation,
 } from '@kylewillett/troupe/rehearsal';
 import type { Agent } from '../agent.js';
@@ -17,9 +20,18 @@ import {
   faultSpans,
   pastTheMargin,
   runEntry,
+  type EntityInstance,
   type FaultSpan,
 } from './history.js';
-import { finishOf, journaledRuns, key, ms, notes, writtenAt } from './invariants.js';
+import {
+  finishOf,
+  journaledRuns,
+  key,
+  ms,
+  notes,
+  writtenAt,
+  type JournaledRun,
+} from './invariants.js';
 
 /** The invariants for a cluster's names, in the order they're checked, after milestone 4's. */
 export const CLUSTER_INVARIANTS = Object.freeze([
@@ -193,92 +205,147 @@ export function clusterInvariants(options: ClusterInvariantsOptions): Invariant[
     name: 'drainsCleanly',
     check(history) {
       const faults = faultSpans(history);
-      const written = writtenAt(history);
-      const runs = journaledRuns(history, agents);
-      const instances = entityInstances(history).filter((i) => i.type === type);
-      /** When each step's response and each call's result were written, by run. */
-      const results = new Map<string, number>();
-      const interrupted = new Set<string>();
-      for (const run of runs) {
-        for (const e of run.events) {
-          const event = e.event as RunEvent;
-          const at = written.get(key(run.persistenceId, e.seq));
-          if (event.type === 'modelResponded' && at !== undefined) {
-            results.set(`${run.runId} step ${String(event.step)}`, at);
-          }
-          if (event.type === 'toolFinished') {
-            if (at !== undefined) results.set(`${run.runId} call ${event.callId}`, at);
-            if (!event.result.ok && event.result.interrupted === true) {
-              interrupted.add(`${run.runId} call ${event.callId}`);
-            }
-          }
-        }
-      }
-      const calls = [
-        ...notes(history, 'modelCall').map((n) => {
-          const d = n.data as { runId: string; step: number };
-          return {
-            n,
-            call: `${d.runId} step ${String(d.step)}`,
-            what: `the model call for step ${String(d.step)} of run ${d.runId}`,
-          };
-        }),
-        ...notes(history, 'toolCall').map((n) => {
-          const d = n.data as { runId: string; callId: string; tool: string };
-          return {
-            n,
-            call: `${d.runId} call ${d.callId}`,
-            what: `${d.tool}'s call ${d.callId} of run ${d.runId}`,
-          };
-        }),
-      ];
+      const { results, interrupted } = journaledResults(
+        journaledRuns(history, agents),
+        writtenAt(history),
+      );
+      const facts: DrainFacts = {
+        history,
+        faults,
+        handoffMs,
+        instances: entityInstances(history).filter((i) => i.type === type),
+        results,
+        interrupted,
+        calls: callsMade(history),
+      };
       const out: Violation[] = [];
       for (const leave of faults) {
         if (!('leave' in leave.fault)) continue;
-        const node = leave.fault.leave;
-        const L = leave.from;
-        const stop = history.find((e) => e.kind === 'stop' && e.node === node && e.time >= L);
-        // Killed while it drained: a kill, which the other invariants judge.
-        if (stop?.kind !== 'stop' || stop.why !== 'exited') continue;
-        const S = stop.time;
-        // A drain that ran to its bound stops what's still going, as a kill would (decision 0022).
-        if (S >= L + handoffMs) continue;
-        if (faults.some((f) => f !== leave && disturbs(f, node) && f.from <= S && f.to >= L))
-          continue;
-        /** Whether a run's tree was live on the node as it began to leave, and so drained. */
-        const drained = (runId: string): boolean =>
-          instances.some(
-            (i) =>
-              i.id === (runId.split('/')[0] ?? runId) &&
-              i.node === node &&
-              i.inc === stop.inc &&
-              i.from <= L &&
-              i.to >= L,
-          );
-        for (const c of calls) {
-          if (c.n.node !== node || c.n.inc !== stop.inc || c.n.time > S) continue;
-          // Stopped before the leave, as by a lost lease: not the drain's to keep.
-          if (!drained(c.call.split(' ')[0] ?? '')) continue;
-          const result = results.get(c.call);
-          if (result !== undefined && result <= S) continue;
-          const again = calls.find((d) => d.call === c.call && d.n.time > S);
-          if (again === undefined && !interrupted.has(c.call)) continue;
-          out.push({
-            invariant: 'drainsCleanly',
-            message:
-              again === undefined
-                ? `${c.what}, under way on ${node} as it left at ${ms(L)}, was cut off and reported interrupted`
-                : `${c.what}, under way on ${node} as it left at ${ms(L)}, was cut off and made again at ${ms(again.n.time)} on ${again.n.node}`,
-            time: S,
-            nodes: [node],
-          });
-        }
+        out.push(...leaveViolations(leave, leave.fault.leave, facts));
       }
       return dedupe(out);
     },
   };
 
   return [oneLiveInstance, reportsReach, failoverWithin, drainsCleanly];
+}
+
+/** A model or tool call a node made, by its key in the journal's results, and how a message names it. */
+interface MadeCall {
+  readonly n: NoteEntry;
+  readonly call: string;
+  readonly what: string;
+}
+
+/** What `drainsCleanly` judges each leave by, read from the history once. */
+interface DrainFacts {
+  readonly history: History;
+  readonly faults: readonly FaultSpan[];
+  readonly handoffMs: number;
+  /** The root's entity instances: each run tree's, on each node. */
+  readonly instances: readonly EntityInstance[];
+  /** When each step's response and each call's result were written, by run. */
+  readonly results: ReadonlyMap<string, number>;
+  /** The calls whose results say they were interrupted. */
+  readonly interrupted: ReadonlySet<string>;
+  readonly calls: readonly MadeCall[];
+}
+
+/** When each step's response and each call's result were written, and the calls interrupted. */
+function journaledResults(
+  runs: readonly JournaledRun[],
+  written: ReadonlyMap<string, number>,
+): { results: Map<string, number>; interrupted: Set<string> } {
+  const results = new Map<string, number>();
+  const interrupted = new Set<string>();
+  for (const run of runs) {
+    for (const e of run.events) {
+      const event = e.event as RunEvent;
+      const at = written.get(key(run.persistenceId, e.seq));
+      if (event.type === 'modelResponded' && at !== undefined) {
+        results.set(`${run.runId} step ${String(event.step)}`, at);
+      }
+      if (event.type === 'toolFinished') {
+        if (at !== undefined) results.set(`${run.runId} call ${event.callId}`, at);
+        if (!event.result.ok && event.result.interrupted === true) {
+          interrupted.add(`${run.runId} call ${event.callId}`);
+        }
+      }
+    }
+  }
+  return { results, interrupted };
+}
+
+/** Every model and tool call the history's notes say a node made. */
+function callsMade(history: History): MadeCall[] {
+  return [
+    ...notes(history, 'modelCall').map((n) => {
+      const d = n.data as { runId: string; step: number };
+      return {
+        n,
+        call: `${d.runId} step ${String(d.step)}`,
+        what: `the model call for step ${String(d.step)} of run ${d.runId}`,
+      };
+    }),
+    ...notes(history, 'toolCall').map((n) => {
+      const d = n.data as { runId: string; callId: string; tool: string };
+      return {
+        n,
+        call: `${d.runId} call ${d.callId}`,
+        what: `${d.tool}'s call ${d.callId} of run ${d.runId}`,
+      };
+    }),
+  ];
+}
+
+/** The calls `node`'s drain, begun by `leave`, cut off, if it was a drain the invariant judges. */
+function leaveViolations(leave: FaultSpan, node: string, facts: DrainFacts): Violation[] {
+  const { history, faults, handoffMs } = facts;
+  const L = leave.from;
+  const stop = history.find((e) => e.kind === 'stop' && e.node === node && e.time >= L);
+  // Killed while it drained: a kill, which the other invariants judge.
+  if (stop?.kind !== 'stop' || stop.why !== 'exited') return [];
+  const S = stop.time;
+  // A drain that ran to its bound stops what's still going, as a kill would (decision 0022).
+  if (S >= L + handoffMs) return [];
+  if (faults.some((f) => f !== leave && disturbs(f, node) && f.from <= S && f.to >= L)) return [];
+  return cutOffCalls(node, stop, L, facts);
+}
+
+/** The calls under way on `node` as it left at `L`, cut off before `stop` and made again or interrupted. */
+function cutOffCalls(node: string, stop: StopEntry, L: number, facts: DrainFacts): Violation[] {
+  const { instances, results, interrupted, calls } = facts;
+  const S = stop.time;
+  /** Whether a run's tree was live on the node as it began to leave, and so drained. */
+  const drained = (runId: string): boolean =>
+    instances.some(
+      (i) =>
+        i.id === (runId.split('/')[0] ?? runId) &&
+        i.node === node &&
+        i.inc === stop.inc &&
+        i.from <= L &&
+        i.to >= L,
+    );
+  const out: Violation[] = [];
+  for (const c of calls) {
+    if (c.n.node !== node || c.n.inc !== stop.inc || c.n.time > S) continue;
+    // Stopped before the leave, as by a lost lease: not the drain's to keep.
+    if (!drained(c.call.split(' ')[0] ?? '')) continue;
+    const result = results.get(c.call);
+    if (result !== undefined && result <= S) continue;
+    const again = calls.find((d) => d.call === c.call && d.n.time > S);
+    if (again === undefined && !interrupted.has(c.call)) continue;
+    out.push({
+      invariant: 'drainsCleanly',
+      message:
+        again === undefined
+          ? `${c.what}, under way on ${node} as it left at ${ms(L)}, was cut off and reported interrupted`
+          : `${c.what}, under way on ${node} as it left at ${ms(L)}, was cut off and made again at ${ms(again.n.time)} on ${again.n.node}`,
+      time: S,
+      nodes: [node],
+    });
+  }
+  return out;
 }
 
 /**

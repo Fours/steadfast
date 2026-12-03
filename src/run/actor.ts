@@ -12,9 +12,11 @@ import {
 } from '@kylewillett/troupe/persistence';
 import { checkLimits, type Agent, type RunOptions } from '../agent.js';
 import { isPlanted } from '../internal/plants.js';
+import type { ToolCall } from '../model.js';
 import { VERSION } from '../version.js';
 import { modelCall, retryAfterOf } from '../steps/model-call.js';
 import { mayHaveRun, toolCall } from '../steps/tool-call.js';
+import type { Tool } from '../tool.js';
 import {
   afterResponse,
   attemptsRunOut,
@@ -66,6 +68,16 @@ import {
 } from './types.js';
 
 type Ctx = PersistentContext<RunMsg, RunEvent, RunState>;
+
+/** What the run does with one type of message. */
+type Handler<T extends RunMsg['type']> = (
+  state: RunState,
+  msg: Extract<RunMsg, { readonly type: T }>,
+  ctx: Ctx,
+) => Effect<RunEvent, RunState>;
+
+/** A handler for every type of message the run takes, so none can be left out. */
+type Handlers = { readonly [T in RunMsg['type']]: Handler<T> };
 
 /**
  * Every step's children are restarted with this after a retryable failure (the spec's "Steps as
@@ -292,148 +304,185 @@ export function runActor(
     // A run that has finished still closes its tree and reports.
     if (handingOff && state.phase !== 'finished') return;
     if (state.phase === 'finished') {
-      // The deadline, and every approval's timeout: a decision can't matter any more.
-      ctx.timers.cancelAll();
-      // Whatever ended the run, nothing it started is wanted any more. Its sub-runs are cancelled,
-      // so each journals its own end (decision 0008). They're spawned to be closed if they aren't
-      // running, which happens when a finished run is spawned again.
-      const reason = `The parent run finished: ${state.outcome ?? 'failed'}`;
-      const closingRefs = subRunsOf(state).map((sub) => {
-        const live = ctx.child(sub.childName) as ActorRef<RunMsg> | undefined;
-        if (live !== undefined) live.tell({ type: 'cancel', reason });
-        const child = live ?? spawnSubRun(state, ctx, sub, reason);
-        ctx.watch(child);
-        return child;
-      });
-      // Every other child but the watchers is a model or tool call. Stopping one aborts its
-      // signal, and anything it reports afterwards is for a run that has finished, so it's ignored.
-      const watching = ctx.child(WATCHERS);
-      for (const child of ctx.children()) {
-        if (!closingRefs.includes(child as ActorRef<RunMsg>) && child !== watching) {
-          ctx.stop(child);
-        }
-      }
-      // The run reports once every sub-run under it has closed, so a report means the whole tree
-      // has ended. Stopping a sub-run any sooner would stop its own sub-runs before they could
-      // journal theirs.
-      if (closingRefs.length === 0) reported(state, ctx);
-      else ctx.timers.startSingle(CLOSING, { type: 'closingTimedOut' }, CLOSE_TIMEOUT_MS);
+      closeTree(state, ctx);
       return;
     }
     const { pending } = state;
-    if (pending.kind === 'model') {
-      const step = state.step + 1;
-      const name = modelChildName(step);
-      if (ctx.child(name) !== undefined) return;
-      const request = requestOf(agent, specs, state.transcript);
-      // The child tells the text itself, so streaming never waits behind the run's mailbox.
-      const textTo = listeners(ctx).progressTo;
-      const onText =
-        textTo === undefined
-          ? undefined
-          : (text: string, attempt: number) => {
-              textTo.tell({ type: 'text', runId, step, attempt, text });
-            };
-      const child = modelCall({
+    if (pending.kind === 'model') startModel(state, ctx);
+    else if (pending.kind === 'tools') startTools(state, ctx, pending.callIds, resuming);
+  };
+
+  /** Closes a finished run's tree, and reports once it has closed. */
+  const closeTree = (state: RunState, ctx: ActorContext<RunMsg>): void => {
+    // The deadline, and every approval's timeout: a decision can't matter any more.
+    ctx.timers.cancelAll();
+    // Whatever ended the run, nothing it started is wanted any more. Its sub-runs are cancelled,
+    // so each journals its own end (decision 0008). They're spawned to be closed if they aren't
+    // running, which happens when a finished run is spawned again.
+    const reason = `The parent run finished: ${state.outcome ?? 'failed'}`;
+    const closingRefs = subRunsOf(state).map((sub) => {
+      const live = ctx.child(sub.childName) as ActorRef<RunMsg> | undefined;
+      if (live !== undefined) live.tell({ type: 'cancel', reason });
+      const child = live ?? spawnSubRun(state, ctx, sub, reason);
+      ctx.watch(child);
+      return child;
+    });
+    // Every other child but the watchers is a model or tool call. Stopping one aborts its
+    // signal, and anything it reports afterwards is for a run that has finished, so it's ignored.
+    const watching = ctx.child(WATCHERS);
+    for (const child of ctx.children()) {
+      if (!closingRefs.includes(child as ActorRef<RunMsg>) && child !== watching) {
+        ctx.stop(child);
+      }
+    }
+    // The run reports once every sub-run under it has closed, so a report means the whole tree
+    // has ended. Stopping a sub-run any sooner would stop its own sub-runs before they could
+    // journal theirs.
+    if (closingRefs.length === 0) reported(state, ctx);
+    else ctx.timers.startSingle(CLOSING, { type: 'closingTimedOut' }, CLOSE_TIMEOUT_MS);
+  };
+
+  /** Starts the next step's model call, unless it's running. */
+  const startModel = (state: RunState, ctx: ActorContext<RunMsg>): void => {
+    const step = state.step + 1;
+    const name = modelChildName(step);
+    if (ctx.child(name) !== undefined) return;
+    const request = requestOf(agent, specs, state.transcript);
+    // The child tells the text itself, so streaming never waits behind the run's mailbox.
+    const textTo = listeners(ctx).progressTo;
+    const onText =
+      textTo === undefined
+        ? undefined
+        : (text: string, attempt: number) => {
+            textTo.tell({ type: 'text', runId, step, attempt, text });
+          };
+    const child = modelCall({
+      model: agent.model,
+      request,
+      runId,
+      step,
+      replyTo: ctx.self,
+      ...(onText === undefined ? {} : { onText }),
+      checkApprovals: (response) => checkApprovals(tools, response),
+    });
+    // Every call of the steps before is journaled, so only this step's need remembering.
+    startedCalls.clear();
+    ctx.spawn(child, name, { supervision: STEP_BACKOFF });
+  };
+
+  /** Starts each of the step's pending calls that can start and isn't running. */
+  const startTools = (
+    state: RunState,
+    ctx: ActorContext<RunMsg>,
+    callIds: readonly string[],
+    resuming: boolean,
+  ): void => {
+    const last = state.transcript.at(-1);
+    const calls = last?.role === 'assistant' ? last.response.toolCalls : [];
+    if (resuming && isPlanted(agent, 'forget-response')) {
+      // Planted for a test: asks the model for the step whose response is already journaled.
+      const asked = requestOf(agent, specs, state.transcript.slice(0, -1));
+      const again = modelCall({
         model: agent.model,
-        request,
+        request: asked,
         runId,
-        step,
+        step: state.step,
         replyTo: ctx.self,
-        ...(onText === undefined ? {} : { onText }),
-        checkApprovals: (response) => checkApprovals(tools, response),
       });
-      // Every call of the steps before is journaled, so only this step's need remembering.
-      startedCalls.clear();
-      ctx.spawn(child, name, { supervision: STEP_BACKOFF });
+      ctx.spawn(again, modelChildName(state.step), { supervision: STEP_BACKOFF });
+    }
+    calls.forEach((call, index) => {
+      if (!callIds.includes(call.id)) return;
+      // Waiting for a person: nothing starts until the decision is journaled (decision 0007).
+      const forgot = resuming && isPlanted(agent, 'forget-approval');
+      if (state.approvals[call.id]?.status === 'waiting' && !forgot) return;
+      const t = tools.get(call.name);
+      if (t !== undefined && isDelegation(t)) startDelegation(state, ctx, t, call, index);
+      else startCall(state, ctx, t, call, index, resuming);
+    });
+  };
+
+  /**
+   * Starts a delegation's sub-run, unless it's running. A sub-run is started again on recovery,
+   * never reported as interrupted: it has a journal of its own, so it resumes from it, or reports
+   * at once if it had finished.
+   */
+  const startDelegation = (
+    state: RunState,
+    ctx: ActorContext<RunMsg>,
+    t: Tool & { readonly delegatesTo: Agent },
+    call: ToolCall,
+    index: number,
+  ): void => {
+    const name = subRunChildName(state.step, call.id, index);
+    if (ctx.child(name) !== undefined) return;
+    const depthLeft = depthLeftOf(agent.budget, state.limits);
+    const plan = planSubRun(t, call, runId, state.step, index, depthLeft);
+    if (plan.kind === 'error') {
+      ctx.self.tell({
+        type: 'toolReturned',
+        step: state.step,
+        callId: call.id,
+        result: { ok: false, error: plan.error },
+      });
       return;
     }
-    if (pending.kind === 'tools') {
-      const last = state.transcript.at(-1);
-      const calls = last?.role === 'assistant' ? last.response.toolCalls : [];
-      if (resuming && isPlanted(agent, 'forget-response')) {
-        // Planted for a test: asks the model for the step whose response is already journaled.
-        const asked = requestOf(agent, specs, state.transcript.slice(0, -1));
-        const again = modelCall({
-          model: agent.model,
-          request: asked,
-          runId,
-          step: state.step,
-          replyTo: ctx.self,
-        });
-        ctx.spawn(again, modelChildName(state.step), { supervision: STEP_BACKOFF });
-      }
-      calls.forEach((call, index) => {
-        if (!pending.callIds.includes(call.id)) return;
-        // Waiting for a person: nothing starts until the decision is journaled (decision 0007).
-        const forgot = resuming && isPlanted(agent, 'forget-approval');
-        if (state.approvals[call.id]?.status === 'waiting' && !forgot) return;
-        const t = tools.get(call.name);
-        if (t !== undefined && isDelegation(t)) {
-          // A sub-run is started again on recovery, never reported as interrupted: it has a
-          // journal of its own, so it resumes from it, or reports at once if it had finished.
-          const name = subRunChildName(state.step, call.id, index);
-          if (ctx.child(name) !== undefined) return;
-          const depthLeft = depthLeftOf(agent.budget, state.limits);
-          const plan = planSubRun(t, call, runId, state.step, index, depthLeft);
-          if (plan.kind === 'error') {
-            ctx.self.tell({
-              type: 'toolReturned',
-              step: state.step,
-              callId: call.id,
-              result: { ok: false, error: plan.error },
-            });
-            return;
-          }
-          spawnSubRun(state, ctx, { ...plan, childName: name });
-          return;
-        }
-        const name = toolChildName(state.step, call.id, index);
-        if (ctx.child(name) !== undefined || startedCalls.has(name)) return;
-        // Nothing to run, so the result is known now. It goes through the mailbox like any other,
-        // so it's journaled by the same command.
-        const known = (error: string): void => {
-          ctx.self.tell({
-            type: 'toolReturned',
-            step: state.step,
-            callId: call.id,
-            result: { ok: false, error },
-          });
-        };
-        if (t === undefined) {
-          known(unknownTool(call.name, [...tools.keys()]));
-          return;
-        }
-        if (call.inputError !== undefined) {
-          // The adapter couldn't read the input, so there's nothing to run the tool with. Worded
-          // as a failed `parse` is, since to the model it's the same mistake.
-          known(`Invalid input for ${t.name}: ${call.inputError}`);
-          return;
-        }
-        if (resuming && !t.idempotent && !isPlanted(agent, 'retry-unsafe-tool')) {
-          // It isn't safe to repeat, so it doesn't run again, and the model decides what to do
-          // (decision 0003). Through the mailbox, since onSignal can't persist.
-          ctx.self.tell({
-            type: 'toolReturned',
-            step: state.step,
-            callId: call.id,
-            result: { ok: false, error: INTERRUPTED, interrupted: true },
-          });
-          return;
-        }
-        const child = toolCall({
-          tool: t,
-          runId,
-          step: state.step,
-          callId: call.id,
-          input: call.input,
-          replyTo: ctx.self,
-          ...(isPlanted(agent, 'key-per-attempt') ? { keyPerAttempt: true } : {}),
-        });
-        startedCalls.add(name);
-        ctx.spawn(child, name, { supervision: STEP_BACKOFF });
+    spawnSubRun(state, ctx, { ...plan, childName: name });
+  };
+
+  /** Starts a tool call, unless it's running or has started, or tells the run its result now. */
+  const startCall = (
+    state: RunState,
+    ctx: ActorContext<RunMsg>,
+    t: Tool | undefined,
+    call: ToolCall,
+    index: number,
+    resuming: boolean,
+  ): void => {
+    const name = toolChildName(state.step, call.id, index);
+    if (ctx.child(name) !== undefined || startedCalls.has(name)) return;
+    // Nothing to run, so the result is known now. It goes through the mailbox like any other,
+    // so it's journaled by the same command.
+    const known = (error: string): void => {
+      ctx.self.tell({
+        type: 'toolReturned',
+        step: state.step,
+        callId: call.id,
+        result: { ok: false, error },
       });
+    };
+    if (t === undefined) {
+      known(unknownTool(call.name, [...tools.keys()]));
+      return;
     }
+    if (call.inputError !== undefined) {
+      // The adapter couldn't read the input, so there's nothing to run the tool with. Worded
+      // as a failed `parse` is, since to the model it's the same mistake.
+      known(`Invalid input for ${t.name}: ${call.inputError}`);
+      return;
+    }
+    if (resuming && !t.idempotent && !isPlanted(agent, 'retry-unsafe-tool')) {
+      // It isn't safe to repeat, so it doesn't run again, and the model decides what to do
+      // (decision 0003). Through the mailbox, since onSignal can't persist.
+      ctx.self.tell({
+        type: 'toolReturned',
+        step: state.step,
+        callId: call.id,
+        result: { ok: false, error: INTERRUPTED, interrupted: true },
+      });
+      return;
+    }
+    const child = toolCall({
+      tool: t,
+      runId,
+      step: state.step,
+      callId: call.id,
+      input: call.input,
+      replyTo: ctx.self,
+      ...(isPlanted(agent, 'key-per-attempt') ? { keyPerAttempt: true } : {}),
+    });
+    startedCalls.add(name);
+    ctx.spawn(child, name, { supervision: STEP_BACKOFF });
   };
 
   /**
@@ -642,334 +691,457 @@ export function runActor(
     version: VERSION,
   });
 
+  const onStatus: Handler<'status'> = (state, msg, ctx) => {
+    // A finished run's are the ones it's still closing.
+    const subRuns = subRunsOf(state)
+      .filter((r) => state.phase !== 'finished' || ctx.child(r.childName) !== undefined)
+      .map((r): SubRun => ({ agent: r.agent.name, runId: r.runId }));
+    return ctx.reply(msg.replyTo, statusOf(state, runId, subRuns));
+  };
+
+  const onDecide: Handler<'decide'> = (state, msg, ctx) => {
+    const reply = (r: DecideReply): void => {
+      msg.replyTo?.tell(r);
+    };
+    if (msg.runId !== runId) {
+      // For a run under this one: the sub-run whose id the target is, or starts. So a caller
+      // only ever needs the root's ref.
+      const child = subRunFor(state, ctx, msg.runId);
+      if (child === undefined) reply({ ok: false, reason: 'unknownRun' });
+      else child.tell(msg);
+      return ctx.none();
+    }
+    // The first decision wins. Anything after it, or for a call never asked about, changes
+    // nothing.
+    if (!isWaiting(state, msg.callId)) {
+      reply({ ok: false, reason: 'notWaiting' });
+      return ctx.none();
+    }
+    const decided: RunEvent = {
+      type: 'approvalDecided',
+      step: state.step,
+      callId: msg.callId,
+      approved: msg.approved,
+      by: msg.by,
+      ...(msg.note === undefined ? {} : { note: msg.note }),
+      decidedAt: agent.clock(),
+    };
+    // A denial is the call's result, in the same write, so the tool never runs.
+    const events: RunEvent[] = msg.approved
+      ? [decided]
+      : [decided, toolFinishedWith(state.step, msg.callId, denied(msg.by, msg.note))];
+    return persist(ctx, ...events).thenRun((next) => {
+      ctx.timers.cancel(approvalTimer(msg.callId));
+      reply({ ok: true });
+      act(next, ctx);
+    });
+  };
+
+  const onApprovalTimedOut: Handler<'approvalTimedOut'> = (state, msg, ctx) => {
+    const approval = state.approvals[msg.callId];
+    if (msg.step !== state.step || !isWaiting(state, msg.callId) || approval === undefined) {
+      return ctx.none();
+    }
+    return persistThenAct(
+      ctx,
+      {
+        type: 'approvalDecided',
+        step: state.step,
+        callId: msg.callId,
+        approved: false,
+        by: TIMEOUT_BY,
+        decidedAt: agent.clock(),
+        timedOut: true,
+      },
+      toolFinishedWith(state.step, msg.callId, timedOut(approval.timeoutMs ?? 0)),
+    );
+  };
+
+  const onStart: Handler<'start'> = (state, msg, ctx) => {
+    const reply = (r: StartReply): void => {
+      msg.replyTo?.tell(r);
+    };
+    if (state.phase !== 'new' && isPlanted(agent, 'start-again')) {
+      return persist(ctx, started(msg)).thenRun(() => {
+        reply({ started: true });
+      });
+    }
+    if (state.phase !== 'new') {
+      // Starting again journals nothing, so a caller whose start or reply was lost can ask
+      // again. Only a journal with `runStarted` has an input to compare: one cancelled before
+      // it started has a transcript of nothing.
+      const sameInput = state.transcript.length > 0 && state.input === msg.input;
+      reply({ started: false, reason: 'alreadyStarted', sameInput });
+      return ctx.none();
+    }
+    const problem = startProblem(msg);
+    if (problem !== undefined) {
+      // A caller on another node isn't checked by agent.run, and the journal must hold only
+      // what a run can start from. Dropped, with no reply, as a message that fails a schema is.
+      ctx.log.warn(`${ctx.persistenceId}: a start was dropped: ${problem}`, { runId });
+      return ctx.none();
+    }
+    return persist(ctx, started(msg)).thenRun((next) => {
+      ctx.timers.cancel(IDLE);
+      reply({ started: true });
+      if (armDeadline(next, ctx)) act(next, ctx);
+    });
+  };
+
+  const onIdle: Handler<'idle'> = (state, _msg, ctx) => {
+    // A finished run that has reported, or a new one nobody started. One that started since,
+    // or is still closing its sub-runs, carries on.
+    if (!canStop(state, ctx)) return ctx.none();
+    // The watchers pass on what's ahead of this first, such as a report to a watch that woke
+    // the run, then stop, and the run stops when they have.
+    stopOnceTold(ctx);
+    return ctx.none();
+  };
+
+  const onHandoff: Handler<'handoff'> = (state, _msg, ctx) => {
+    // Told by Troupe when the run's shard is handed off, by a leave or a rebalance, and by a
+    // run to its sub-runs (decision 0022). Told again by the run itself each time a child
+    // stops, so it goes once nothing is left in flight.
+    if (handoffMs === undefined) {
+      ctx.log.warn(`${ctx.persistenceId}: a handoff was ignored: the run isn't on a cluster`, {
+        runId,
+      });
+      return ctx.none();
+    }
+    if (isPlanted(agent, 'drop-on-handoff')) {
+      ctx.stop();
+      return ctx.none();
+    }
+    if (!handingOff) startHandoff(state, ctx, handoffMs);
+    if (drained(ctx)) {
+      ctx.timers.cancel(HANDOFF);
+      stopOnceTold(ctx);
+    }
+    return ctx.none();
+  };
+
+  /** Begins a handoff: starts its bound, and watches every call and sub-run in flight drain. */
+  const startHandoff = (state: RunState, ctx: Ctx, bound: number): void => {
+    handingOff = true;
+    ctx.timers.startSingle(HANDOFF, { type: 'handoffTimedOut' }, bound);
+    // Each call in flight is watched, so the run hears when it stops. A call's result is
+    // told before its child stops, so it's ahead of the check its stop sends.
+    const watching = ctx.child(WATCHERS);
+    for (const child of ctx.children()) {
+      if (child !== watching) ctx.watch(child);
+    }
+    // Sub-runs drain the same way, so the deepest go first. A finished run's are closing,
+    // and only journal their cancel.
+    if (state.phase === 'running') {
+      for (const sub of subRunsOf(state)) {
+        (ctx.child(sub.childName) as ActorRef<RunMsg> | undefined)?.tell({ type: 'handoff' });
+      }
+    }
+  };
+
+  const onHandoffTimedOut: Handler<'handoffTimedOut'> = (_state, _msg, ctx) => {
+    if (!handingOff) return ctx.none();
+    // Stopping the run stops its calls, which abort their signals. Nothing they'd tell is
+    // journaled, so the next node treats them as it treats calls a kill cut off (decision 0003).
+    ctx.log.warn(
+      `${ctx.persistenceId}: a handoff's ${String(handoffMs)} ms passed with calls in flight, which are stopped`,
+      { runId },
+    );
+    ctx.stop();
+    return ctx.none();
+  };
+
+  const onWatch: Handler<'watch'> = (_state, msg, ctx) => {
+    // A run spawned on one system has its listeners from its spawn.
+    if (sharded === undefined) {
+      ctx.log.warn(`${ctx.persistenceId}: a watch was ignored: the run isn't on a cluster`, {
+        runId,
+      });
+      return ctx.none();
+    }
+    (ctx.child(WATCHERS) as ActorRef<WatchersMsg> | undefined)?.tell(msg);
+    return ctx.none();
+  };
+
+  const onCancel: Handler<'cancel'> = (state, msg, ctx) => {
+    const reply = (r: CancelReply): void => {
+      msg.replyTo?.tell(r);
+    };
+    if (msg.runId !== undefined && msg.runId !== runId) {
+      // For a run under this one, forwarded as `decide` is, and it replies. Its parent hears
+      // how it ended as the delegation's result, and carries on.
+      const child = subRunFor(state, ctx, msg.runId);
+      if (child === undefined) reply({ ok: false, reason: 'unknownRun' });
+      else child.tell(msg);
+      return ctx.none();
+    }
+    if (state.phase === 'finished') {
+      reply({ ok: false, reason: 'finished' });
+      return ctx.none();
+    }
+    const cancelled = finished({ outcome: 'cancelled', text: `Cancelled: ${msg.reason}` });
+    const replied = (effect: Effect<RunEvent, RunState>) =>
+      effect.thenRun(() => {
+        reply({ ok: true });
+      });
+    if (state.phase === 'new') {
+      ctx.timers.cancel(IDLE);
+      // A run given its input still starts, so its journal says what was cancelled, but it
+      // never calls the model: both facts are one write. One waiting for a caller's `start`
+      // has no input to journal, so it finishes unstarted, and can't begin later.
+      if (input === undefined) return replied(persistThenAct(ctx, cancelled));
+      return replied(
+        persistThenAct(
+          ctx,
+          started({ input, ...(limits === undefined ? {} : { limits }) }),
+          cancelled,
+        ),
+      );
+    }
+    return replied(persistThenAct(ctx, cancelled));
+  };
+
+  const onClosingTimedOut: Handler<'closingTimedOut'> = (state, _msg, ctx) => {
+    // Some sub-run hasn't closed in time. It's stopped, and closed the next time this run is
+    // spawned, since its call is still among the unfinished.
+    for (const sub of subRunsOf(state)) {
+      const child = ctx.child(sub.childName);
+      if (child !== undefined) ctx.stop(child);
+    }
+    // The timer has fired, so it's no longer active: report directly.
+    if (state.phase === 'finished') reported(state, ctx);
+    return ctx.none();
+  };
+
+  const onDeadline: Handler<'deadline'> = (state, _msg, ctx) => {
+    if (
+      state.phase !== 'running' ||
+      deadlineOf(agent.budget, state.limits, state.startedAt) === undefined
+    ) {
+      return ctx.none();
+    }
+    return persistThenAct(
+      ctx,
+      finished(deadlinePassed(agent.budget, state.limits, state.startedAt)),
+    );
+  };
+
+  const onModelReplied: Handler<'modelReplied'> = (state, msg, ctx) => {
+    if (!awaitsModel(state, msg.step)) return ctx.none();
+    const { response } = msg;
+    const responded: RunEvent = { type: 'modelResponded', step: msg.step, response };
+    const { treeUsage } = onEvent(state, responded);
+    const stop = afterResponse(agent.budget, state.limits, msg.step, treeUsage, response);
+    // A budget that runs out ends the run instead of the tools it asked for, in the same write.
+    if (stop !== undefined) return persistThenAct(ctx, responded, finished(stop));
+    if (continues(response)) {
+      // What the child found about approvals is journaled with the response, so the wait,
+      // and a function's answer, survive any restart (decision 0007).
+      const checked = approvalEvents(msg);
+      return persist(ctx, responded, ...checked).thenRun((next) => {
+        armApprovals(next, ctx);
+        act(next, ctx);
+      });
+    }
+    // A response that asks for nothing ends the run, in the same write.
+    return persistThenAct(ctx, responded, {
+      type: 'runFinished',
+      outcome: outcomeOf(response.stop),
+      text: finalText(response),
+    });
+  };
+
+  const onModelFailed: Handler<'modelFailed'> = (state, msg, ctx) => {
+    if (!awaitsModel(state, msg.step)) return ctx.none();
+    // A model's failure ends the run, since nothing else can answer for it.
+    return persistThenAct(ctx, {
+      type: 'runFinished',
+      outcome: 'failed',
+      text: `The model call failed: ${msg.error.message}`,
+    });
+  };
+
+  const onToolReturned: Handler<'toolReturned'> = (state, msg, ctx) => {
+    if (!awaitsTool(state, msg.step, msg.callId)) return ctx.none();
+    return persistThenAct(ctx, {
+      type: 'toolFinished',
+      step: msg.step,
+      callId: msg.callId,
+      result: msg.result,
+    });
+  };
+
+  const onRunFinished: Handler<'runFinished'> = (state, msg, ctx) => {
+    // A sub-run's report. Its id says which delegation it answers, since both are derived
+    // from the journal. A report for a call the run isn't waiting on changes nothing.
+    const call = subRunsOf(state).find((r) => r.runId === msg.runId);
+    if (call === undefined) return ctx.none();
+    if (state.phase === 'finished') {
+      // One the run is closing. It reports once its own tree has closed, so it can be stopped
+      // now, and the run hears when it has terminated.
+      const child = ctx.child(call.childName);
+      if (child !== undefined) ctx.stop(child);
+      return ctx.none();
+    }
+    const done: RunEvent = {
+      type: 'toolFinished',
+      step: state.step,
+      callId: call.callId,
+      result: delegationResult(msg),
+      usage: msg.treeUsage,
+    };
+    // Delegation isn't a way around the budget: the tree's usage is checked once it's in, and
+    // running out ends the run in the same write.
+    const stop = tokensRunOut(agent.budget, state.limits, onEvent(state, done).treeUsage);
+    const events = stop === undefined ? [done] : [done, finished(stop)];
+    return persist(ctx, ...events).thenRun((next) => {
+      // Its report is in, so its actor's work is done. Stopped before the next state acts,
+      // as a given-up tool call is.
+      const child = ctx.child(call.childName);
+      if (child !== undefined) ctx.stop(child);
+      act(next, ctx);
+    });
+  };
+
+  const onAttemptFailed: Handler<'attemptFailed'> = (state, msg, ctx) => {
+    const { target } = msg;
+    const current =
+      target.kind === 'model'
+        ? awaitsModel(state, msg.step)
+        : awaitsTool(state, msg.step, target.callId);
+    if (!current) return ctx.none();
+    // Journaled so the count survives a crash, and counted from the journal for the same reason.
+    const failed: RunEvent = {
+      type: 'attemptFailed',
+      step: msg.step,
+      target,
+      error: msg.error,
+      failedAt: agent.clock(),
+    };
+    const count = (state.attempts[attemptKey(msg.step, target)] ?? 0) + 1;
+    if (!attemptsRunOut(agent.budget, count)) return persist(ctx, failed);
+    // Giving up is in the same write as the last attempt, so the journal never holds a count
+    // that has run out with nothing to say what came of it.
+    const tries = `failed ${String(count)} times. The last error: ${msg.error.message}`;
+    const givenUp: RunEvent =
+      target.kind === 'model'
+        ? finished({ outcome: 'failed', text: `The model call ${tries}` })
+        : {
+            type: 'toolFinished',
+            step: msg.step,
+            callId: target.callId,
+            result: { ok: false, error: `The tool call ${tries}` },
+          };
+    // The child is waiting out its backoff, to try again. It's stopped before the next state
+    // acts, so a finished tool call can't be confused with one still running.
+    const child = childFor(state, ctx, msg.step, target);
+    return persist(ctx, failed, givenUp).thenRun((next) => {
+      if (child !== undefined) ctx.stop(child);
+      act(next, ctx);
+    });
+  };
+
+  /** What the run does with each message it takes, by its type. */
+  const handlers: Handlers = {
+    status: onStatus,
+    decide: onDecide,
+    approvalTimedOut: onApprovalTimedOut,
+    start: onStart,
+    idle: onIdle,
+    handoff: onHandoff,
+    handoffTimedOut: onHandoffTimedOut,
+    watch: onWatch,
+    cancel: onCancel,
+    closingTimedOut: onClosingTimedOut,
+    deadline: onDeadline,
+    modelReplied: onModelReplied,
+    modelFailed: onModelFailed,
+    toolReturned: onToolReturned,
+    runFinished: onRunFinished,
+    attemptFailed: onAttemptFailed,
+  };
+
   const onCommand = (state: RunState, msg: RunMsg, ctx: Ctx): Effect<RunEvent, RunState> => {
-    switch (msg.type) {
-      case 'status': {
-        // A finished run's are the ones it's still closing.
-        const subRuns = subRunsOf(state)
-          .filter((r) => state.phase !== 'finished' || ctx.child(r.childName) !== undefined)
-          .map((r): SubRun => ({ agent: r.agent.name, runId: r.runId }));
-        return ctx.reply(msg.replyTo, statusOf(state, runId, subRuns));
-      }
-      case 'decide': {
-        const reply = (r: DecideReply): void => {
-          msg.replyTo?.tell(r);
-        };
-        if (msg.runId !== runId) {
-          // For a run under this one: the sub-run whose id the target is, or starts. So a caller
-          // only ever needs the root's ref.
-          const child = subRunFor(state, ctx, msg.runId);
-          if (child === undefined) reply({ ok: false, reason: 'unknownRun' });
-          else child.tell(msg);
-          return ctx.none();
-        }
-        // The first decision wins. Anything after it, or for a call never asked about, changes
-        // nothing.
-        if (!isWaiting(state, msg.callId)) {
-          reply({ ok: false, reason: 'notWaiting' });
-          return ctx.none();
-        }
-        const decided: RunEvent = {
-          type: 'approvalDecided',
-          step: state.step,
-          callId: msg.callId,
-          approved: msg.approved,
-          by: msg.by,
-          ...(msg.note === undefined ? {} : { note: msg.note }),
-          decidedAt: agent.clock(),
-        };
-        // A denial is the call's result, in the same write, so the tool never runs.
-        const events: RunEvent[] = msg.approved
-          ? [decided]
-          : [decided, toolFinishedWith(state.step, msg.callId, denied(msg.by, msg.note))];
-        return persist(ctx, ...events).thenRun((next) => {
-          ctx.timers.cancel(approvalTimer(msg.callId));
-          reply({ ok: true });
-          act(next, ctx);
-        });
-      }
-      case 'approvalTimedOut': {
-        const approval = state.approvals[msg.callId];
-        if (msg.step !== state.step || !isWaiting(state, msg.callId) || approval === undefined) {
-          return ctx.none();
-        }
-        return persistThenAct(
-          ctx,
-          {
-            type: 'approvalDecided',
-            step: state.step,
-            callId: msg.callId,
-            approved: false,
-            by: TIMEOUT_BY,
-            decidedAt: agent.clock(),
-            timedOut: true,
-          },
-          toolFinishedWith(state.step, msg.callId, timedOut(approval.timeoutMs ?? 0)),
-        );
-      }
-      case 'start': {
-        const reply = (r: StartReply): void => {
-          msg.replyTo?.tell(r);
-        };
-        if (state.phase !== 'new' && isPlanted(agent, 'start-again')) {
-          return persist(ctx, started(msg)).thenRun(() => {
-            reply({ started: true });
-          });
-        }
-        if (state.phase !== 'new') {
-          // Starting again journals nothing, so a caller whose start or reply was lost can ask
-          // again. Only a journal with `runStarted` has an input to compare: one cancelled before
-          // it started has a transcript of nothing.
-          const sameInput = state.transcript.length > 0 && state.input === msg.input;
-          reply({ started: false, reason: 'alreadyStarted', sameInput });
-          return ctx.none();
-        }
-        const problem = startProblem(msg);
-        if (problem !== undefined) {
-          // A caller on another node isn't checked by agent.run, and the journal must hold only
-          // what a run can start from. Dropped, with no reply, as a message that fails a schema is.
-          ctx.log.warn(`${ctx.persistenceId}: a start was dropped: ${problem}`, { runId });
-          return ctx.none();
-        }
-        return persist(ctx, started(msg)).thenRun((next) => {
-          ctx.timers.cancel(IDLE);
-          reply({ started: true });
-          if (armDeadline(next, ctx)) act(next, ctx);
-        });
-      }
-      case 'idle': {
-        // A finished run that has reported, or a new one nobody started. One that started since,
-        // or is still closing its sub-runs, carries on.
-        if (!canStop(state, ctx)) return ctx.none();
-        // The watchers pass on what's ahead of this first, such as a report to a watch that woke
-        // the run, then stop, and the run stops when they have.
-        stopOnceTold(ctx);
-        return ctx.none();
-      }
-      case 'handoff': {
-        // Told by Troupe when the run's shard is handed off, by a leave or a rebalance, and by a
-        // run to its sub-runs (decision 0022). Told again by the run itself each time a child
-        // stops, so it goes once nothing is left in flight.
-        if (handoffMs === undefined) {
-          ctx.log.warn(`${ctx.persistenceId}: a handoff was ignored: the run isn't on a cluster`, {
-            runId,
-          });
-          return ctx.none();
-        }
-        if (isPlanted(agent, 'drop-on-handoff')) {
-          ctx.stop();
-          return ctx.none();
-        }
-        if (!handingOff) {
-          handingOff = true;
-          ctx.timers.startSingle(HANDOFF, { type: 'handoffTimedOut' }, handoffMs);
-          // Each call in flight is watched, so the run hears when it stops. A call's result is
-          // told before its child stops, so it's ahead of the check its stop sends.
-          const watching = ctx.child(WATCHERS);
-          for (const child of ctx.children()) {
-            if (child !== watching) ctx.watch(child);
-          }
-          // Sub-runs drain the same way, so the deepest go first. A finished run's are closing,
-          // and only journal their cancel.
-          if (state.phase === 'running') {
-            for (const sub of subRunsOf(state)) {
-              (ctx.child(sub.childName) as ActorRef<RunMsg> | undefined)?.tell({ type: 'handoff' });
-            }
-          }
-        }
-        if (drained(ctx)) {
-          ctx.timers.cancel(HANDOFF);
-          stopOnceTold(ctx);
-        }
-        return ctx.none();
-      }
-      case 'handoffTimedOut':
-        if (!handingOff) return ctx.none();
-        // Stopping the run stops its calls, which abort their signals. Nothing they'd tell is
-        // journaled, so the next node treats them as it treats calls a kill cut off (decision 0003).
-        ctx.log.warn(
-          `${ctx.persistenceId}: a handoff's ${String(handoffMs)} ms passed with calls in flight, which are stopped`,
-          { runId },
-        );
-        ctx.stop();
-        return ctx.none();
-      case 'watch':
-        // A run spawned on one system has its listeners from its spawn.
-        if (sharded === undefined) {
-          ctx.log.warn(`${ctx.persistenceId}: a watch was ignored: the run isn't on a cluster`, {
-            runId,
-          });
-          return ctx.none();
-        }
-        (ctx.child(WATCHERS) as ActorRef<WatchersMsg> | undefined)?.tell(msg);
-        return ctx.none();
-      case 'cancel': {
-        const reply = (r: CancelReply): void => {
-          msg.replyTo?.tell(r);
-        };
-        if (msg.runId !== undefined && msg.runId !== runId) {
-          // For a run under this one, forwarded as `decide` is, and it replies. Its parent hears
-          // how it ended as the delegation's result, and carries on.
-          const child = subRunFor(state, ctx, msg.runId);
-          if (child === undefined) reply({ ok: false, reason: 'unknownRun' });
-          else child.tell(msg);
-          return ctx.none();
-        }
-        if (state.phase === 'finished') {
-          reply({ ok: false, reason: 'finished' });
-          return ctx.none();
-        }
-        const cancelled = finished({ outcome: 'cancelled', text: `Cancelled: ${msg.reason}` });
-        const replied = (effect: Effect<RunEvent, RunState>) =>
-          effect.thenRun(() => {
-            reply({ ok: true });
-          });
-        if (state.phase === 'new') {
-          ctx.timers.cancel(IDLE);
-          // A run given its input still starts, so its journal says what was cancelled, but it
-          // never calls the model: both facts are one write. One waiting for a caller's `start`
-          // has no input to journal, so it finishes unstarted, and can't begin later.
-          if (input === undefined) return replied(persistThenAct(ctx, cancelled));
-          return replied(
-            persistThenAct(
-              ctx,
-              started({ input, ...(limits === undefined ? {} : { limits }) }),
-              cancelled,
-            ),
-          );
-        }
-        return replied(persistThenAct(ctx, cancelled));
-      }
-      case 'closingTimedOut': {
-        // Some sub-run hasn't closed in time. It's stopped, and closed the next time this run is
-        // spawned, since its call is still among the unfinished.
-        for (const sub of subRunsOf(state)) {
-          const child = ctx.child(sub.childName);
-          if (child !== undefined) ctx.stop(child);
-        }
-        // The timer has fired, so it's no longer active: report directly.
-        if (state.phase === 'finished') reported(state, ctx);
-        return ctx.none();
-      }
-      case 'deadline':
-        if (
-          state.phase !== 'running' ||
-          deadlineOf(agent.budget, state.limits, state.startedAt) === undefined
-        ) {
-          return ctx.none();
-        }
-        return persistThenAct(
-          ctx,
-          finished(deadlinePassed(agent.budget, state.limits, state.startedAt)),
-        );
-      case 'modelReplied': {
-        if (!awaitsModel(state, msg.step)) return ctx.none();
-        const { response } = msg;
-        const responded: RunEvent = { type: 'modelResponded', step: msg.step, response };
-        const { treeUsage } = onEvent(state, responded);
-        const stop = afterResponse(agent.budget, state.limits, msg.step, treeUsage, response);
-        // A budget that runs out ends the run instead of the tools it asked for, in the same write.
-        if (stop !== undefined) return persistThenAct(ctx, responded, finished(stop));
-        if (continues(response)) {
-          // What the child found about approvals is journaled with the response, so the wait,
-          // and a function's answer, survive any restart (decision 0007).
-          const checked = approvalEvents(msg);
-          return persist(ctx, responded, ...checked).thenRun((next) => {
-            armApprovals(next, ctx);
-            act(next, ctx);
-          });
-        }
-        // A response that asks for nothing ends the run, in the same write.
-        return persistThenAct(ctx, responded, {
-          type: 'runFinished',
-          outcome: outcomeOf(response.stop),
-          text: finalText(response),
-        });
-      }
-      case 'modelFailed':
-        if (!awaitsModel(state, msg.step)) return ctx.none();
-        // A model's failure ends the run, since nothing else can answer for it.
-        return persistThenAct(ctx, {
-          type: 'runFinished',
-          outcome: 'failed',
-          text: `The model call failed: ${msg.error.message}`,
-        });
-      case 'toolReturned':
-        if (!awaitsTool(state, msg.step, msg.callId)) return ctx.none();
-        return persistThenAct(ctx, {
-          type: 'toolFinished',
-          step: msg.step,
-          callId: msg.callId,
-          result: msg.result,
-        });
-      case 'runFinished': {
-        // A sub-run's report. Its id says which delegation it answers, since both are derived
-        // from the journal. A report for a call the run isn't waiting on changes nothing.
-        const call = subRunsOf(state).find((r) => r.runId === msg.runId);
-        if (call === undefined) return ctx.none();
-        if (state.phase === 'finished') {
-          // One the run is closing. It reports once its own tree has closed, so it can be stopped
-          // now, and the run hears when it has terminated.
-          const child = ctx.child(call.childName);
-          if (child !== undefined) ctx.stop(child);
-          return ctx.none();
-        }
-        const done: RunEvent = {
-          type: 'toolFinished',
-          step: state.step,
-          callId: call.callId,
-          result: delegationResult(msg),
-          usage: msg.treeUsage,
-        };
-        // Delegation isn't a way around the budget: the tree's usage is checked once it's in, and
-        // running out ends the run in the same write.
-        const stop = tokensRunOut(agent.budget, state.limits, onEvent(state, done).treeUsage);
-        const events = stop === undefined ? [done] : [done, finished(stop)];
-        return persist(ctx, ...events).thenRun((next) => {
-          // Its report is in, so its actor's work is done. Stopped before the next state acts,
-          // as a given-up tool call is.
-          const child = ctx.child(call.childName);
-          if (child !== undefined) ctx.stop(child);
-          act(next, ctx);
-        });
-      }
-      case 'attemptFailed': {
-        const { target } = msg;
-        const current =
-          target.kind === 'model'
-            ? awaitsModel(state, msg.step)
-            : awaitsTool(state, msg.step, target.callId);
-        if (!current) return ctx.none();
-        // Journaled so the count survives a crash, and counted from the journal for the same reason.
-        const failed: RunEvent = {
-          type: 'attemptFailed',
-          step: msg.step,
-          target,
-          error: msg.error,
-          failedAt: agent.clock(),
-        };
-        const count = (state.attempts[attemptKey(msg.step, target)] ?? 0) + 1;
-        if (!attemptsRunOut(agent.budget, count)) return persist(ctx, failed);
-        // Giving up is in the same write as the last attempt, so the journal never holds a count
-        // that has run out with nothing to say what came of it.
-        const tries = `failed ${String(count)} times. The last error: ${msg.error.message}`;
-        const givenUp: RunEvent =
-          target.kind === 'model'
-            ? finished({ outcome: 'failed', text: `The model call ${tries}` })
-            : {
-                type: 'toolFinished',
-                step: msg.step,
-                callId: target.callId,
-                result: { ok: false, error: `The tool call ${tries}` },
-              };
-        // The child is waiting out its backoff, to try again. It's stopped before the next state
-        // acts, so a finished tool call can't be confused with one still running.
-        const child = childFor(state, ctx, msg.step, target);
-        return persist(ctx, failed, givenUp).thenRun((next) => {
-          if (child !== undefined) ctx.stop(child);
-          act(next, ctx);
-        });
-      }
+    // TypeScript can't tie an index into the table to the message's own type, so the handler is
+    // read as one for any message. The table's type makes each handler the one for its type.
+    const handle = handlers[msg.type] as Handler<RunMsg['type']>;
+    return handle(state, msg, ctx);
+  };
+
+  /**
+   * Hears that a child it watches has stopped: its watchers, a call while it's handed off, or a
+   * sub-run it's closing.
+   */
+  const onTerminated = (state: RunState, path: string, ctx: Ctx): void => {
+    if (sharded !== undefined && isWatchers(path)) {
+      // Closed by `idle`: the run has nothing left to do, so it stops too. Otherwise they
+      // failed, and the run gets new ones, which every caller's next renewal finds.
+      if (canStop(state, ctx)) ctx.stop();
+      else spawnWatchers(ctx);
+      return;
+    }
+    // Being handed off, every call in flight is watched, and each one that stops lets the run
+    // check whether it can go. Through the mailbox, so a result the child told before it
+    // stopped is journaled first.
+    if (handingOff) ctx.self.tell({ type: 'handoff' });
+    // Otherwise, only sub-runs being closed are watched, and the watchers. The last sub-run
+    // to go lets the run report.
+    if (state.phase !== 'finished') return;
+    const open = subRunsOf(state).some((r) => ctx.child(r.childName) !== undefined);
+    if (!open) closed(state, ctx);
+  };
+
+  /** Starts a new incarnation from what its journal says, which a recovery at `seq` has folded. */
+  const onRecovered = (state: RunState, seq: number, ctx: Ctx): void => {
+    // A new incarnation: its children are gone, and what it starts again is the journal's call.
+    startedCalls.clear();
+    // Restarted in the middle of a handoff: nothing is in flight, so it goes.
+    if (handingOff) {
+      ctx.self.tell({ type: 'handoff' });
+      return;
+    }
+    // On a cluster, the watchers come first, so they hear everything the incarnation tells.
+    if (sharded !== undefined && ctx.child(WATCHERS) === undefined) spawnWatchers(ctx);
+    // First, on every spawn, so a listener knows which events it will hear and which are in the
+    // journal already. A new run has recovered nothing, at seq 0.
+    progress({ type: 'resumed', runId, seq }, ctx);
+    if (closing !== undefined && state.phase !== 'finished') {
+      // Spawned only to be closed: nothing starts, so no call is made again just to be stopped.
+      // A run that hadn't started still journals its start, as any cancelled run does.
+      ctx.self.tell({ type: 'cancel', reason: closing });
+      return;
+    }
+    if (state.phase === 'new') {
+      awaitStart(ctx);
+      return;
+    }
+    // The journal's input is the run's. The caller's is only for a run that hasn't started.
+    if (input !== undefined && state.input !== input) {
+      ctx.log.warn(`${ctx.persistenceId}: resumed with a different input, which is ignored`, {
+        runId,
+      });
+    }
+    // A deadline that has passed while the run was down finishes it before anything starts.
+    // Planted for a test, the deadline is measured from this incarnation's start instead.
+    const from = isPlanted(agent, 'ignore-deadline') ? agent.clock() : state.startedAt;
+    if (state.phase === 'running' && !armDeadline(state, ctx, from)) return;
+    // Calls still waiting go on waiting, for what's left of their timeouts. Nothing starts for
+    // them, and the model isn't asked again.
+    if (state.phase === 'running') armApprovals(state, ctx);
+    // The same derivation as after any event. A finished run reports, and starts nothing.
+    act(state, ctx, true);
+  };
+
+  /**
+   * Starts a new run. onSignal can't persist, so starting is a command the run sends itself.
+   * Anything sent during recovery is ahead of it in the mailbox, and sees the phase as `new`. A
+   * run with no input waits for someone's `start`, and on a cluster, only for so long.
+   */
+  const awaitStart = (ctx: Ctx): void => {
+    if (input !== undefined) {
+      ctx.self.tell({ type: 'start', input, ...(limits === undefined ? {} : { limits }) });
+    } else if (sharded !== undefined) {
+      ctx.timers.startSingle(IDLE, { type: 'idle' }, sharded.idleMs);
     }
   };
 
@@ -988,70 +1160,8 @@ export function runActor(
           ? [RUN_TAG]
           : [],
     onSignal(state, signal, ctx) {
-      if (signal.type === 'terminated' && sharded !== undefined && isWatchers(signal.ref.path)) {
-        // Closed by `idle`: the run has nothing left to do, so it stops too. Otherwise they
-        // failed, and the run gets new ones, which every caller's next renewal finds.
-        if (canStop(state, ctx)) ctx.stop();
-        else spawnWatchers(ctx);
-        return;
-      }
-      if (signal.type === 'terminated') {
-        // Being handed off, every call in flight is watched, and each one that stops lets the run
-        // check whether it can go. Through the mailbox, so a result the child told before it
-        // stopped is journaled first.
-        if (handingOff) ctx.self.tell({ type: 'handoff' });
-        // Otherwise, only sub-runs being closed are watched, and the watchers. The last sub-run
-        // to go lets the run report.
-        if (state.phase !== 'finished') return;
-        const open = subRunsOf(state).some((r) => ctx.child(r.childName) !== undefined);
-        if (!open) closed(state, ctx);
-        return;
-      }
-      if (signal.type !== 'recoveryCompleted') return;
-      // A new incarnation: its children are gone, and what it starts again is the journal's call.
-      startedCalls.clear();
-      // Restarted in the middle of a handoff: nothing is in flight, so it goes.
-      if (handingOff) {
-        ctx.self.tell({ type: 'handoff' });
-        return;
-      }
-      // On a cluster, the watchers come first, so they hear everything the incarnation tells.
-      if (sharded !== undefined && ctx.child(WATCHERS) === undefined) spawnWatchers(ctx);
-      // First, on every spawn, so a listener knows which events it will hear and which are in the
-      // journal already. A new run has recovered nothing, at seq 0.
-      progress({ type: 'resumed', runId, seq: signal.seq }, ctx);
-      if (closing !== undefined && state.phase !== 'finished') {
-        // Spawned only to be closed: nothing starts, so no call is made again just to be stopped.
-        // A run that hadn't started still journals its start, as any cancelled run does.
-        ctx.self.tell({ type: 'cancel', reason: closing });
-        return;
-      }
-      // onSignal can't persist, so starting is a command the run sends itself. Anything sent
-      // during recovery is ahead of it in the mailbox, and sees the phase as `new`. A run with no
-      // input waits for someone's `start`, and on a cluster, only for so long.
-      if (state.phase === 'new') {
-        if (input !== undefined) {
-          ctx.self.tell({ type: 'start', input, ...(limits === undefined ? {} : { limits }) });
-        } else if (sharded !== undefined) {
-          ctx.timers.startSingle(IDLE, { type: 'idle' }, sharded.idleMs);
-        }
-        return;
-      }
-      // The journal's input is the run's. The caller's is only for a run that hasn't started.
-      if (input !== undefined && state.input !== input) {
-        ctx.log.warn(`${ctx.persistenceId}: resumed with a different input, which is ignored`, {
-          runId,
-        });
-      }
-      // A deadline that has passed while the run was down finishes it before anything starts.
-      // Planted for a test, the deadline is measured from this incarnation's start instead.
-      const from = isPlanted(agent, 'ignore-deadline') ? agent.clock() : state.startedAt;
-      if (state.phase === 'running' && !armDeadline(state, ctx, from)) return;
-      // Calls still waiting go on waiting, for what's left of their timeouts. Nothing starts for
-      // them, and the model isn't asked again.
-      if (state.phase === 'running') armApprovals(state, ctx);
-      // The same derivation as after any event. A finished run reports, and starts nothing.
-      act(state, ctx, true);
+      if (signal.type === 'terminated') onTerminated(state, signal.ref.path, ctx);
+      else if (signal.type === 'recoveryCompleted') onRecovered(state, signal.seq, ctx);
     },
     ...(agent.persistence.snapshots === undefined ? {} : { snapshots: SNAPSHOTS }),
   });

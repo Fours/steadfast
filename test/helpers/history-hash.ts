@@ -33,12 +33,13 @@ export const FULL_SETS: readonly HistorySet[] = ([1, 3] as const).flatMap((nodes
 
 /**
  * What `npm test` checks: every case on one node, which takes seconds, and the approved case's
- * first 100 seeds on three. Three nodes take about 0.1 s a seed, and the timed-out case three
- * times that, so the rest of them is `npm run test:histories`, a job of its own in CI.
+ * first 25 seeds on three. Three nodes take about 0.1 s a seed on a laptop, the timed-out case
+ * three times that, and more than ten times as long under coverage on CI's runners, where 100
+ * seeds passed 100 s. So the rest of them is `npm run test:histories`, a job of its own in CI.
  */
 export const QUICK_SETS: readonly HistorySet[] = [
   ...FULL_SETS.filter((s) => s.nodes === 1),
-  { key: '4211-approved, 3 node(s), 1-100', name: '4211-approved', nodes: 3, seeds: 100 },
+  { key: '4211-approved, 3 node(s), 1-25', name: '4211-approved', nodes: 3, seeds: 25 },
 ];
 
 /** The scenario a set's seeds run in: the case's recording, rehearsed as `npm run rehearse` does. */

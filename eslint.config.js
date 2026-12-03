@@ -58,6 +58,8 @@ export default tseslint.config(
         { name: 'setImmediate', message: 'Schedule work through the actor timers.' },
       ],
       'no-restricted-properties': RESTRICTED_PROPERTIES,
+      // A function a reader can follow, as Troupe holds its own src/ to (milestone 6, T5).
+      complexity: ['error', 15],
     },
   },
   {

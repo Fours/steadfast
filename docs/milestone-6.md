@@ -154,7 +154,7 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | T2. Journals across versions | Done | 9cb6988 |
 | T3. Audition, round one | Done | 912ae9d |
 | T4. Mutation testing | Done | 6e8604e |
-| T5. Splitting the complex functions | Not started | |
+| T5. Splitting the complex functions | Done | |
 | T6. The review, and what 1.0 promises | Not started | |
 | T7. The fixes, the guide for agents, and round two | Not started | |
 | T8. 1.0.0 | Not started | |
@@ -227,10 +227,18 @@ Write [0029](#decision-records).
 
 **Done when:**
 
-- [ ] Lint fails on a function in `src/` over a complexity of 15, and none is over it
-- [ ] Seeds 1 to 1,000 give byte-identical histories, on one node and on three, before and after
-- [ ] The recordings and T2's journals replay and resume unchanged, and the planted bugs' hunts find what they found
-- [ ] A mutation run on the split code scores no lower than T4's
+- [x] Lint fails on a function in `src/` over a complexity of 15, and none is over it
+- [x] Seeds 1 to 1,000 give byte-identical histories, on one node and on three, before and after
+- [x] The recordings and T2's journals replay and resume unchanged, and the planted bugs' hunts find what they found
+- [x] A mutation run on the split code scores no lower than T4's
+
+The histories were hashed in [bfea26b](https://github.com/Fours/steadfast/commit/bfea26b), before any function moved, and that commit's `histories` job passed on them in CI: `test/fixtures/histories.json` holds a SHA-256 per case and node count, of each seed's history as a line of JSON. `npm test` checks every case on one node and the approved case's first 25 seeds on three, since 100 passed 100 s under coverage on CI's runners, and `npm run test:histories` checks them all, in a CI job of its own, since three nodes' 3,000 seeds take about ten minutes. A change that means to change what a run does, such as T6's settling of open question 5, records them again with `npm run histories:record`, in the commit that makes it.
+
+The run actor's `onCommand` is a table of handlers, one per message type, which TypeScript holds to every type `RunMsg` has. `act` and `onSignal` split into the steps they take, and the fold's `onEvent` into a function per event. The option checkers split by group, in the order they checked before, so a bad option gets the same first error. The invariants split into named steps. `test/lint.test.ts` checks the rule is on for `src/` and off outside it, and that a function with 16 paths fails it.
+
+A mutation run on the split code scored 97.44% on the fold and 97.46% on the invariants, against T4's 97.40% and 97.44%, with the same survivors, one for one ([0029](decisions/0029-mutation-testing-on-demand.md)'s Evidence). Breaking a split on purpose, by starting an approval's timer 1 ms late, changed the timed-out case's hash and no other. The hashes caught one real change, too: splitting `responseDeparture`, which the rehearsal's model awaits, into async helpers added microtask turns, so a model's reply landed after another actor's work in the same ms, and seeds 152, 393 and 844 of the approved case on three nodes ran differently. The split keeps the old awaits now, and says why.
+
+Outside `src/`, nine functions in the demo, the examples, the scripts and one test are over 15 too. The rule stays on `src/`, the package, as the spec says, and they're left as they are.
 
 ### T6. The review, and what 1.0 promises
 

@@ -3,7 +3,7 @@
 // the run uses as its own `reportTo` and `progressTo`. It passes on everything the run's tree tells
 // it to each live watch, and forgets a watch nobody renews.
 
-import { actor, type ActorDef, type ActorRef } from '@kylewillett/troupe';
+import { actor, type ActorContext, type ActorDef, type ActorRef } from '@kylewillett/troupe';
 import type { RunProgress, RunReport, Watch } from './types.js';
 
 /** The child's name under its run. No step's child can have it. */
@@ -62,6 +62,54 @@ function keyOf(msg: Watch): string {
   return `${msg.reportTo?.path ?? ''} ${msg.progressTo?.path ?? ''}`;
 }
 
+/** Passes on a journaled event or a resume, and remembers how far each run in the tree has got. */
+function progressed(
+  state: WatchersState,
+  msg: Extract<WatchersMsg, { readonly type: 'journaled' | 'resumed' }>,
+): WatchersState {
+  for (const w of state.watches) w.progressTo?.tell(msg);
+  const known = state.seqs.some(([id]) => id === msg.runId);
+  const seqs = known
+    ? state.seqs.map(([id, s]) =>
+        id === msg.runId ? ([id, Math.max(s, msg.seq)] as const) : ([id, s] as const),
+      )
+    : [...state.seqs, [msg.runId, msg.seq] as const];
+  return { ...state, seqs };
+}
+
+/** Adds a watch, or renews one, and tells it where it joins and any report it missed. */
+function watched(
+  state: WatchersState,
+  msg: Watch,
+  ctx: ActorContext<WatchersMsg>,
+  runId: string,
+): WatchersState {
+  const problem = watchProblem(msg);
+  if (problem !== undefined) {
+    ctx.log.warn(`${runId}: a watch was dropped: ${problem}`, { runId });
+    return state;
+  }
+  const key = keyOf(msg);
+  // A renewal, or the same caller's refs after a restart of this child, restarts the timer.
+  ctx.timers.startSingle(key, { type: 'lapse', key }, msg.forMs);
+  const known = state.watches.some((w) => w.key === key);
+  if (!known) {
+    // Where it joins: everything up to these is in the journal already.
+    for (const [id, seq] of state.seqs) {
+      msg.progressTo?.tell({ type: 'resumed', runId: id, seq });
+    }
+  }
+  // Every watch hears a finished run's report, so a caller that missed it hears it again.
+  if (state.report !== undefined) msg.reportTo?.tell(state.report);
+  if (known) return state;
+  const watching: Watching = {
+    key,
+    ...(msg.reportTo === undefined ? {} : { reportTo: msg.reportTo }),
+    ...(msg.progressTo === undefined ? {} : { progressTo: msg.progressTo }),
+  };
+  return { ...state, watches: [...state.watches, watching] };
+}
+
 /** The watchers child for run `runId`. */
 export function watchers(runId: string): ActorDef<WatchersMsg, WatchersState> {
   return actor<WatchersMsg, WatchersState>({
@@ -69,16 +117,8 @@ export function watchers(runId: string): ActorDef<WatchersMsg, WatchersState> {
     receive: (state, msg, ctx) => {
       switch (msg.type) {
         case 'journaled':
-        case 'resumed': {
-          for (const w of state.watches) w.progressTo?.tell(msg);
-          const known = state.seqs.some(([id]) => id === msg.runId);
-          const seqs = known
-            ? state.seqs.map(([id, s]) =>
-                id === msg.runId ? ([id, Math.max(s, msg.seq)] as const) : ([id, s] as const),
-              )
-            : [...state.seqs, [msg.runId, msg.seq] as const];
-          return { ...state, seqs };
-        }
+        case 'resumed':
+          return progressed(state, msg);
         case 'text':
           for (const w of state.watches) w.progressTo?.tell(msg);
           return state;
@@ -86,32 +126,8 @@ export function watchers(runId: string): ActorDef<WatchersMsg, WatchersState> {
           // Only the root reports here: a sub-run reports to its parent.
           for (const w of state.watches) w.reportTo?.tell(msg);
           return { ...state, report: msg };
-        case 'watch': {
-          const problem = watchProblem(msg);
-          if (problem !== undefined) {
-            ctx.log.warn(`${runId}: a watch was dropped: ${problem}`, { runId });
-            return state;
-          }
-          const key = keyOf(msg);
-          // A renewal, or the same caller's refs after a restart of this child, restarts the timer.
-          ctx.timers.startSingle(key, { type: 'lapse', key }, msg.forMs);
-          const known = state.watches.some((w) => w.key === key);
-          if (!known) {
-            // Where it joins: everything up to these is in the journal already.
-            for (const [id, seq] of state.seqs) {
-              msg.progressTo?.tell({ type: 'resumed', runId: id, seq });
-            }
-          }
-          // Every watch hears a finished run's report, so a caller that missed it hears it again.
-          if (state.report !== undefined) msg.reportTo?.tell(state.report);
-          if (known) return state;
-          const watching: Watching = {
-            key,
-            ...(msg.reportTo === undefined ? {} : { reportTo: msg.reportTo }),
-            ...(msg.progressTo === undefined ? {} : { progressTo: msg.progressTo }),
-          };
-          return { ...state, watches: [...state.watches, watching] };
-        }
+        case 'watch':
+          return watched(state, msg, ctx, runId);
         case 'lapse':
           return { ...state, watches: state.watches.filter((w) => w.key !== msg.key) };
         case 'close':

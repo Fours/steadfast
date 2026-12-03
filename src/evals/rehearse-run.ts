@@ -298,17 +298,38 @@ function recordedIdOf(rootId: string): (runId: string) => string {
 }
 
 function checkOptions(options: unknown): Checked {
+  const o = checkShape(options);
+  const recording = o.recording as Recording;
+  // Checks the recording, and refuses a format it doesn't read.
+  recordedAgents(recording);
+  const root = checkAgents(o.agents, recording);
+  const assume = checkAssume(o.assume);
+  const finishWithinMs = checkFinishWithin(o.finishWithinMs);
+  const { nodes, runs } = checkCluster(o, recording);
+  return {
+    recording,
+    root,
+    assume: new Set((assume ?? []) as ReplayAssumption[]),
+    faults: checkFaults(o.faults, nodes),
+    finishWithinMs,
+    nodes,
+    runs,
+  };
+}
+
+/** The options as an object of known keys. */
+function checkShape(options: unknown): Partial<Record<string, unknown>> {
   if (typeof options !== 'object' || options === null) {
     throw new TypeError('rehearseRun: options must be an object');
   }
   for (const key of Object.keys(options)) {
     if (!KEYS.has(key)) throw new TypeError(`rehearseRun: unknown option "${key}"`);
   }
-  const o = options as Partial<Record<string, unknown>>;
-  const recording = o.recording as Recording;
-  // Checks the recording, and refuses a format it doesn't read.
-  recordedAgents(recording);
-  const agents = o.agents;
+  return options;
+}
+
+/** The root agent: `agents[0]`, which must be the recorded root's agent. */
+function checkAgents(agents: unknown, recording: Recording): Agent {
   if (!Array.isArray(agents) || agents.length === 0 || !agents.every(isAgent)) {
     throw new TypeError('rehearseRun: agents must be a non-empty array of agents made by agent()');
   }
@@ -318,20 +339,36 @@ function checkOptions(options: unknown): Checked {
       `rehearseRun: the recording's root is a run of "${recording.root.agent}", and agents[0] is "${root.name}"`,
     );
   }
-  const assume = o.assume;
+  return root;
+}
+
+/** `assume`, if given, as a list of what a replay may assume. */
+function checkAssume(assume: unknown): unknown {
   if (
     assume !== undefined &&
     (!Array.isArray(assume) || !assume.every((a) => ASSUMPTIONS.has(a as string)))
   ) {
     throw new TypeError("rehearseRun: assume must be an array of 'system', 'tools' and 'model'");
   }
-  const finishWithinMs = o.finishWithinMs;
+  return assume;
+}
+
+/** `finishWithinMs`, if given, as a positive integer. */
+function checkFinishWithin(finishWithinMs: unknown): number | undefined {
   if (
     finishWithinMs !== undefined &&
     !(typeof finishWithinMs === 'number' && Number.isInteger(finishWithinMs) && finishWithinMs > 0)
   ) {
     throw new TypeError('rehearseRun: finishWithinMs must be a positive integer of ms');
   }
+  return finishWithinMs;
+}
+
+/** How many nodes, and how many copies of the run a seed starts on them. */
+function checkCluster(
+  o: Partial<Record<string, unknown>>,
+  recording: Recording,
+): { readonly nodes: number; readonly runs: number } {
   const nodes = o.nodes ?? 1;
   if (!(typeof nodes === 'number' && Number.isInteger(nodes) && nodes >= 1 && nodes <= MAX_NODES)) {
     throw new TypeError(`rehearseRun: nodes must be a whole number from 1 to ${String(MAX_NODES)}`);
@@ -349,15 +386,7 @@ function checkOptions(options: unknown): Checked {
       `rehearseRun: on a cluster, the recorded root's id "${recording.root.runId}" with "-${String(runs)}" after it must be an actor name, as an entity id is`,
     );
   }
-  return {
-    recording,
-    root,
-    assume: new Set((assume ?? []) as ReplayAssumption[]),
-    faults: checkFaults(o.faults, nodes),
-    finishWithinMs,
-    nodes,
-    runs,
-  };
+  return { nodes, runs };
 }
 
 function checkFaults(faults: unknown, nodes: number): Checked['faults'] {
@@ -373,20 +402,28 @@ function checkFaults(faults: unknown, nodes: number): Checked['faults'] {
   if (typeof unsurvivable !== 'boolean') {
     throw new TypeError('rehearseRun: faults.unsurvivable must be a boolean');
   }
-  const steps = f.steps ?? true;
-  let kinds: readonly StepFault[];
-  if (steps === true) kinds = STEP_FAULTS.filter((k) => unsurvivable || k !== 'modelError');
-  else if (steps === false) kinds = [];
-  else if (isStepFaults(steps)) {
+  const kinds = stepKinds(f.steps ?? true, unsurvivable);
+  checkFaultGroups(f, nodes);
+  return { rehearsal: rehearsalFaults(f, nodes, kinds), unsurvivable };
+}
+
+/** The step faults `steps` names: every survivable one for `true`. */
+function stepKinds(steps: unknown, unsurvivable: boolean): readonly StepFault[] {
+  if (steps === true) return STEP_FAULTS.filter((k) => unsurvivable || k !== 'modelError');
+  if (steps === false) return [];
+  if (isStepFaults(steps)) {
     if (steps.includes('modelError') && !unsurvivable) {
       throw new TypeError('rehearseRun: faults.steps can name modelError only with unsurvivable');
     }
-    kinds = steps;
-  } else {
-    throw new TypeError(
-      `rehearseRun: faults.steps must be a boolean or a list of ${STEP_FAULTS.join(', ')}`,
-    );
+    return steps;
   }
+  throw new TypeError(
+    `rehearseRun: faults.steps must be a boolean or a list of ${STEP_FAULTS.join(', ')}`,
+  );
+}
+
+/** Checks the switches for Rehearsal's groups of faults. */
+function checkFaultGroups(f: RehearsalFaults, nodes: number): void {
   for (const group of ['nodes', 'disks', 'clocks', 'network'] as const) {
     if (f[group] !== undefined && typeof f[group] !== 'boolean') {
       throw new TypeError(`rehearseRun: faults.${group} must be a boolean`);
@@ -395,8 +432,16 @@ function checkFaults(faults: unknown, nodes: number): Checked['faults'] {
   if (f.network === true && nodes === 1) {
     throw new TypeError('rehearseRun: faults.network needs a cluster: set nodes to 2 or more');
   }
+}
+
+/** Rehearsal's fault options, with Steadfast's step faults declared as its own. */
+function rehearsalFaults(
+  f: RehearsalFaults,
+  nodes: number,
+  kinds: readonly StepFault[],
+): Checked['faults']['rehearsal'] {
   // The rest are Rehearsal's own options, which it checks.
-  const rehearsal = {
+  return {
     ...(f.only === undefined
       ? {
           nodes: f.nodes ?? true,
@@ -411,7 +456,6 @@ function checkFaults(faults: unknown, nodes: number): Checked['faults'] {
     ...(f.lastingMs === undefined ? {} : { lastingMs: f.lastingMs }),
     own: Object.fromEntries(kinds.map((k) => [k, DECLARED[k]])),
   };
-  return { rehearsal, unsurvivable };
 }
 
 /** Refuses a recording a rehearsal can't follow: an unfinished root, or a person's cancel. */

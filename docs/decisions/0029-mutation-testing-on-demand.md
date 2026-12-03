@@ -29,14 +29,14 @@ AGENTS.md's rule, to break each key behaviour by hand and see a test fail, cover
 
 ### Equivalent mutants
 
-Line numbers are those of the recorded run (2026-12-03). Each row names the function its code is in, so it can be found again when lines move. Several rest on what a history can hold: a node runs one incarnation at a time, and an incarnation makes no entry after its process ends, as Troupe's README describes the history.
+Line numbers are those of the run after milestone 6's T5 split the complex functions (2026-12-03), and each row names the function its code is in now, so it can be found again when lines move. Several rest on what a history can hold: a node runs one incarnation at a time, and an incarnation makes no entry after its process ends, as Troupe's README describes the history.
 
 **The fold**, 5:
 
 | Line | Mutant | Why no input tells it apart |
 | --- | --- | --- |
 | `state.ts` 66 | `case 'toolUse'`'s `return` removed, in `outcomeOf` | It falls through to `case 'paused'`, which returns `'failed'` as well. |
-| `state.ts` 202 | `: []` → `['Stryker was here']`, in `inCallOrder` | Unreachable: while tools are pending, the last turn is the response that called them. And an order holding no call id sorts the same as an empty one, since `indexOf` is -1 for every result. |
+| `state.ts` 222 | `: []` → `['Stryker was here']`, in `inCallOrder` | Unreachable: while tools are pending, the last turn is the response that called them. And an order holding no call id sorts the same as an empty one, since `indexOf` is -1 for every result. |
 | `budget.ts` 115 | `budget.deadlineMs !== undefined` → `true`, in `deadlinePassed` | Without a deadline of its own, `own` is `undefined`, so the comparison after it is false unless the limit is `undefined` too, and a run whose deadline passed has one or the other. |
 | `budget.ts` 116 | `limits.deadlineAt === undefined` → `false`, in `deadlinePassed` | With no limit, `deadlineOf` is the run's own deadline, so the comparison after it is true anyway. |
 | `approvals.ts` 77 | `typeof input !== 'object'` → `false`, in `hasTask` | A string, number or boolean has no `task` property, so the check after it is false for them anyway. |
@@ -49,14 +49,14 @@ Line numbers are those of the recorded run (2026-12-03). Each row names the func
 | `invariants.ts` 87 | `rootAgent === undefined` → `false`, in `endsAsRecorded` | `find` then looks for a run whose agent is `undefined`, finds none, and returns no violation, as the early return does. |
 | `invariants.ts` 155 | `?? ''` → `'Stryker was here!'`, for a run's agent in `atMostOnceEffects` | No agent has either name, so `idempotent` finds no tool and says `true` either way. |
 | `invariants.ts` 312 | `?? ''` → `'Stryker was here!'`, for a call's tool in `expectedEnding` | No tool has either name, so the call is taken as idempotent either way. |
-| `invariants.ts` 473 | `pauses.length === 0` → `false`, in `staleCaller` | With no pauses, no call woke from one, so every call gets `undefined` either way. The early return only saves reading the instances. |
-| `invariants.ts` 515 | `plus < where` → `<=`, and → `false`, in `writtenAt` | `+` and `@` are never at one index. With `+` before `@`, the count is read from text that holds the `@`, which is `NaN`, so no event is marked written either way. |
-| `invariants.ts` 553 | `moved = true` → `false`, in `clearFrom` | `faultWindows` lists faults in order of their end, so once one moves `clear` to its end, every fault before it in the list has ended, and a second pass never moves it. |
-| `cluster-invariants.ts` 76 | `found.length === 0` → `false`, in `oneLiveInstance` | Mapping an empty list gives an empty list. |
-| `cluster-invariants.ts` 246 | `f !== leave` → `true`, in `drainsCleanly` | The leave itself never disturbs a drain: `disturbs` is false for it. |
-| `cluster-invariants.ts` 254 | `i.inc === stop.inc` → `true`, in `drainsCleanly`'s `drained` | The node's earlier incarnations' instances all ended at their stops, before this one started, so none is live as it leaves. |
-| `cluster-invariants.ts` 259 | `c.n.time > S` → `false`, in `drainsCleanly` | An incarnation makes no note after its exit. |
-| `cluster-invariants.ts` 261 | `?? ''` → `'Stryker was here!'`, in `drainsCleanly` | `split` always returns at least one string. |
+| `invariants.ts` 520 | `pauses.length === 0` → `false`, in `staleCaller` | With no pauses, no call woke from one, so every call gets `undefined` either way. The early return only saves reading the instances. |
+| `invariants.ts` 562 | `plus < where` → `<=`, and → `false`, in `writtenAt` | `+` and `@` are never at one index. With `+` before `@`, the count is read from text that holds the `@`, which is `NaN`, so no event is marked written either way. |
+| `invariants.ts` 600 | `moved = true` → `false`, in `clearFrom` | `faultWindows` lists faults in order of their end, so once one moves `clear` to its end, every fault before it in the list has ended, and a second pass never moves it. |
+| `cluster-invariants.ts` 88 | `found.length === 0` → `false`, in `oneLiveInstance` | Mapping an empty list gives an empty list. |
+| `cluster-invariants.ts` 311 | `f !== leave` → `true`, in `drainsCleanly`'s `leaveViolations` | The leave itself never disturbs a drain: `disturbs` is false for it. |
+| `cluster-invariants.ts` 325 | `i.inc === stop.inc` → `true`, in `cutOffCalls`' `drained` | The node's earlier incarnations' instances all ended at their stops, before this one started, so none is live as it leaves. |
+| `cluster-invariants.ts` 331 | `c.n.time > S` → `false`, in `cutOffCalls` | An incarnation makes no note after its exit. |
+| `cluster-invariants.ts` 333 | `?? ''` → `'Stryker was here!'`, in `cutOffCalls` | `split` always returns at least one string. |
 | `history.ts` 60 | `open.delete(key)` → removed, for a stop in `entityInstances` | A stopped incarnation publishes nothing more, and a restart is a new incarnation, whose keys are its own, so nothing closes the instance again. |
 | `history.ts` 65, 74 | `i.inc === e.inc` → `true`, for a stop and for a lost lease, in `entityInstances` | When a node's incarnation stops or loses a lease, its earlier incarnations' instances have all ended, and no later one has begun. |
 | `history.ts` 84 | the defaults of `type`, `shard` and `id` → other strings, three | The pattern's three groups match at least one character each, so the defaults are never used. |
@@ -108,6 +108,8 @@ Before is the first run, before any test was added ([raw data](data/0029-mutatio
 **No bugs found.** Unlike Troupe's run, every survivor was a missing test or an equivalent mutant. Nothing in `src/` changed.
 
 **The workflow, on demand:** its first run ([47143598480](https://github.com/Fours/steadfast/actions/runs/47143598480)), on GitHub's `ubuntu-latest` with Node 24 and two test runners, scored the same as the recorded run on every file, with the same survivors. It took 101 s for the fold and 779 s for the invariants: 15 minutes in all, inside the job's 60.
+
+**After T5's split (2026-12-03):** milestone 6's T5 split the fold's `onEvent` into a function per event, `budgetViolations` into a step per limit, and `drainsCleanly`'s `check` into named steps, under lint's complexity limit of 15, and the run was redone ([raw data](data/0029-mutation-2026-12-03-after-t5.json)). The fold scored 97.44%: 191 killed, 4 survived and 1 with no coverage, in 32 s. The invariants scored 97.46%: 723 killed, 7 timed out, 13 survived and 6 with no coverage, in 166 s. Both are above T4's, and above their floors. The survivors are the same 5 and 19 mutants as before, one for one, at the lines the tables above now give.
 
 ## Consequences
 

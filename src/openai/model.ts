@@ -77,7 +77,7 @@ function settingsOf(raw: unknown): Checked {
   for (const key of Object.keys(raw)) {
     if (!KEYS.has(key)) throw new TypeError(`${WHERE}: unknown option "${key}"`);
   }
-  const { client, model, stream = true, maxTokens, effort } = raw;
+  const { client, model, stream = true } = raw;
   if (
     !isObject(client) ||
     !isObject(client.responses) ||
@@ -91,6 +91,16 @@ function settingsOf(raw: unknown): Checked {
   if (typeof stream !== 'boolean') {
     throw new TypeError(`${WHERE}: stream must be a boolean, got ${describe(stream)}`);
   }
+  return {
+    client: client as unknown as OpenAIClient,
+    stream,
+    settings: { model, ...optionalSettings(raw) },
+  };
+}
+
+/** The settings left out by default: `maxTokens` and `effort`, each only if it's given. */
+function optionalSettings(raw: Record<string, unknown>): Omit<RequestSettings, 'model'> {
+  const { maxTokens, effort } = raw;
   if (
     maxTokens !== undefined &&
     (typeof maxTokens !== 'number' || !Number.isInteger(maxTokens) || maxTokens <= 0)
@@ -105,13 +115,8 @@ function settingsOf(raw: unknown): Checked {
     );
   }
   return {
-    client: client as unknown as OpenAIClient,
-    stream,
-    settings: {
-      model,
-      ...(maxTokens === undefined ? {} : { maxTokens }),
-      ...(effort === undefined ? {} : { effort }),
-    },
+    ...(maxTokens === undefined ? {} : { maxTokens }),
+    ...(effort === undefined ? {} : { effort }),
   };
 }
 

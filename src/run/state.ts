@@ -82,56 +82,13 @@ export function finalText(response: ModelResponse): string {
 export function onEvent(state: RunState, event: RunEvent): RunState {
   switch (event.type) {
     case 'runStarted':
-      return {
-        ...state,
-        phase: 'running',
-        input: event.input,
-        startedAt: event.startedAt,
-        ...(event.version === undefined ? {} : { version: event.version }),
-        // A journal from before limits existed has none.
-        limits: event.limits ?? {},
-        transcript: [{ role: 'user', text: event.input }],
-        pending: { kind: 'model' },
-      };
-    case 'modelResponded': {
-      const { response } = event;
-      return {
-        ...state,
-        step: event.step,
-        transcript: [...state.transcript, { role: 'assistant', response }],
-        usage: addUsage(state.usage, response.usage),
-        treeUsage: addUsage(state.treeUsage, response.usage),
-        // A paused turn goes straight back to the model, with nothing added: the provider resumes
-        // from the response itself. Its stop reason wins over any tool calls in it.
-        pending:
-          response.stop === 'paused'
-            ? { kind: 'model' }
-            : wantsTools(response)
-              ? { kind: 'tools', callIds: response.toolCalls.map((c) => c.id) }
-              : { kind: 'none' },
-        stepResults: [],
-        approvals: {},
-      };
-    }
-    case 'approvalRequested': {
-      // Only the current step's calls are asked about, in the write of the response that made them.
-      if (event.step !== state.step) return state;
-      const approval = {
-        status: 'waiting' as const,
-        requestedAt: event.requestedAt,
-        ...(event.timeoutMs === undefined ? {} : { timeoutMs: event.timeoutMs }),
-      };
-      return { ...state, approvals: { ...state.approvals, [event.callId]: approval } };
-    }
-    case 'approvalDecided': {
-      const approval = state.approvals[event.callId];
-      if (event.step !== state.step || approval === undefined) return state;
-      const status = event.approved ? ('approved' as const) : ('denied' as const);
-      return {
-        ...state,
-        approvals: { ...state.approvals, [event.callId]: { ...approval, status } },
-      };
-    }
+      return runStarted(state, event);
+    case 'modelResponded':
+      return modelResponded(state, event);
+    case 'approvalRequested':
+      return approvalRequested(state, event);
+    case 'approvalDecided':
+      return approvalDecided(state, event);
     case 'toolFinished': {
       const next = toolFinished(state, event.callId, event.result);
       // A sub-run's usage counts once its delegation is in. An older journal's events have none.
@@ -143,20 +100,83 @@ export function onEvent(state: RunState, event: RunEvent): RunState {
       return { ...state, attempts: { ...state.attempts, [key]: (state.attempts[key] ?? 0) + 1 } };
     }
     case 'runFinished':
-      return {
-        ...state,
-        phase: 'finished',
-        pending: { kind: 'none' },
-        // Kept, so a finished run can close whatever sub-runs they had started (decision 0008).
-        unfinished: state.pending.kind === 'tools' ? state.pending.callIds : [],
-        outcome: event.outcome,
-        text: event.text,
-      };
+      return runFinished(state, event);
     default:
       // An event this version has never accepted, so throwing breaks no promise (Troupe's 0012).
       // Skipping it would resume the run in the wrong place, so the fold refuses (decision 0027).
       throw new Error(unknownEvent(state, event));
   }
+}
+
+/** One type of event. */
+type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { readonly type: T }>;
+
+function runStarted(state: RunState, event: EventOf<'runStarted'>): RunState {
+  return {
+    ...state,
+    phase: 'running',
+    input: event.input,
+    startedAt: event.startedAt,
+    ...(event.version === undefined ? {} : { version: event.version }),
+    // A journal from before limits existed has none.
+    limits: event.limits ?? {},
+    transcript: [{ role: 'user', text: event.input }],
+    pending: { kind: 'model' },
+  };
+}
+
+function modelResponded(state: RunState, event: EventOf<'modelResponded'>): RunState {
+  const { response } = event;
+  return {
+    ...state,
+    step: event.step,
+    transcript: [...state.transcript, { role: 'assistant', response }],
+    usage: addUsage(state.usage, response.usage),
+    treeUsage: addUsage(state.treeUsage, response.usage),
+    // A paused turn goes straight back to the model, with nothing added: the provider resumes
+    // from the response itself. Its stop reason wins over any tool calls in it.
+    pending:
+      response.stop === 'paused'
+        ? { kind: 'model' }
+        : wantsTools(response)
+          ? { kind: 'tools', callIds: response.toolCalls.map((c) => c.id) }
+          : { kind: 'none' },
+    stepResults: [],
+    approvals: {},
+  };
+}
+
+function approvalRequested(state: RunState, event: EventOf<'approvalRequested'>): RunState {
+  // Only the current step's calls are asked about, in the write of the response that made them.
+  if (event.step !== state.step) return state;
+  const approval = {
+    status: 'waiting' as const,
+    requestedAt: event.requestedAt,
+    ...(event.timeoutMs === undefined ? {} : { timeoutMs: event.timeoutMs }),
+  };
+  return { ...state, approvals: { ...state.approvals, [event.callId]: approval } };
+}
+
+function approvalDecided(state: RunState, event: EventOf<'approvalDecided'>): RunState {
+  const approval = state.approvals[event.callId];
+  if (event.step !== state.step || approval === undefined) return state;
+  const status = event.approved ? ('approved' as const) : ('denied' as const);
+  return {
+    ...state,
+    approvals: { ...state.approvals, [event.callId]: { ...approval, status } },
+  };
+}
+
+function runFinished(state: RunState, event: EventOf<'runFinished'>): RunState {
+  return {
+    ...state,
+    phase: 'finished',
+    pending: { kind: 'none' },
+    // Kept, so a finished run can close whatever sub-runs they had started (decision 0008).
+    unfinished: state.pending.kind === 'tools' ? state.pending.callIds : [],
+    outcome: event.outcome,
+    text: event.text,
+  };
 }
 
 /** Why the fold refuses `event`: what it is, and which versions wrote and read it. */

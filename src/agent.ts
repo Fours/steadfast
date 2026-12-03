@@ -164,10 +164,7 @@ export function agent(options: AgentOptions): Agent {
   }
   const where = `agent "${name}"`;
   checkKeys(raw, KEYS, where);
-  const { model } = raw;
-  if (!isObject(model) || typeof model.name !== 'string' || typeof model.call !== 'function') {
-    throw new TypeError(`${where}: model must be a Model, with a name and a call method`);
-  }
+  checkModel(raw.model, where);
   if (typeof raw.system !== 'string') throw new TypeError(`${where}: system must be a string`);
   const tools = checkTools(raw.tools ?? [], where);
   // An agent can't hold itself, since its tools are copied when it's made. One with its name is
@@ -177,15 +174,7 @@ export function agent(options: AgentOptions): Agent {
     throw new TypeError(`${where}: tool "${self.name}" delegates to an agent of the same name`);
   }
   const budget = checkBudget(raw.budget ?? {}, where);
-  const { persistence } = raw;
-  if (
-    !isObject(persistence) ||
-    !isObject(persistence.journal) ||
-    typeof persistence.journal.append !== 'function' ||
-    typeof persistence.journal.read !== 'function'
-  ) {
-    throw new TypeError(`${where}: persistence must be a Troupe Persistence, with a journal`);
-  }
+  checkPersistence(raw.persistence, where);
   if (raw.clock !== undefined && typeof raw.clock !== 'function') {
     throw new TypeError(`${where}: clock must be a function`);
   }
@@ -207,6 +196,23 @@ export function agent(options: AgentOptions): Agent {
   });
   made.add(checked);
   return checked;
+}
+
+function checkModel(model: unknown, where: string): void {
+  if (!isObject(model) || typeof model.name !== 'string' || typeof model.call !== 'function') {
+    throw new TypeError(`${where}: model must be a Model, with a name and a call method`);
+  }
+}
+
+function checkPersistence(persistence: unknown, where: string): void {
+  if (
+    !isObject(persistence) ||
+    !isObject(persistence.journal) ||
+    typeof persistence.journal.append !== 'function' ||
+    typeof persistence.journal.read !== 'function'
+  ) {
+    throw new TypeError(`${where}: persistence must be a Troupe Persistence, with a journal`);
+  }
 }
 
 function checkTools(value: unknown, where: string): readonly Tool[] {

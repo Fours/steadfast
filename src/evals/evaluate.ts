@@ -758,7 +758,21 @@ function checkReplayOptions(options: ReplayEvalOptions): void {
 function checkLiveOptions(options: LiveEvalOptions): void {
   checkKeys(options, LIVE_KEYS);
   const raw = options as unknown as Record<string, unknown>;
-  const { id, system, scheduler, model, persistence, concurrency, stopOn } = raw;
+  checkLiveWorld(raw);
+  const { model } = raw;
+  const m = model as Partial<Model> | undefined;
+  if (
+    typeof model !== 'function' &&
+    (typeof m?.call !== 'function' || typeof m.name !== 'string')
+  ) {
+    throw new TypeError('evaluate: model must be a model, or a function of case and agent');
+  }
+  checkLiveRest(raw);
+}
+
+/** A live eval's id, and the system and scheduler it runs in. */
+function checkLiveWorld(raw: Record<string, unknown>): void {
+  const { id, system, scheduler } = raw;
   if (typeof id !== 'string' || !NAME.test(id)) {
     throw new TypeError(`evaluate: id must match ${String(NAME)}, got ${describe(id)}`);
   }
@@ -769,13 +783,11 @@ function checkLiveOptions(options: LiveEvalOptions): void {
   if (typeof s?.now !== 'function' || typeof s.setTimer !== 'function') {
     throw new TypeError("evaluate: a live eval needs the system's scheduler");
   }
-  const m = model as Partial<Model> | undefined;
-  if (
-    typeof model !== 'function' &&
-    (typeof m?.call !== 'function' || typeof m.name !== 'string')
-  ) {
-    throw new TypeError('evaluate: model must be a model, or a function of case and agent');
-  }
+}
+
+/** A live eval's persistence, concurrency and `stopOn`. */
+function checkLiveRest(raw: Record<string, unknown>): void {
+  const { persistence, concurrency, stopOn } = raw;
   if (typeof persistence !== 'object' || persistence === null) {
     throw new TypeError('evaluate: a live eval needs persistence for its journals');
   }

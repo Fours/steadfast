@@ -1,0 +1,265 @@
+[
+  {
+    "target": "fold",
+    "score": 97.44,
+    "seconds": 32,
+    "files": [
+      {
+        "file": "src/run/approvals.ts",
+        "killed": 61,
+        "timeout": 0,
+        "survived": 1,
+        "noCoverage": 0,
+        "compileError": 67,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 98.38
+      },
+      {
+        "file": "src/run/budget.ts",
+        "killed": 44,
+        "timeout": 0,
+        "survived": 2,
+        "noCoverage": 0,
+        "compileError": 40,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 95.65
+      },
+      {
+        "file": "src/run/request.ts",
+        "killed": 0,
+        "timeout": 0,
+        "survived": 0,
+        "noCoverage": 0,
+        "compileError": 5,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 100
+      },
+      {
+        "file": "src/run/state.ts",
+        "killed": 86,
+        "timeout": 0,
+        "survived": 1,
+        "noCoverage": 1,
+        "compileError": 145,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 97.72
+      }
+    ],
+    "survivors": [
+      {
+        "file": "src/run/approvals.ts",
+        "line": 77,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/budget.ts",
+        "line": 115,
+        "column": 5,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/run/budget.ts",
+        "line": 116,
+        "column": 6,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 66,
+        "column": 5,
+        "mutator": "ConditionalExpression",
+        "replacement": "case 'toolUse':"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 222,
+        "column": 89,
+        "mutator": "ArrayDeclaration",
+        "replacement": "[\"Stryker was here\"]"
+      }
+    ]
+  },
+  {
+    "target": "invariants",
+    "score": 97.46,
+    "seconds": 166,
+    "files": [
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "killed": 280,
+        "timeout": 1,
+        "survived": 4,
+        "noCoverage": 1,
+        "compileError": 116,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 98.25
+      },
+      {
+        "file": "src/evals/history.ts",
+        "killed": 89,
+        "timeout": 0,
+        "survived": 3,
+        "noCoverage": 3,
+        "compileError": 88,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 93.68
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "killed": 354,
+        "timeout": 6,
+        "survived": 6,
+        "noCoverage": 2,
+        "compileError": 284,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 97.82
+      }
+    ],
+    "survivors": [
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 88,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 311,
+        "column": 26,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 325,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 331,
+        "column": 54,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 333,
+        "column": 42,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 60,
+        "column": 7,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 65,
+        "column": 41,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 74,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 84,
+        "column": 21,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 84,
+        "column": 33,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 84,
+        "column": 43,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 79,
+        "column": 86,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 87,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 155,
+        "column": 46,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 312,
+        "column": 49,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 520,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 562,
+        "column": 22,
+        "mutator": "EqualityOperator",
+        "replacement": "plus <= where"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 562,
+        "column": 22,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 600,
+        "column": 17,
+        "mutator": "BooleanLiteral",
+        "replacement": "false"
+      }
+    ]
+  }
+]

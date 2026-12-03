@@ -100,45 +100,80 @@ export async function responseDeparture(
   const asked = new Set(
     ((await checkApprovals(tools, response)) ?? []).flatMap((c) => ('ask' in c ? [c.callId] : [])),
   );
+  // The same awaits as before T5 split this function: one for the approvals, and one for each
+  // input checked. A model's reply that settles a microtask later lands after other actors' work
+  // in the same ms, which changes a rehearsal's history.
   for (const call of response.toolCalls) {
     const recorded = was.tools.find((t) => t.callId === call.id);
     const tool = tools.get(call.name);
-    const ids = { callId: call.id, tool: call.name };
     if (tool === undefined) {
-      if (spec?.tools.some((t) => t.name === call.name) === true) {
-        return { kind: 'toolRemoved', message: `the agent no longer has ${call.name}`, ...ids };
-      }
+      const removed = removedDeparture(call, spec);
+      if (removed !== undefined) return removed;
       continue;
     }
     if (tool.delegatesTo === undefined && call.inputError === undefined) {
-      const checked = await checkInput(tool, call.input);
-      const result = recorded?.result;
-      const same =
-        result !== undefined && !result.ok && result.error === (checked.ok ? '' : checked.error);
-      if (!checked.ok && !same) {
-        return {
-          kind: 'inputRejected',
-          message: `${call.name} now rejects the recorded input: ${checked.error}`,
-          ...ids,
-          error: checked.error,
-        };
-      }
+      const rejected = inputDeparture(call, recorded, await checkInput(tool, call.input));
+      if (rejected !== undefined) return rejected;
     }
-    const waited = recorded?.approval !== undefined;
-    if (asked.has(call.id) && !waited) {
-      return {
-        kind: 'approvalNeeded',
-        message: `${call.name} now needs a person's approval, and the recorded call had none`,
-        ...ids,
-      };
-    }
-    if (!asked.has(call.id) && waited) {
-      return {
-        kind: 'approvalNotNeeded',
-        message: `${call.name} no longer needs approval, and the recorded call waited for one`,
-        ...ids,
-      };
-    }
+    const approval = approvalDeparture(call, asked.has(call.id), recorded?.approval !== undefined);
+    if (approval !== undefined) return approval;
+  }
+  return undefined;
+}
+
+type ToolCall = ModelResponse['toolCalls'][number];
+type RecordedCall = TimelineStep['tools'][number];
+
+/** A call of a tool the recorded agent had and the agent no longer has. */
+function removedDeparture(call: ToolCall, spec: AgentSpec | undefined): Divergence | undefined {
+  if (spec?.tools.some((t) => t.name === call.name) !== true) return undefined;
+  return {
+    kind: 'toolRemoved',
+    message: `the agent no longer has ${call.name}`,
+    callId: call.id,
+    tool: call.name,
+  };
+}
+
+/** The call's recorded input, if the tool's `parse` now rejects it with a different error. */
+function inputDeparture(
+  call: ToolCall,
+  recorded: RecordedCall | undefined,
+  checked: Awaited<ReturnType<typeof checkInput>>,
+): Divergence | undefined {
+  const result = recorded?.result;
+  const same =
+    result !== undefined && !result.ok && result.error === (checked.ok ? '' : checked.error);
+  if (checked.ok || same) return undefined;
+  return {
+    kind: 'inputRejected',
+    message: `${call.name} now rejects the recorded input: ${checked.error}`,
+    callId: call.id,
+    tool: call.name,
+    error: checked.error,
+  };
+}
+
+/** A call whose need for approval is not what the recording's was. */
+function approvalDeparture(
+  call: ToolCall,
+  asked: boolean,
+  waited: boolean,
+): Divergence | undefined {
+  const ids = { callId: call.id, tool: call.name };
+  if (asked && !waited) {
+    return {
+      kind: 'approvalNeeded',
+      message: `${call.name} now needs a person's approval, and the recorded call had none`,
+      ...ids,
+    };
+  }
+  if (!asked && waited) {
+    return {
+      kind: 'approvalNotNeeded',
+      message: `${call.name} no longer needs approval, and the recorded call waited for one`,
+      ...ids,
+    };
   }
   return undefined;
 }
