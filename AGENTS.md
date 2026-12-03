@@ -34,6 +34,8 @@ npm run lint
 npm run typecheck   # editor config, then the build config with no Node types
 npm test
 npm run coverage    # enforces 90% lines on src/
+npm run test:histories   # the example's rehearsal, seeds 1 to 1,000 on one node and three, against test/fixtures/histories.json
+npm run histories:record # records those hashes again, for a change that means to change what a run does
 npm run build       # tsc → dist/
 npm run example:check   # the incident-triage example, against dist/
 npm run check:package   # the tarball's files, the API reports, publint and attw, after a build
