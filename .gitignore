@@ -14,3 +14,7 @@ playwright-report/
 audition/runs/
 # Claude Code's local config, such as its preview's launch.json.
 .claude/
+# Mutation testing's reports and Stryker's sandboxes (npm run mutate, decision 0029).
+mutation/
+.stryker-tmp/
+stryker.log

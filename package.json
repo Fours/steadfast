@@ -90,7 +90,8 @@
     "check:package": "node scripts/check-pack.ts && node scripts/api.ts --check && publint && attw --pack --profile esm-only",
     "smoke": "scripts/smoke.sh",
     "api": "npm run build && node scripts/api.ts",
-    "audition": "node scripts/audition.ts"
+    "audition": "node scripts/audition.ts",
+    "mutate": "node scripts/mutate.ts"
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -112,6 +113,9 @@
     "@kylewillett/troupe": "^1.4.0",
     "@microsoft/api-extractor": "7.60.2",
     "@playwright/test": "^1.65.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/typescript-checker": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",

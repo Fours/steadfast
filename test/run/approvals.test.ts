@@ -330,6 +330,35 @@ describe('approval', () => {
       });
     });
 
+    it('times out each of a step’s calls on its own timer, and deciding one leaves the other’s', async () => {
+      const kit = newKit();
+      const persistence = inMemoryPersistence();
+      const page = pageTool({ approvalTimeoutMs: TIMEOUT });
+      const model = scriptedModel([
+        callTools([
+          { name: 'page_oncall', input: PAGE, id: 'toolu_a' },
+          { name: 'page_oncall', input: PAGE, id: 'toolu_b' },
+          { name: 'page_oncall', input: PAGE, id: 'toolu_c' },
+        ]),
+        say('Paged once.'),
+      ]);
+      const a = makeAgent(kit, persistence, model, [page.tool]);
+      const { ref, reporter } = startRun(kit, a);
+      await kit.advance(1_000);
+      expect(await decide(kit, ref, { callId: 'toolu_a', approved: true })).toEqual({ ok: true });
+      await kit.advance(TIMEOUT);
+      reporter.expectMessage((m) => m.outcome === 'completed');
+      expect(page.calls).toHaveLength(1);
+      const events = await journalOf(persistence, a);
+      expect(
+        events.flatMap((e) => (e.type === 'approvalDecided' ? [[e.callId, e.by]] : [])),
+      ).toEqual([
+        ['toolu_a', 'kyle'],
+        ['toolu_b', 'timeout'],
+        ['toolu_c', 'timeout'],
+      ]);
+    });
+
     it('denies at once a call whose timeout passed while the run was down', async () => {
       const persistence = inMemoryPersistence();
       const { kit, reporter, page, agent: a } = await restartedAfter(persistence, 40_000);

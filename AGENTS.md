@@ -18,7 +18,7 @@ Steadfast is a runtime for durable AI agents in TypeScript, built on Troupe (`@k
 | 3 | Run inspector, demo site, first npm release | Done — [spec](docs/milestone-3.md) |
 | 4 | Evals on replay: recorded runs, fault injection from a seed, an eval harness | Done — [spec](docs/milestone-4.md) |
 | 5 | Many runs across nodes, on Troupe's cluster sharding | Done — [spec](docs/milestone-5.md) |
-| 6 | 1.0: the API's shape, journals across versions, and hardening | Not started — [spec](docs/milestone-6.md) |
+| 6 | 1.0: the API's shape, journals across versions, and hardening | In progress — [spec](docs/milestone-6.md) |
 
 ## Stack
 
@@ -41,6 +41,7 @@ npm run api         # builds, then rewrites the API reports in docs/api/ (0026)
 npm run journals:record   # builds, then records the journal fixtures into test/fixtures/journals/unreleased/ (0027)
 npm run smoke -- <version or .tgz>   # the README's quick start, on Node 22, 24 and 26, in Docker
 npm run audition -- --round 1   # agents with only the package try audition/tasks/; spends tokens, never in CI (0030)
+npm run mutate      # Stryker on the fold and the invariants, a score per file; on demand, not on every push (0029)
 npm run demo:dev    # the demo site on Vite
 npm run test:e2e    # builds the demo, then Playwright in Chromium
 npm run deploy      # the demo site to steadfast.kylewillett.com; needs AWS, see DEPLOY.md
@@ -72,6 +73,8 @@ Before you say a task is done, run lint, typecheck, test, coverage and build, an
 - Every behaviour listed in a milestone spec's "Done when" needs a test.
 - Use `expectTypeOf` type tests for API typing claims.
 - Keep line coverage on `src/` at 90% or higher.
+- **Mutation testing guards the fold and the invariants** ([0029](docs/decisions/0029-mutation-testing-on-demand.md)). A change to a file `scripts/mutate.ts` mutates runs `npm run mutate -- --target <name>` before it's committed. Each new survivor is killed by a test, or added to 0029's table of equivalent mutants with why, never hidden with a `// Stryker disable` comment, and the score stays at or above the target's floor.
+- In the tests `scripts/mutate.ts` lists, build invariants and agents inside each test, never at module level. Stryker turns a mutant on after a file's module code has run, so anything built there is built with every mutant off.
 - Prove that the important tests can fail. After a task's tests pass, temporarily break each key behaviour, such as resuming at the right step or the idempotency key staying stable across retries. Check that a test fails, then restore the code, and say in the commit message what you broke.
 
 ## Style

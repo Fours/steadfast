@@ -33,6 +33,7 @@ export const RECORDS = {
   '0025': '0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal',
   '0026': '0026-the-api-is-a-committed-report',
   '0027': '0027-each-releases-journals-are-fixtures',
+  '0029': '0029-mutation-testing-on-demand',
   '0030': '0030-audition',
 } as const;
 
@@ -61,6 +62,7 @@ export const TROUPE_RECORDS = {
   '0041': '0041-a-failure-can-raise-its-backoff-delay',
   '0044': '0044-rehearsal-page-runs-in-a-worker-and-draws-recorded-runs',
   '0045': '0045-backstage-embeds-with-a-mount-function-and-react-inside',
+  '0047': '0047-mutation-testing-on-demand',
   '0049': '0049-a-scenario-can-declare-faults-and-history-entries-of-its-own',
 } as const;
 

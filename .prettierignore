@@ -9,3 +9,6 @@ playwright-report
 audition/runs
 # Journals as a release's build wrote them, never changed (decision 0027).
 test/fixtures/journals
+# Mutation testing's reports and Stryker's sandboxes (0029).
+mutation
+.stryker-tmp

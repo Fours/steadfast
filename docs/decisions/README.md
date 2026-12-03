@@ -47,4 +47,5 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0025](0025-the-cluster-page-runs-its-nodes-in-the-page-and-marks-runs-from-the-journal.md) | The cluster page runs its nodes in the page, counts calls as the example's tables do, and marks each run's incarnations from its journal | Accepted | 5 |
 | [0026](0026-the-api-is-a-committed-report.md) | The public API's shape is a committed report, checked in CI, and a change to it is a reviewed commit | Accepted | 6 |
 | [0027](0027-each-releases-journals-are-fixtures.md) | From 1.0.0, each release's journals are fixtures, and every later 1.x folds and resumes them | Accepted | 6 |
+| [0029](0029-mutation-testing-on-demand.md) | Mutation testing covers the run's fold and the invariants, and runs on demand, not on every push | Proposed | 6 |
 | [0030](0030-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Proposed | 6 |

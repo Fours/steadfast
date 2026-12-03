@@ -153,7 +153,7 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | T1. The API report | Done | 45ca11c |
 | T2. Journals across versions | Done | 9cb6988 |
 | T3. Audition, round one | Done | 912ae9d |
-| T4. Mutation testing | Not started | |
+| T4. Mutation testing | In progress | |
 | T5. Splitting the complex functions | Not started | |
 | T6. The review, and what 1.0 promises | Not started | |
 | T7. The fixes, the guide for agents, and round two | Not started | |
@@ -214,9 +214,9 @@ Write [0029](#decision-records).
 
 **Done when:**
 
-- [ ] `npm run mutate` runs both targets and prints a score per file
-- [ ] Every surviving mutant is killed by a new or stronger test, or listed in 0029 as equivalent, with why
-- [ ] The final run's scores are in `docs/decisions/data/`, and 0029's Evidence has the scores before and after
+- [x] `npm run mutate` runs both targets and prints a score per file
+- [x] Every surviving mutant is killed by a new or stronger test, or listed in 0029 as equivalent, with why
+- [x] The final run's scores are in `docs/decisions/data/`, and 0029's Evidence has the scores before and after
 - [ ] The job runs in CI on demand, and passed once
 
 ### T5. Splitting the complex functions
@@ -349,6 +349,8 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
 7. **Troupe.** Nothing here looks like it needs Troupe changed. Milestone 5's open question 11, exporting `instances` and `pastTheMargin` from `/rehearsal`, is still to raise, and doesn't touch Steadfast's API. Recommendation: raise it with Troupe during T4, since the invariants' tests are open then, and keep `src/evals/history.ts`'s readings until a Troupe release has them.
 
    *Answer (spec review, 2026-12-02): raise it with Troupe during T4, and keep `src/evals/history.ts`'s readings until a Troupe release has them.*
+
+   *Raised in T4 (2026-12-03), in Troupe's roadmap under "Later ideas" ([b3c5de0](https://github.com/Fours/troupe/commit/b3c5de0)). T4 also mutates `history.ts`, so its readings are tested as hard as the invariants until then.*
 
 8. **A tool that isn't idempotent runs twice** (found by Audition's round one, [0030](decisions/0030-audition.md)). When one model response asks for several tool calls, the run acts again as each result is journaled, and spawns again a call whose child has replied and stopped but whose result is still in its mailbox. It's in 0.4.0, and breaks [0003](decisions/0003-unfinished-steps-retry-only-when-safe.md)'s promise. Options: (a) fix it now, with a test, as its own commit before T4, and release 0.4.1 so 0.4 users have it; (b) fix it now, and ship it with 1.0; (c) fix it in T7 with Audition's other fixes. Recommendation: (a). It moves money twice in the one case the runtime exists to prevent, and round two should run on a build without it.
 

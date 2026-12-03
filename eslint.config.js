@@ -22,6 +22,9 @@ export default tseslint.config(
       'src/globals.d.ts',
       // Audition's runs: agents' transcripts and solutions, never ours (0030).
       'audition/runs/',
+      // Mutation testing's reports and Stryker's sandboxes (0029).
+      'mutation/',
+      '.stryker-tmp/',
     ],
   },
   js.configs.recommended,

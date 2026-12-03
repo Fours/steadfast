@@ -1,0 +1,1966 @@
+[
+  {
+    "target": "fold",
+    "score": 81.86,
+    "seconds": 36,
+    "files": [
+      {
+        "file": "src/run/approvals.ts",
+        "killed": 40,
+        "timeout": 0,
+        "survived": 20,
+        "noCoverage": 2,
+        "compileError": 67,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 64.51
+      },
+      {
+        "file": "src/run/budget.ts",
+        "killed": 44,
+        "timeout": 0,
+        "survived": 2,
+        "noCoverage": 0,
+        "compileError": 40,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 95.65
+      },
+      {
+        "file": "src/run/request.ts",
+        "killed": 0,
+        "timeout": 0,
+        "survived": 0,
+        "noCoverage": 0,
+        "compileError": 5,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 100
+      },
+      {
+        "file": "src/run/state.ts",
+        "killed": 74,
+        "timeout": 0,
+        "survived": 10,
+        "noCoverage": 1,
+        "compileError": 146,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 87.05
+      }
+    ],
+    "survivors": [
+      {
+        "file": "src/run/approvals.ts",
+        "line": 20,
+        "column": 10,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 25,
+        "column": 55,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 42,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 46,
+        "column": 28,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 46,
+        "column": 61,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 49,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 55,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 55,
+        "column": 36,
+        "mutator": "BlockStatement",
+        "replacement": "{}"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 57,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 77,
+        "column": 7,
+        "mutator": "LogicalOperator",
+        "replacement": "(typeof input !== 'object' || input === null) && Array.isArray(input)"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 77,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 77,
+        "column": 7,
+        "mutator": "LogicalOperator",
+        "replacement": "typeof input !== 'object' && input === null"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 77,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 77,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 77,
+        "column": 36,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 77,
+        "column": 83,
+        "mutator": "BooleanLiteral",
+        "replacement": "true"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 78,
+        "column": 10,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 83,
+        "column": 36,
+        "mutator": "UnaryOperator",
+        "replacement": "+1"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 96,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 105,
+        "column": 5,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 105,
+        "column": 5,
+        "mutator": "LogicalOperator",
+        "replacement": "state.phase === 'running' || state.pending.kind === 'tools'"
+      },
+      {
+        "file": "src/run/approvals.ts",
+        "line": 106,
+        "column": 5,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/run/budget.ts",
+        "line": 115,
+        "column": 5,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/run/budget.ts",
+        "line": 116,
+        "column": 6,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 46,
+        "column": 10,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 66,
+        "column": 5,
+        "mutator": "ConditionalExpression",
+        "replacement": "case 'toolUse':"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 90,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 118,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 122,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 128,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 132,
+        "column": 20,
+        "mutator": "ObjectLiteral",
+        "replacement": "{}"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 138,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 173,
+        "column": 5,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 201,
+        "column": 30,
+        "mutator": "UnaryOperator",
+        "replacement": "+1"
+      },
+      {
+        "file": "src/run/state.ts",
+        "line": 202,
+        "column": 89,
+        "mutator": "ArrayDeclaration",
+        "replacement": "[\"Stryker was here\"]"
+      }
+    ]
+  },
+  {
+    "target": "invariants",
+    "score": 68.85,
+    "seconds": 2074,
+    "files": [
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "killed": 165,
+        "timeout": 38,
+        "survived": 78,
+        "noCoverage": 3,
+        "compileError": 107,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 71.47
+      },
+      {
+        "file": "src/evals/history.ts",
+        "killed": 33,
+        "timeout": 14,
+        "survived": 42,
+        "noCoverage": 6,
+        "compileError": 88,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 49.47
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "killed": 242,
+        "timeout": 21,
+        "survived": 92,
+        "noCoverage": 11,
+        "compileError": 273,
+        "runtimeError": 0,
+        "ignored": 0,
+        "score": 71.85
+      }
+    ],
+    "survivors": [
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 76,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 92,
+        "column": 36,
+        "mutator": "EqualityOperator",
+        "replacement": "untilMs <= bound"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 92,
+        "column": 36,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 102,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 109,
+        "column": 26,
+        "mutator": "MethodExpression",
+        "replacement": "notes(history, DISPATCHED)"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 111,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 111,
+        "column": 37,
+        "mutator": "BooleanLiteral",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 112,
+        "column": 9,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 132,
+        "column": 23,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 134,
+        "column": 51,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 153,
+        "column": 20,
+        "mutator": "MethodExpression",
+        "replacement": "entityInstances(history)"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 153,
+        "column": 59,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 158,
+        "column": 13,
+        "mutator": "EqualityOperator",
+        "replacement": "t + bound >= end"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 158,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 158,
+        "column": 13,
+        "mutator": "ArithmeticOperator",
+        "replacement": "t - bound"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 164,
+        "column": 36,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 164,
+        "column": 57,
+        "mutator": "EqualityOperator",
+        "replacement": "f.from < t + bound"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 164,
+        "column": 80,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 164,
+        "column": 80,
+        "mutator": "EqualityOperator",
+        "replacement": "f.to > t - bound"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 170,
+        "column": 68,
+        "mutator": "EqualityOperator",
+        "replacement": "i.from < t"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 174,
+        "column": 17,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 174,
+        "column": 17,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 174,
+        "column": 17,
+        "mutator": "EqualityOperator",
+        "replacement": "i.node !== dead.node"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 175,
+        "column": 15,
+        "mutator": "EqualityOperator",
+        "replacement": "i.from >= t - 1"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 175,
+        "column": 24,
+        "mutator": "ArithmeticOperator",
+        "replacement": "t + 1"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 176,
+        "column": 15,
+        "mutator": "EqualityOperator",
+        "replacement": "i.from < t + bound"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 181,
+        "column": 121,
+        "mutator": "ArithmeticOperator",
+        "replacement": "t - bound"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 183,
+        "column": 20,
+        "mutator": "ArithmeticOperator",
+        "replacement": "t - bound"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 184,
+        "column": 20,
+        "mutator": "ArrayDeclaration",
+        "replacement": "[]"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 198,
+        "column": 25,
+        "mutator": "MethodExpression",
+        "replacement": "entityInstances(history)"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 198,
+        "column": 64,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 206,
+        "column": 68,
+        "mutator": "BlockStatement",
+        "replacement": "{}"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 207,
+        "column": 25,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 210,
+        "column": 47,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 211,
+        "column": 17,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 211,
+        "column": 37,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 240,
+        "column": 63,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 240,
+        "column": 82,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 240,
+        "column": 82,
+        "mutator": "EqualityOperator",
+        "replacement": "e.time > L"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 242,
+        "column": 38,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 245,
+        "column": 13,
+        "mutator": "EqualityOperator",
+        "replacement": "S > L + handoffMs"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 246,
+        "column": 32,
+        "mutator": "LogicalOperator",
+        "replacement": "f !== leave || disturbs(f, node)"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 246,
+        "column": 32,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 246,
+        "column": 68,
+        "mutator": "EqualityOperator",
+        "replacement": "f.from < S"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 246,
+        "column": 83,
+        "mutator": "EqualityOperator",
+        "replacement": "f.to > L"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 252,
+        "column": 25,
+        "mutator": "LogicalOperator",
+        "replacement": "runId.split('/')[0] && runId"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 254,
+        "column": 15,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 255,
+        "column": 15,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 255,
+        "column": 15,
+        "mutator": "EqualityOperator",
+        "replacement": "i.from < L"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 256,
+        "column": 15,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 259,
+        "column": 15,
+        "mutator": "LogicalOperator",
+        "replacement": "(c.n.node !== node || c.n.inc !== stop.inc) && c.n.time > S"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 259,
+        "column": 15,
+        "mutator": "LogicalOperator",
+        "replacement": "c.n.node !== node && c.n.inc !== stop.inc"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 259,
+        "column": 15,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 259,
+        "column": 15,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 259,
+        "column": 36,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 259,
+        "column": 60,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 259,
+        "column": 60,
+        "mutator": "EqualityOperator",
+        "replacement": "c.n.time >= S"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 261,
+        "column": 48,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 263,
+        "column": 15,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 263,
+        "column": 39,
+        "mutator": "EqualityOperator",
+        "replacement": "result < S"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 263,
+        "column": 39,
+        "mutator": "EqualityOperator",
+        "replacement": "result > S"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 264,
+        "column": 64,
+        "mutator": "EqualityOperator",
+        "replacement": "d.n.time >= S"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 265,
+        "column": 15,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 273,
+        "column": 20,
+        "mutator": "ArrayDeclaration",
+        "replacement": "[]"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 289,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 290,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 290,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 290,
+        "column": 7,
+        "mutator": "LogicalOperator",
+        "replacement": "('cut' in f.fault || 'pause' in f.fault) && 'kill' in f.fault"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 290,
+        "column": 7,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 290,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 290,
+        "column": 7,
+        "mutator": "LogicalOperator",
+        "replacement": "'cut' in f.fault && 'pause' in f.fault"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 290,
+        "column": 27,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 290,
+        "column": 49,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 291,
+        "column": 12,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 291,
+        "column": 12,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 291,
+        "column": 12,
+        "mutator": "EqualityOperator",
+        "replacement": "faultNode(f.fault) !== node"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 292,
+        "column": 10,
+        "mutator": "BooleanLiteral",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 298,
+        "column": 10,
+        "mutator": "MethodExpression",
+        "replacement": "found"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 299,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 299,
+        "column": 37,
+        "mutator": "BooleanLiteral",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/cluster-invariants.ts",
+        "line": 300,
+        "column": 5,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 10,
+        "column": 16,
+        "mutator": "Regex",
+        "replacement": "/\\/system\\/sharding\\/([^/]+)\\/(\\d+)\\/([^/]+)$/"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 58,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 60,
+        "column": 7,
+        "mutator": "CallExpression",
+        "replacement": ";"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 65,
+        "column": 20,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 65,
+        "column": 20,
+        "mutator": "LogicalOperator",
+        "replacement": "i.node === e.node || i.inc === e.inc"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 65,
+        "column": 20,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 65,
+        "column": 41,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 70,
+        "column": 9,
+        "mutator": "LogicalOperator",
+        "replacement": "event.type === 'shardReleased' || event.reason === 'leaseLost'"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 70,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 70,
+        "column": 9,
+        "mutator": "EqualityOperator",
+        "replacement": "event.type !== 'shardReleased'"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 70,
+        "column": 24,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 70,
+        "column": 43,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 70,
+        "column": 43,
+        "mutator": "EqualityOperator",
+        "replacement": "event.reason !== 'leaseLost'"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 70,
+        "column": 60,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 70,
+        "column": 73,
+        "mutator": "BlockStatement",
+        "replacement": "{}"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "LogicalOperator",
+        "replacement": "i.node === e.node && i.inc === e.inc && i.shard === event.shard || i.type === event.entityType"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "LogicalOperator",
+        "replacement": "i.node === e.node && i.inc === e.inc || i.shard === event.shard"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "LogicalOperator",
+        "replacement": "i.node === e.node || i.inc === e.inc"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 73,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "i.node !== e.node"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 74,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 74,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "i.inc !== e.inc"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 75,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "i.shard !== event.shard"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 75,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 76,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 76,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "i.type !== event.entityType"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 84,
+        "column": 21,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 84,
+        "column": 33,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 84,
+        "column": 43,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 115,
+        "column": 38,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 139,
+        "column": 33,
+        "mutator": "BooleanLiteral",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 142,
+        "column": 58,
+        "mutator": "MethodExpression",
+        "replacement": "Math.min(ppm, Math.abs(e.driftPpm))"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 143,
+        "column": 49,
+        "mutator": "MethodExpression",
+        "replacement": "Math.min(ppm, Math.abs(f.ppm))"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 144,
+        "column": 18,
+        "mutator": "ArithmeticOperator",
+        "replacement": "ppm / leases.ttlMs"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 145,
+        "column": 17,
+        "mutator": "MethodExpression",
+        "replacement": "plan.flatMap(f => 'jump' in f ? [f] : [])"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 145,
+        "column": 78,
+        "mutator": "ArithmeticOperator",
+        "replacement": "a.at + b.at"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 149,
+        "column": 24,
+        "mutator": "MethodExpression",
+        "replacement": "jumps"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 150,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 150,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "next.at - first.at > leases.ttlMs"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 150,
+        "column": 11,
+        "mutator": "ArithmeticOperator",
+        "replacement": "next.at + first.at"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 155,
+        "column": 10,
+        "mutator": "EqualityOperator",
+        "replacement": "drift + worst >= leases.marginMs"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 161,
+        "column": 28,
+        "mutator": "BlockStatement",
+        "replacement": "{}"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 162,
+        "column": 35,
+        "mutator": "MethodExpression",
+        "replacement": "Math.min(ppm, Math.abs(e.driftPpm))"
+      },
+      {
+        "file": "src/evals/history.ts",
+        "line": 163,
+        "column": 57,
+        "mutator": "MethodExpression",
+        "replacement": "Math.min(ppm, Math.abs(e.fault.ppm))"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 79,
+        "column": 86,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 81,
+        "column": 78,
+        "mutator": "BooleanLiteral",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 87,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 90,
+        "column": 39,
+        "mutator": "LogicalOperator",
+        "replacement": "r.agent === rootAgent || r.runId === rootId"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 90,
+        "column": 39,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 90,
+        "column": 39,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 90,
+        "column": 64,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 94,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 94,
+        "column": 13,
+        "mutator": "LogicalOperator",
+        "replacement": "finished.outcome === recordedEnding.outcome || finished.text === recordedEnding.text"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 94,
+        "column": 60,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 100,
+        "column": 14,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 100,
+        "column": 48,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 101,
+        "column": 11,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 102,
+        "column": 22,
+        "mutator": "MethodExpression",
+        "replacement": "runs"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 102,
+        "column": 41,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 102,
+        "column": 63,
+        "mutator": "MethodExpression",
+        "replacement": "r.runId.endsWith(`${rootId}/`)"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 102,
+        "column": 82,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 133,
+        "column": 33,
+        "mutator": "EqualityOperator",
+        "replacement": "at >= n.time"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 140,
+        "column": 20,
+        "mutator": "ArrayDeclaration",
+        "replacement": "[]"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 155,
+        "column": 46,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 167,
+        "column": 20,
+        "mutator": "ArrayDeclaration",
+        "replacement": "[]"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 192,
+        "column": 20,
+        "mutator": "ArrayDeclaration",
+        "replacement": "[]"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 220,
+        "column": 11,
+        "mutator": "LogicalOperator",
+        "replacement": "run.events.length === 1 || first?.type === 'runFinished'"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 220,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 253,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 253,
+        "column": 63,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 253,
+        "column": 63,
+        "mutator": "EqualityOperator",
+        "replacement": "run.untilMs <= bound"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 253,
+        "column": 63,
+        "mutator": "EqualityOperator",
+        "replacement": "run.untilMs >= bound"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 259,
+        "column": 33,
+        "mutator": "EqualityOperator",
+        "replacement": "at < bound"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 312,
+        "column": 49,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 314,
+        "column": 27,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 317,
+        "column": 13,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 317,
+        "column": 27,
+        "mutator": "MethodExpression",
+        "replacement": "result.error.endsWith('The tool call failed ')"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 317,
+        "column": 51,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 317,
+        "column": 77,
+        "mutator": "BlockStatement",
+        "replacement": "{}"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 318,
+        "column": 18,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 323,
+        "column": 31,
+        "mutator": "StringLiteral",
+        "replacement": "\"\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 350,
+        "column": 7,
+        "mutator": "EqualityOperator",
+        "replacement": "responses.length >= budget.maxSteps"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 367,
+        "column": 33,
+        "mutator": "BlockStatement",
+        "replacement": "{}"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 369,
+        "column": 17,
+        "mutator": "MethodExpression",
+        "replacement": "Math.min(largest, event.response.usage.inputTokens + event.response.usage.outputTokens)"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 371,
+        "column": 9,
+        "mutator": "ArithmeticOperator",
+        "replacement": "event.response.usage.inputTokens - event.response.usage.outputTokens"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 374,
+        "column": 18,
+        "mutator": "ArithmeticOperator",
+        "replacement": "state.treeUsage.inputTokens - state.treeUsage.outputTokens"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 375,
+        "column": 9,
+        "mutator": "EqualityOperator",
+        "replacement": "used >= maxTokens + largest"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 387,
+        "column": 28,
+        "mutator": "ArithmeticOperator",
+        "replacement": "(deadline - started.startedAt) * 2 / largestDrift(history)"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 387,
+        "column": 28,
+        "mutator": "ArithmeticOperator",
+        "replacement": "(deadline - started.startedAt) / 2"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 387,
+        "column": 29,
+        "mutator": "ArithmeticOperator",
+        "replacement": "deadline + started.startedAt"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 394,
+        "column": 7,
+        "mutator": "EqualityOperator",
+        "replacement": "(at ?? endOf(history)) >= bound"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 397,
+        "column": 11,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 398,
+        "column": 68,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 398,
+        "column": 68,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 398,
+        "column": 68,
+        "mutator": "EqualityOperator",
+        "replacement": "clear >= due"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 398,
+        "column": 68,
+        "mutator": "EqualityOperator",
+        "replacement": "clear <= due"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 398,
+        "column": 82,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 398,
+        "column": 129,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 426,
+        "column": 117,
+        "mutator": "StringLiteral",
+        "replacement": "\"Stryker was here!\""
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 457,
+        "column": 17,
+        "mutator": "MethodExpression",
+        "replacement": "[...agents]"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 457,
+        "column": 44,
+        "mutator": "ArithmeticOperator",
+        "replacement": "b.name.length + a.name.length"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 462,
+        "column": 52,
+        "mutator": "MethodExpression",
+        "replacement": "[...events]"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 462,
+        "column": 79,
+        "mutator": "ArithmeticOperator",
+        "replacement": "a.seq + b.seq"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 472,
+        "column": 18,
+        "mutator": "MethodExpression",
+        "replacement": "faultSpans(history)"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 473,
+        "column": 7,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 476,
+        "column": 20,
+        "mutator": "LogicalOperator",
+        "replacement": "runId.split('/')[0] && runId"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 477,
+        "column": 18,
+        "mutator": "MethodExpression",
+        "replacement": "pauses.every(p => faultNode(p.fault) === n.node && p.to <= n.time)"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 477,
+        "column": 37,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 477,
+        "column": 37,
+        "mutator": "LogicalOperator",
+        "replacement": "faultNode(p.fault) === n.node || p.to <= n.time"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 477,
+        "column": 37,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 477,
+        "column": 70,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 477,
+        "column": 70,
+        "mutator": "EqualityOperator",
+        "replacement": "p.to < n.time"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 14,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 14,
+        "mutator": "LogicalOperator",
+        "replacement": "i.id === rootId && !(i.node === n.node && i.inc === n.inc) || i.from < n.time"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 14,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 14,
+        "mutator": "LogicalOperator",
+        "replacement": "i.id === rootId || !(i.node === n.node && i.inc === n.inc)"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 14,
+        "mutator": "EqualityOperator",
+        "replacement": "i.id !== rootId"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 14,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 35,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 56,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 56,
+        "mutator": "EqualityOperator",
+        "replacement": "i.inc !== n.inc"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 76,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 479,
+        "column": 76,
+        "mutator": "EqualityOperator",
+        "replacement": "i.from <= n.time"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 481,
+        "column": 12,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 481,
+        "column": 12,
+        "mutator": "LogicalOperator",
+        "replacement": "woke || moved"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 512,
+        "column": 28,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 515,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 515,
+        "column": 9,
+        "mutator": "EqualityOperator",
+        "replacement": "where <= 0"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 515,
+        "column": 9,
+        "mutator": "LogicalOperator",
+        "replacement": "where < 0 && plus < where"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 515,
+        "column": 9,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 515,
+        "column": 22,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 515,
+        "column": 22,
+        "mutator": "EqualityOperator",
+        "replacement": "plus <= where"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 521,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 551,
+        "column": 11,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 551,
+        "column": 11,
+        "mutator": "EqualityOperator",
+        "replacement": "from < clear"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 553,
+        "column": 17,
+        "mutator": "BooleanLiteral",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 567,
+        "column": 10,
+        "mutator": "LogicalOperator",
+        "replacement": "typeof value === 'object' && value !== null || !Array.isArray(value)"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 567,
+        "column": 10,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 567,
+        "column": 10,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 567,
+        "column": 10,
+        "mutator": "LogicalOperator",
+        "replacement": "typeof value === 'object' || value !== null"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 567,
+        "column": 10,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 567,
+        "column": 39,
+        "mutator": "ConditionalExpression",
+        "replacement": "true"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 571,
+        "column": 21,
+        "mutator": "UnaryOperator",
+        "replacement": "+1"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 583,
+        "column": 10,
+        "mutator": "ConditionalExpression",
+        "replacement": "false"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 583,
+        "column": 10,
+        "mutator": "EqualityOperator",
+        "replacement": "text.length >= 80"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 583,
+        "column": 29,
+        "mutator": "StringLiteral",
+        "replacement": "``"
+      },
+      {
+        "file": "src/evals/invariants.ts",
+        "line": 583,
+        "column": 32,
+        "mutator": "MethodExpression",
+        "replacement": "text"
+      }
+    ]
+  }
+]

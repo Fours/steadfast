@@ -379,6 +379,13 @@ export function WriteUp() {
               <Record id="0027" />.
             </p>
             <p>
+              The tests that everything else trusts are tested too. Mutation testing makes small
+              changes to the run’s fold and to the invariants, one at a time, and checks that some
+              test fails for each. Every change that no test notices gets a new test, or a written
+              reason why no input could tell it apart <Record id="0029" />, as Troupe does for its
+              own invariants and actor core <TroupeRecord id="0047" />.
+            </p>
+            <p>
               Most people will try Steadfast through a coding agent, so agents with nothing but the
               npm package try six real tasks, each checked by a test they never see, and what they
               get wrong is fixed where they went wrong <Record id="0030" />. The first round, on
