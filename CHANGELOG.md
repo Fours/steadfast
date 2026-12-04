@@ -1,16 +1,33 @@
 # Changelog
 
-This project follows [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version can break the API, and the API will move in milestones 4 and 5. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
+This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, a minor or patch version doesn't break what [0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md) promises: the names each entry point exports and their types, the journal, the closed `Outcome`, and a replay line within its version. A minor version can add a case to an open union, and its entry lists each one. Before 1.0.0, a minor version could break the API. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
-## Unreleased
+## 1.0.0 (2026-12-04)
 
-The review before 1.0 ([0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md)), which says what 1.0 promises: the names each entry point exports, the journal, the unions a minor version can add to, and a replay line within its version. Nothing was removed or renamed. Two questions carried from earlier milestones change what a run or a test does, so they're settled now.
+Milestone 6: 1.0. The API was reviewed as a whole, every entry point together, and [0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md) says what 1.0 promises: the names each entry point exports, the journal, the unions a minor version can add to, and a replay line within its version. Four checks hold it to that: the API reports in [docs/api](https://github.com/Fours/steadfast/tree/main/docs/api), which CI compares with each build; each release's journals, which every later build folds and resumes, starting with this one's; mutation testing on the run's fold and the invariants; and Audition, where coding agents with only the package do real tasks. This entry has everything since 0.4.1, which carried the first of the milestone: the API reports, the version in `runStarted`, the fold refusing an event it doesn't know, and a fix for a tool that isn't idempotent running twice.
+
+**Upgrading from 0.4.**
+
+- **Journals from 0.x aren't promised.** Every field 0.1.0 to 0.4.1 added is optional, so most 0.x journals fold and resume, and 0.4.0's fixtures fold and resume on 1.0.0. But only journals from 1.0.0 on are fixtures every later 1.x must read ([0027](https://github.com/Fours/steadfast/blob/main/docs/decisions/0027-each-releases-journals-are-fixtures.md)), so let 0.x runs finish before you upgrade, or check yours with `readRun` first.
+- **A run's journal can end with `subRunClosed` events,** after its `runFinished`. Code that reads how a run ended should find its `runFinished`, not take the last event.
+- **A scripted call's default id has its step in it,** `<name>_<step>_<n>`. A test that wrote out a default id, as `<name>_<n>`, needs the step.
+- **A `switch` over an open union needs a `default`.** Every union but `Outcome` can gain a case in a minor version. A function that returns from a `switch` with no `default` builds today and stops building when a case is added, and one that doesn't return skips the new case without a word.
+- **Troupe** `^1.5.0` is the peer range.
+
+**What changed in the API reports since 0.4.0.** No declaration was removed or renamed in any entry point. In the main entry's report, `runStarted` and `RunState` gain an optional `version`, `RunEvent` gains `subRunClosed`, which turns its last case's `};` into `}`, and three `// (undocumented)` lines on `Tool`'s `idempotent`, `needsApproval` and `timeoutMs` are gone, since each now has TSDoc. The other five reports are as 0.4.0's declarations print.
+
+**The review**, and two questions carried from earlier milestones that change what a run or a test does, so they're settled before 1.0:
 
 - **A cancelled sub-run's usage reaches its parent.** When a run finishes with sub-runs still working, it cancels them, and now journals each one's report as a new event, `subRunClosed`, with the usage of the sub-run's whole tree, after its own `runFinished`. The run's `treeUsage`, in `readRun` and in its report, counts what the tree spent. A sub-run that doesn't report within the closing timeout isn't counted. Before, the parent's journal had ended, and that usage was lost. A run's journal can now end with `subRunClosed` events, so code that reads a run's ending should look for `runFinished` rather than the last event.
 - **A scripted call's default id has its step in it.** `callTool` and `callTools` default an id to `<name>_<step>_<n>`, filled in by `scriptedModel` from the step it answers, so a run that calls one tool in two steps has two ids, as a provider's would, and its recording passes `stableIdempotencyKeys`. A response built by `callTool` still has `<name>_<n>` until a scripted model serves it. Ids given with `id` are kept.
 - **Open unions.** `RunEvent`, `RunProgress`, `RunMsg`, `StopReason`, `Turn`, the reasons of `StartReply`, `CancelReply` and `DecideReply`, and `/evals`' `Divergence`, `CaseOutcome`, `StepFault`, `ReplayAssumption` and invariant names say in their TSDoc that a minor version can add to them, so a `switch` over one needs a `default`. `Outcome` stays closed. Steadfast's own switches have defaults: a follower and a run's watchers skip a progress type they don't know, as a cluster in a rolling deploy needs, and each adapter refuses a turn of a role it doesn't know.
 - **A replay line carries Steadfast's version** beside Troupe's, through Troupe 1.5.0's scenario version, so one from another version that doesn't reproduce names both. Lines from before carry none, and still run. **Troupe** `^1.5.0` is the peer range.
 - TSDoc that dated journals "before milestone 4" says "before 0.2.0", and `RunMsg`'s names every message for callers.
+
+**Hardening**, with nothing a run does changed:
+
+- **Functions in `src/` stay under a complexity of 15,** as Troupe's do, which lint checks. Twenty were over it, the run actor's command handler at 70 among them, and each was split. Seeds 1 to 1,000 of the example's rehearsal give byte-identical histories before and after, on one node and on three, which `npm run test:histories` checks.
+- **Mutation testing** with Stryker on the run's fold, its budgets and approvals, and the invariants, on demand with `npm run mutate`, rather than on every push. The fold scores 97.44% and the invariants 97.46%, and each surviving mutant is in [0029](https://github.com/Fours/steadfast/blob/main/docs/decisions/0029-mutation-testing-on-demand.md) with why it's equivalent.
 
 What Audition's round one found agents getting wrong ([0030](https://github.com/Fours/steadfast/blob/main/docs/decisions/0030-audition.md)), fixed where each agent was when it went wrong:
 

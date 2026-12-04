@@ -157,7 +157,7 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | T5. Splitting the complex functions | Done | ae0ef76 |
 | T6. The review, and what 1.0 promises | Done | 9c8e12a |
 | T7. The fixes, the guide for agents, and round two | Done | 0ee626f |
-| T8. 1.0.0 | Not started | |
+| T8. 1.0.0 | In progress | |
 
 ### T1. The API report
 

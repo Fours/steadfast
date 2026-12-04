@@ -11,7 +11,7 @@ Watch it in the [demo](https://steadfast.kylewillett.com/): an agent triages an 
 
 > **Coding agents:** read [`llms.txt`](llms.txt) first, at the package's root (`node_modules/@kylewillett/steadfast/llms.txt`). It has Steadfast's model, the entry points, how to test a durable run, and the pitfalls, in one read. This README has the rest.
 
-> **Status:** 0.4.1 is on npm. It has durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; adapters for Claude and OpenAI; the run view and the demo site; evals on replay; and many runs across nodes, on Troupe's cluster sharding. Milestone 6 reviews the API for 1.0, and until then a minor version can break it. See the [roadmap](docs/roadmap.md), the [changelog](CHANGELOG.md) and the [decision records](docs/decisions/).
+> **Status:** 1.0.0 is on npm. It has durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; adapters for Claude and OpenAI; the run view and the demo site; evals on replay; and many runs across nodes, on Troupe's cluster sharding. [0028](docs/decisions/0028-what-1-0-promises.md) says what a 1.x minor version won't break: the names each entry point exports, the journal, and the closed `Outcome`. See the [roadmap](docs/roadmap.md), the [changelog](CHANGELOG.md) and the [decision records](docs/decisions/).
 
 ## Try it
 
