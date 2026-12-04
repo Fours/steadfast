@@ -12,6 +12,7 @@ import {
   folderProblems,
   prepareFolder,
   readDenies,
+  relativeReads,
   sandboxSettings,
   starterPackages,
   summarize,
@@ -266,6 +267,34 @@ describe('summarize', () => {
       corrections: 1,
       ending: 'success',
     });
+  });
+
+  it('counts a read by a path relative to a cd into the package', () => {
+    expect(
+      relativeReads('cd node_modules/@kylewillett/steadfast; cat llms.txt; wc -l README.md'),
+    ).toEqual(['steadfast/llms.txt', 'steadfast/README.md']);
+    expect(
+      relativeReads(
+        'cd /tmp/x/node_modules/@kylewillett/steadfast/dist && cat start-run.js run/types.d.ts',
+      ),
+    ).toEqual(['steadfast/dist/start-run.js', 'steadfast/dist/run/types.d.ts']);
+    expect(
+      relativeReads(
+        'cd /tmp/x/node_modules/@kylewillett && cat steadfast/llms.txt troupe/llms.txt',
+      ),
+    ).toEqual(['steadfast/llms.txt', 'troupe/llms.txt']);
+    // Nothing outside the package: a path up and out of it, or after a cd elsewhere.
+    expect(
+      relativeReads(
+        'cd node_modules/@kylewillett/steadfast; cat ../../../tsconfig.json; cd /run; cat a.ts',
+      ),
+    ).toEqual([]);
+    expect(relativeReads('cat llms.txt')).toEqual([]);
+    const transcript = [
+      use('1', 'Bash', { command: 'cd node_modules/@kylewillett/steadfast; cat llms.txt' }),
+      result('1', '# Steadfast'),
+    ].join('\n');
+    expect(summarize(transcript).packageFilesRead).toEqual(['steadfast/llms.txt']);
   });
 
   it('adds up the turns of a run that resumed after a background task', () => {

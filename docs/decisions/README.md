@@ -49,4 +49,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0027](0027-each-releases-journals-are-fixtures.md) | From 1.0.0, each release's journals are fixtures, and every later 1.x folds and resumes them | Accepted | 6 |
 | [0028](0028-what-1-0-promises.md) | What 1.0 promises: the export lists, the journal, open unions, and a replay line within its version | Accepted | 6 |
 | [0029](0029-mutation-testing-on-demand.md) | Mutation testing covers the run's fold and the invariants, and runs on demand, not on every push | Accepted | 6 |
-| [0030](0030-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Proposed | 6 |
+| [0030](0030-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Accepted | 6 |

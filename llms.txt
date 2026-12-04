@@ -70,6 +70,7 @@ const refundTool = (needsApproval: boolean) =>
   });
 
 // A kit per process. The journal outlives it, so its clock follows whichever kit is current.
+// In a test file, make the kit in `beforeEach` and shut it down in `afterEach` instead.
 let kit = createTestKit();
 const persistence = inMemoryPersistence({ clock: () => kit.scheduler.now() });
 const clock = () => kit.scheduler.now();
@@ -106,7 +107,8 @@ assert.equal(events.filter((e) => e.event.type === 'toolFinished').length, 2);
 `kit.settle()` runs the kit's actors until they're idle, with no time passing. `kit.advance(ms)` moves virtual time, firing backoffs, timeouts, deadlines and approval timeouts as they fall due. Time never moves by itself on the kit.
 
 - **Neither waits for a promise your test holds**, such as `done`, a `decide` or a `readRun`. Settle or advance first, then await it. Awaiting `done` while the run waits on a backoff never returns: advance until it has settled.
-- A kit per test, and `await kit.shutdown()` after it. Give the agent and the persistence the kit's clock.
+- **Code of yours that awaits before it reaches the run**, such as a function that reads the journal with `readRun` and then calls `startRun` or `decide`, hasn't reached it when `settle` returns. Drive the kit until your promise settles, as `until` below does.
+- A kit per test: make it in `beforeEach`, and `await kit.shutdown()` in `afterEach`. One made at module level and replaced in `beforeEach` is never shut down, and one shared by tests is shut after the first. Give the agent and the persistence the kit's clock.
 - `scriptedModel(script)` answers each call with the next entry: a response from `callTool`, `callTools` or `say`, or a function of the request. A call past the end fails the run, so a test notices. `model.requests` has what each call was asked. Entries go by call, not by step: a model made after a restart answers the step the run resumed at.
 - An entry that never resolves, `() => new Promise<never>(() => undefined)`, holds a run mid-step.
 - `faultyModel(inner, { step, fail })` fails a step's first attempts, so a test sees the retries.
@@ -126,6 +128,20 @@ await kit.settle();
 assert.equal(answered, false); // waiting out the 429's backoff, which only advance moves
 await kit.advance(5_000);
 assert.equal((await asked.done).outcome, 'completed');
+
+// Settles the kit, then moves time on, until a promise of yours has settled.
+async function until<T>(promise: Promise<T>, stepMs = 1_000): Promise<T> {
+  let settled = false;
+  const mark = () => {
+    settled = true;
+  };
+  promise.then(mark, mark);
+  for (let i = 0; i < 1_000 && !settled; i += 1) {
+    await kit.settle();
+    if (!settled) await kit.advance(stepMs);
+  }
+  return promise;
+}
 ```
 
 ## A crash, in a test
@@ -173,10 +189,20 @@ await kit.shutdown(); // a restart while it waits
 kit = createTestKit();
 handles.set('ticket-4', startRun(kit.system, desk(scriptedModel([say('Refunded o-3.')])), 'ticket-4', { input: 'Refund o-3.' }));
 await kit.settle();
-const decided = handles.get('ticket-4')?.decide({ runId: 'ticket-4', callId: 'call_refund', approved: true, by: 'ana' });
-await kit.settle();
-assert.deepEqual(await decided, { ok: true });
-assert.equal((await handles.get('ticket-4')?.done)?.outcome, 'completed');
+// Your desk's own function: it reads the journal, then decides through the handle.
+const approveAll = async (runId: string, by: string) => {
+  const { state } = await readRun(desk(scriptedModel([])), runId);
+  const handle = handles.get(runId);
+  if (handle === undefined) throw new Error(`No handle for ${runId}`);
+  const waitingIds = Object.entries(state.approvals)
+    .filter(([, approval]) => approval.status === 'waiting')
+    .map(([callId]) => callId);
+  return Promise.all(waitingIds.map((callId) => handle.decide({ runId, callId, approved: true, by })));
+};
+// It awaits readRun before it decides, so a single settle would return before the decision.
+assert.deepEqual(await until(approveAll('ticket-4', 'ana')), [{ ok: true }]);
+const ticket4 = handles.get('ticket-4');
+assert.equal(ticket4 && (await until(ticket4.done)).outcome, 'completed');
 assert.equal(refunds, 3);
 ```
 
@@ -243,17 +269,18 @@ await kit.shutdown();
 
 ## Runs across nodes
 
-`shardRuns(cluster, agent, options)` on every node hosts the agent's runs as Troupe sharded entities, and its handle's `start`, `decide`, `cancel` and `follow` reach a run from any node. A run's node is its shard's owner, chosen by hashing the run's id, not the node it was started on, so a few runs can all land on one node: a test of a node leaving should start about 30. On a graceful leave a run lets its calls in flight finish, for `handoffMs` at most, then moves. A tool's `timeoutMs`, `handoffMs` and `shardRuns`' own `timeoutMs` go together: raise them together. Several nodes in one test run on one Troupe `ManualScheduler`, driven by a loop of your own, since the kit's `settle` watches one system: the README's "Runs across nodes" section and Troupe's `llms.txt` show how.
+`shardRuns(cluster, agent, options)` on every node hosts the agent's runs as Troupe sharded entities, and its handle's `start`, `decide`, `cancel` and `follow` reach a run from any node. A run's node is its shard's owner, chosen by hashing the run's id, not the node it was started on, so a few runs can all land on one node: a test of a node leaving should start about 30. On a graceful leave a run lets its calls in flight finish, for `handoffMs` at most, then moves. A tool's `timeoutMs`, `handoffMs` and `shardRuns`' own `timeoutMs` go together: raise them together. The defaults don't: `handoffMs` is 30,000 and a tool's `timeoutMs` 60,000, so with both left alone a leave stops a call that has run for more than 30 s. For slow tools, set `handoffMs` above their `timeoutMs`. Several nodes in one test run on one Troupe `ManualScheduler`, driven by a loop of your own, since the kit's `settle` watches one system: the README's "Runs across nodes" section and Troupe's `llms.txt` show how.
 
 ## Pitfalls
 
 - **Awaiting before the kit has run.** `await run.done` straight after `startRun` on the testkit waits for ever: settle or advance first.
+- **Settling before your own code has reached the run.** A function that awaits a `readRun` before it calls `startRun` or `decide` hasn't sent anything when `settle` returns. Use `until`.
 - **A crash test that shares the first process's model**, or never stops the first kit. Shut it down, and build new agents and models on the same persistence.
-- **Building your own idempotency key from the input.** Two refunds of the same amount are two calls. Use `ctx.idempotencyKey`.
+- **Building your own idempotency key from the input.** Two refunds of the same amount are two calls. Use `ctx.idempotencyKey`. It keeps one call from acting twice; a call the model makes again, after an interrupted one, is a new call with a new key, and what stops that is the error the model is given and a tool it can check with.
 - **Expecting the last allowed step's tools to run.** They don't: the run ends `stepsExceeded`.
 - **A `switch` over `RunEvent` or `RunProgress` with no `default`.** A minor version can add cases.
 - **Reading a run's end as its last event.** A cancelled tree's journal can end with `subRunClosed` after `runFinished`.
-- **`interface` types for a tool's input or output.** Use `type`, or spread the value.
+- **`interface` types for a tool's input or output**, which TypeScript reports as `does not satisfy the constraint 'JsonValue'`. Use `type`, or spread the value.
 - **Real time in tests**: `Date.now`, sleeps, `vi.waitFor` or a real `createActorSystem`. Use the kit.
 
 ## The README's sections

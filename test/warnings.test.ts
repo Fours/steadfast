@@ -1,4 +1,4 @@
-// Milestone 6, T7: Audition's round one (0030) found agents reading dist/*.js, or getting a test
+// Milestone 6, T7: Audition's rounds one and two (0030) found agents reading dist/*.js, or getting a test
 // wrong, for what a declaration's TSDoc didn't say. Each fix is a warning on the declaration the
 // agent was reading when it went wrong, and this keeps each one there.
 import ts from 'typescript';
@@ -12,16 +12,20 @@ const WARNINGS: Readonly<Record<string, readonly (readonly [string, RegExp])[]>>
     ['ToolDef', /doesn't count an `interface` as one/],
     ['ToolDef.idempotent', /never run again once it may have started/],
     ['ToolContext.idempotencyKey', /rather than one built from the input/],
+    ['ToolContext.idempotencyKey', /is a new call with a new key/],
+    ['ToolDef.run', /A throw becomes an error result/],
     ['Budget.maxSteps', /tools it asks for don't run/],
     ['delegate', /sees nothing of the parent's transcript/],
     ['delegate', /The sub-agent stopped: <outcome>/],
     ['startRun', /in a map by run id/],
     ['RunHandle.decide', /a decision sent as the run finishes/],
     ['readRun', /settle or advance the kit first/],
+    ['readRun', /hasn't reached the run when `settle`\s+returns/],
   ],
   './testkit': [['scriptedModel', /never resolves is a call that never answers/]],
   './evals': [
     ['replay', /a model named otherwise leaves the replay at step 1/],
+    ['replay', /not the persistence and clock it was built with/],
     ['ReplayOptions.assume', /a changed budget needs no assumption/],
     ['AgentEnv.model', /Use it as given/],
     ['RecordedRun.events', /e\.event/],
@@ -29,6 +33,7 @@ const WARNINGS: Readonly<Record<string, readonly (readonly [string, RegExp])[]>>
   './cluster': [
     ['shardRuns', /start about 30/],
     ['ShardRunsOptions.handoffMs', /Raise them together/],
+    ['ShardRunsOptions.handoffMs', /The defaults don't/],
   ],
 };
 

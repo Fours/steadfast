@@ -156,7 +156,7 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | T4. Mutation testing | Done | 6e8604e |
 | T5. Splitting the complex functions | Done | ae0ef76 |
 | T6. The review, and what 1.0 promises | Done | 9c8e12a |
-| T7. The fixes, the guide for agents, and round two | In progress | |
+| T7. The fixes, the guide for agents, and round two | Done | 0ee626f |
 | T8. 1.0.0 | Not started | |
 
 ### T1. The API report
@@ -271,10 +271,12 @@ A replay line needed Troupe: its decoder refuses keys it doesn't know, so Steadf
 
 **Done when:**
 
-- [ ] Each mistake 0030 lists has a fix, or a reason it doesn't
-- [ ] `llms.txt` is in the tarball and in the site's build, and `test/readme.test.ts` typechecks and runs its code
-- [ ] Round two's results are in 0030, beside round one's, and 0030 says what helped and what didn't
-- [ ] The write-up cites 0026 to 0030, which `test/demo/records.test.ts` checks
+- [x] Each mistake 0030 lists has a fix, or a reason it doesn't
+- [x] `llms.txt` is in the tarball and in the site's build, and `test/readme.test.ts` typechecks and runs its code
+- [x] Round two's results are in 0030, beside round one's, and 0030 says what helped and what didn't
+- [x] The write-up cites 0026 to 0030, which `test/demo/records.test.ts` checks
+
+*Done (2026-12-04): round one's fixes and `llms.txt` in `0ee626f`, round two in the next commit. Round two ran on a tarball of `0ee626f` with Troupe 1.5.1: 36 of 36 passed, for $4.78 and 65 minutes, and every run read `llms.txt`. Round one's crash, budget, stand-in, 30-runs and `decide` mistakes didn't recur. Its `settle` mistake came back only in task 3, as a test's own code awaiting `readRun` before it reached the run, and round two's fixes for that and five others are in its commit, unmeasured by a round of their own. The harness now counts reads relative to a `cd` into the package, which its round two summaries missed.*
 
 ### T8. 1.0.0
 

@@ -411,6 +411,29 @@ type Line = {
 
 const TRY = /\b(vitest|tsc|node\s+\S+\.ts|npm\s+(run\s+)?test|npx\s+tsx)\b/;
 const PACKAGE_PATH = /node_modules\/@kylewillett\/(steadfast|troupe)\/([^\s'"`:;|)]+)/g;
+/** A `cd` into a package, a folder in it, or the scope's folder, which later paths are relative to. */
+const PACKAGE_CD =
+  /\bcd\s+['"]?(?:\S*\/)?node_modules\/@kylewillett(?:\/(steadfast|troupe))?((?:\/[^\s'";&|)]+)*)/;
+const RELATIVE_FILE = /(?<![\w./@$-])((?:[\w-]+\/)*[\w-][\w.-]*\.(?:md|txt|json|ts|js))(?![\w/])/g;
+
+/**
+ * The package files a Bash command reads by a path relative to a `cd` into the package, as in
+ * `cd node_modules/@kylewillett/steadfast; cat llms.txt`, up to its next `cd`. Round two's
+ * summaries missed most reads of `llms.txt`, which agents made that way (0030).
+ */
+export function relativeReads(command: string): string[] {
+  const cd = PACKAGE_CD.exec(command);
+  if (cd === null) return [];
+  const [whole, pkg, sub = ''] = cd;
+  const rest = command.slice(cd.index + whole.length).split(/\bcd\s/)[0] ?? '';
+  const files: string[] = [];
+  for (const m of rest.matchAll(RELATIVE_FILE)) {
+    const file = m[1] ?? '';
+    if (pkg !== undefined) files.push(`${pkg}${sub}/${file}`);
+    else if (/^(steadfast|troupe)\//.test(file)) files.push(file);
+  }
+  return files;
+}
 
 const resultText = (content: unknown): string =>
   typeof content === 'string'
@@ -464,6 +487,7 @@ export function summarize(transcript: string): Metrics {
           if (m[1] !== undefined && m[2] !== undefined) read.add(`${m[1]}/${m[2]}`);
         }
         const command = typeof block.input?.['command'] === 'string' ? block.input['command'] : '';
+        if (block.name === 'Bash') for (const file of relativeReads(command)) read.add(file);
         if (block.name === 'Bash' && TRY.test(command) && block.id !== undefined) {
           tries.add(block.id);
           afterFailure = false;

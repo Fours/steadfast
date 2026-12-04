@@ -20,6 +20,10 @@ export interface ToolContext {
    * Use this key rather than one built from the input: two calls with the same input, such as two
    * refunds of the same amount on one order, are two calls, and a key from the input would merge
    * them.
+   *
+   * It keeps one call from acting twice. A call the model makes again, after an interrupted one,
+   * is a new call with a new key: what stops that is the error the model is given, and a tool it
+   * can check with.
    */
   readonly idempotencyKey: string;
   /** Aborted on timeout, on cancel, and when the run stops. */
@@ -80,6 +84,9 @@ export interface ToolDef<I extends JsonValue = JsonValue, O extends JsonValue = 
   /**
    * Does the work. A failure is reported by throwing. The output must be a JSON value, since it's
    * journaled: it's checked before it's written.
+   *
+   * A throw becomes an error result, with the error's message, that the model reads. It's tried
+   * again first only if the tool is idempotent, or the error is a {@link RetryableToolError}.
    */
   run(input: I, ctx: ToolContext): Promise<O>;
 }

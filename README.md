@@ -442,7 +442,7 @@ await kit.shutdown(); // in afterEach: a kit per test
 - `scriptedModel(script)` answers each call with the next entry, a response or a function of the request, and records every request. It streams each response's text a word at a time, with no delay. A call past the end fails the run, so a test notices. `callTool` and `callTools` build its responses: a call's id defaults to `<name>_<step>_<n>`, with the step it's answered at, so it's unique in the run. Give `id` to name one in a test.
 - `faultyModel(inner, faults)` fails chosen steps' first attempts with chosen errors: `rateLimited`, `overloaded`, `timedOut` and `badRequest`.
 - Pass the kit's scheduler as the agent's `clock`, so deadlines run on virtual time too. The same seed gives the same run.
-- `kit.settle()` runs the kit's actors until they're idle, with no time passing, and `kit.advance(ms)` moves virtual time, firing backoffs, timeouts and deadlines. Neither waits for a promise your test holds, such as `startRun`'s `done` or a `readRun`: settle or advance first, then await it. A run waiting on a backoff or an approval's timeout finishes only as you advance.
+- `kit.settle()` runs the kit's actors until they're idle, with no time passing, and `kit.advance(ms)` moves virtual time, firing backoffs, timeouts and deadlines. Neither waits for a promise your test holds, such as `startRun`'s `done` or a `readRun`: settle or advance first, then await it. Code of yours that awaits before it calls `startRun` or `decide`, such as a read of the journal, hasn't reached the run when `settle` returns, so settle and advance until its promise settles. A run waiting on a backoff or an approval's timeout finishes only as you advance.
 
 ### A crash, in a test
 
@@ -523,7 +523,8 @@ function triage(env: AgentEnv, line: string) {
 const TIMED_OUT = 'upstream payments timed out after 30000 ms';
 const INPUT = 'Checkout is returning 502s.';
 
-// Record a run. This one is scripted. On a real model, it's a run you want to keep.
+// Record a run. This one is scripted. On a real model, it's a run you want to keep. In a test,
+// record on the kit, as "Testing agents" does, so time is the kit's and not the wall clock's.
 const model = scriptedModel([
   callTool('read_log', { service: 'checkout', lines: 20 }),
   say('Payments is timing out. Roll back its last deploy.'),

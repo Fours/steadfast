@@ -62,6 +62,9 @@ export interface ShardRunsOptions {
    * Three settings go together. A tool whose `timeoutMs` is above this is cut off by every leave
    * it's running through, and `timeoutMs` here must stay well above this, since a run being handed
    * off answers nothing until it's on its next node. Raise them together.
+   *
+   * The defaults don't: this is 30,000 and a tool's `timeoutMs` 60,000, so with both left alone a
+   * leave stops a call that has run for more than 30 s. For slow tools, set this above theirs.
    */
   readonly handoffMs?: number;
 }

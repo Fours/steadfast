@@ -108,7 +108,7 @@ const MODEL_FAILED = 'The model call failed: ';
  * Replays `recording` against `agents` as they are now, with no model calls. `agents[0]` is the
  * root's agent, and the agents it delegates to are found through its delegations, as `record`
  * finds them. Each agent runs with its model replaced, on in-memory persistence and the replay's
- * virtual clock, and its tools really run, with the recorded inputs. Approvals are decided as
+ * virtual clock, not the persistence and clock it was built with, and its tools really run, with the recorded inputs. Approvals are decided as
  * recorded, after the recorded wait, and so are a person's cancellations.
  *
  * Each agent's model is never called, but its name is compared with the recorded one, since

@@ -394,7 +394,10 @@ export function WriteUp() {
               npm package try six real tasks, each checked by a test they never see, and what they
               get wrong is fixed where they went wrong <Record id="0030" />. The first round, on
               0.4.0, found that agents got the runtime’s ideas right and how to test them wrong, and
-              that one of them had found a tool that isn’t idempotent running twice.
+              that one of them had found a tool that isn’t idempotent running twice. The second, on
+              the fixes and a guide for agents, passed all 36 runs for a third less. Every agent
+              read the guide first, and recipes did better than rules: a crash recipe took round
+              one’s five broken crash tests to none.
             </p>
           </section>
 

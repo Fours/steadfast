@@ -141,7 +141,9 @@ const KEYS = new Set(['upTo']);
  * `upTo`.
  *
  * It reads what's journaled when it's called, so a run still going may have more to come. On
- * the testkit, settle or advance the kit first, and await `readRun` after.
+ * the testkit, settle or advance the kit first, and await `readRun` after. Code of yours that
+ * awaits `readRun` before it calls `startRun` or `decide` hasn't reached the run when `settle`
+ * returns: settle and advance until its promise has settled.
  * @example How a run ended
  * ```ts
  * import { readRun, type Agent } from '@kylewillett/steadfast';

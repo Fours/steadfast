@@ -1,7 +1,7 @@
 # 0030. Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong
 
-- **Status:** Proposed
-- **Date:** 2026-12-02
+- **Status:** Accepted
+- **Date:** 2026-12-04
 - **Milestone:** 6
 
 ## Context
@@ -80,14 +80,71 @@ Mistakes made in more than one run, with where the agent was and the fix for T7:
 | Copied the README's testing example's gaps: persistence on the wall clock, a kit never shut down | 4, all in task 1 | The README's "Testing agents" | Fix the example |
 | Named `replay`'s stand-in model other than the recorded one | 2, task 5's sonnet-1 (fixed after a failed try) and haiku-1 (kept, and fails the fixed check) | `AgentEnv`'s TSDoc, read as "the model doesn't matter" | A warning and an `@example` on `replay` |
 | Assumed a handful of runs lands on every node, so a leave test had nothing to test | 2, task 6's sonnet-2 and haiku-2, the biggest cost in each | `shardRuns`' TSDoc and the README's "Runs across nodes" | A warning on `shardRuns`: a run's node is its shard's owner by hash, so test a leave with about 30 runs. Telling which node holds a run needs Troupe to export it |
-| A `decide` sent to a run that's finishing is never answered | 2, task 3's sonnet-2 and sonnet-3 | `RunHandle.decide` on a finished ticket started again | Reported from two timeouts, not yet reproduced. T7 confirms it, then answers it `notWaiting` or warns on `decide` |
+| A `decide` sent to a run that's finishing is never answered | 2, task 3's sonnet-2 and sonnet-3 | `RunHandle.decide` on a finished ticket started again | Reproduced in T7: the host stopped on the run's report and dropped the decision. `decide` now answers `notWaiting` once `done` settles, with a test |
 
 Single runs worth a fix: a test that expected the last allowed response's tool calls to run (`Budget.maxSteps`), `readRun`'s `outcome` taken for an object (an `@example` on `readRun`), `RecordedRun.events` taken for `RunEvent`s, an own idempotency key that merges two refunds of the same amount (`ToolContext.idempotencyKey`), and a sub-run's id called internal though the README documents it. Four runs of task 6 worked out from the TSDoc that a tool's `timeoutMs`, `handoffMs` and `shardRuns`' `timeoutMs` have to be raised together, which a line on `handoffMs` would save.
 
 Three things round one shows beyond the table. The README is too long to read in one go: every task 1 run's `cat README.md` overflowed the tool's output, and Haiku went to the declarations instead. Agents look for a guide: 12 of 36 runs read Troupe's `llms.txt`, and Steadfast has none until T7. And a reference solution can be wrong in the same way: task 3's can't decide two pending refunds in one process, and with no `parse`, its approval check compares an amount nobody checked was a number.
 
+### Round two, on the fixes
+
+36 runs on 2026-12-04, on the same Mac, Node and Claude Code, of a tarball packed from a clean build of `0ee626f` (0.4.1 with T6's review and T7's fixes, `llms.txt` among them) with Troupe 1.5.1 from npm, whose `settle` has round one's warning. The tasks and checks were round one's, as fixed. They cost $4.78 in all ($4.06 on Sonnet, $0.72 on Haiku) and took 65 minutes. Every run ended by itself, and every agent's own tests passed. The data is in [data/0030-round-2-2026-12-04.json](data/0030-round-2-2026-12-04.json).
+
+| Task | Model | Passed | Turns | Tries | Failed tries | Corrections | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1. Support agent | Sonnet | 3 of 3 | 9 | 3 | 0 | 0 | $0.19 | 68 s |
+| | Haiku | 3 of 3 | 20 | 3 | 1 | 0 | $0.03 | 109 s |
+| 2. Recovery | Sonnet | 3 of 3 | 5 | 1 | 0 | 0 | $0.14 | 46 s |
+| | Haiku | 3 of 3 | 19 | 4 | 2 | 0 | $0.04 | 142 s |
+| 3. Approval | Sonnet | 3 of 3 | 15 | 3 | 1 | 0 | $0.37 | 128 s |
+| | Haiku | 3 of 3 | 24 | 6 | 3 | 2 | $0.04 | 204 s |
+| 4. Sub-agent | Sonnet | 3 of 3 | 7 | 1 | 0 | 0 | $0.18 | 53 s |
+| | Haiku | 3 of 3 | 14 | 3 | 1 | 0 | $0.03 | 94 s |
+| 5. Replay | Sonnet | 3 of 3 | 10 | 4 | 0 | 0 | $0.19 | 63 s |
+| | Haiku | 3 of 3 | 12 | 2 | 0 | 0 | $0.02 | 81 s |
+| 6. Cluster | Sonnet | 3 of 3 | 13 | 2 | 0 | 0 | $0.30 | 93 s |
+| | Haiku | 3 of 3 | 16 | 3 | 1 | 0 | $0.04 | 185 s |
+
+36 of 36 passed, against 34. Sonnet's median turns fell in five tasks of six, most in recovery (13 to 5) and sub-agents (13 to 7), and it had no failed try at the median in five tasks, against one. Haiku's fell in five tasks too, most in approval (34 to 24) and cluster (21 to 16). The round cost a third less. The same reviewing as round one's, one reviewer per task, each report read against the transcripts, found what's below.
+
+**Every run read `llms.txt`,** all 36, against none in round one, which had none to read, and 15 read the README, against nearly all. Most read it with `cd` into the package and a relative `cat`, which the harness didn't count, so `summarize` now does, with a test, and the data file's lists are recounted with it.
+
+Round one's mistakes, in round two:
+
+| Mistake | Round one | Round two |
+| --- | --- | --- |
+| `settle()` taken to wait for work outside the kit | 11, in five tasks | 4, all in task 3, in a new shape (below). None in tasks 1, 2, 4 and 6 |
+| A crash simulated without stopping the first process | 5 | 0: all six task 2 runs followed the recipe |
+| Read `dist/*.js` for what the TSDoc doesn't say | 21 | 7, five of them in task 3 |
+| No way to reach a run another `startRun` hosts | 6, two hit the error | Every task 3 solution keeps a map of handles, as the docs now say to; none hit the error |
+| An interface where `JsonValue` is wanted | 3 | 2, each fixed in a turn from `tsc`'s error |
+| What a budget counts | 4 | 0 |
+| The README's testing example's gaps | 4 | 2, as a kit at module level (below) |
+| `replay`'s stand-in named otherwise | 2 | 0: all six named it as recorded, and five said why |
+| A handful of runs taken to land on every node | 2 | 0: five started 30, and one started 12 and checked the node it took away held some |
+| A `decide` to a finishing run unanswered | 2 | 0 |
+
+Mistakes made in more than one run in round two, and their fixes, which are in the commit that adds this section and haven't had a round of their own:
+
+| Mistake | Runs | Where | Fix |
+| --- | --- | --- | --- |
+| Settled the kit before the test's own code had reached the run: a function that awaits `readRun` before it calls `startRun` or `decide` | 4, task 3's sonnet-3, haiku-1, haiku-2 and haiku-3 | Their own `decideRefund`, after the guide's "Neither waits for a promise your test holds", which they read as being about `done` | The guide: a pitfall, an `until` that settles and advances until a promise settles, and its approvals example written as a desk's own read-then-decide, which a test shows one `settle` doesn't finish. `readRun` and the README say it too |
+| Read compiled JS | 7: task 3's every run but haiku-3, task 1's haiku-3, task 6's sonnet-1 | `start-run.js` in four, for another way to reach a hosted run; Troupe's `kit.js`; `tool.js`, for what a thrown error becomes; a grep of `shard-runs.js` | A warning on `ToolDef.run`. None for `start-run.js`: there is no other way, which the error, `startRun` and the guide say, and a lookup is after 1.0 (the spec's question 9) |
+| Made the kit at module level: replaced in `beforeEach` and never shut down, or shared and shut after the first test | 4: task 1's sonnet-1 and sonnet-2, task 3's haiku-1, task 4's sonnet-2 | The guide's program, a script whose kit is made at the top | The guide: in a test file, make the kit in `beforeEach`, and why |
+| Recorded or replayed on the wall clock, as the README's replay example does | 3, task 5's sonnet-3, haiku-1 and haiku-3 | The README's "Evals on replay", which records on a real system with `Date.now` | The example says to record on the kit in a test, and `replay` says the agents' own persistence and clock aren't used |
+| An interface where `JsonValue` is wanted | 2, task 3's haiku-2 and haiku-3 | `tool<LookupInput, Order>`, with explicit type arguments | The guide's pitfall quotes `tsc`'s message, so the error leads to it |
+| Left `handoffMs` and a tool's `timeoutMs` at their defaults, so a leave cuts off a read of 30 to 60 s | 2, task 6's haiku-1 and haiku-3, kept | `handoffMs`' "Raise them together", read as advice for slow tools | `handoffMs` and the guide say the defaults themselves don't fit together |
+
+Single runs: an idempotency key built from the input, kept, since a call the model makes again gets a new key, which round one saw once too (`ToolContext.idempotencyKey` and the guide now say what the key does and doesn't stop); a crash test that made a new `inMemoryPersistence` inside the helper that builds agents, and resumed on an empty journal; `state.approvals` iterated as an array; `readRun` given an agent on a new persistence; and `needsApproval` on an unparsed amount. No round found a package bug beyond round one's.
+
+**What helped.** The guide most: every run read it, and what it says first shows in the solutions, such as `type` for tools' input and output, `ctx.idempotencyKey`, and the idempotent lookup beside a refund that isn't. Recipes did better than rules. The crash recipe took round one's crash mistakes to none, and `replay`'s `@example` took the stand-in's name to none. Warnings on the declaration an agent had open worked where the question was narrow: budgets, `shardRuns`' 30 runs, `delegate`, `decide`. Fixing the bug behind the unanswered `decide`, rather than warning about it, ended it.
+
+**What didn't.** A rule an agent has read isn't one it applies to code shaped otherwise. The `settle` rule held everywhere but in task 3, where the promise was the test's own function's, and the interface rule held until a run wrote explicit type arguments. Four runs read the guide and copied its script's module-level kit into a test file, so a guide's code teaches more than its prose, gaps and all, as round one's README example did. A warning that reads as advice for an unusual case, `handoffMs`', didn't stop two runs keeping defaults it rules out. And where the API has a gap, reaching a hosted run, docs only stop agents hitting it: they still go to the code for a way round.
+
 ## Consequences
 
 - Audition costs tokens on the runner's login, so it never runs in CI. A round on a release is a person's choice.
 - The tasks and checks are fixed for both rounds, so round two measures the docs, not new tasks.
+- Round two's own fixes are unmeasured. A round on 1.0, or after a change to the guide, would show whether they helped; it's a person's choice, as above.
+- The guide is now what agents read first, so its code is held to what it teaches, not only to running: a test that copies its shape should be right.
 - A check that's wrong misleads as much as a missing one, which is why each is proven against a broken solution, on `src/` in CI and on the published package by `--broken`.
