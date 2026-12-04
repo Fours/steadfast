@@ -1,13 +1,13 @@
 {
-  "steadfast": "0.4.1",
-  "troupe": "1.5.0",
+  "steadfast": "1.0.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "approval-pending",
-    "about": "Stopped while a call waited for a person to approve it.",
+    "name": "mid-tool",
+    "about": "Stopped while an idempotent tool ran.",
     "finished": false
   },
   "streams": {
-    "run-triage-approval-pending": [
+    "run-triage-mid-tool": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "0.4.1"
+          "version": "1.0.0"
         }
       },
       {
@@ -38,10 +38,10 @@
             "text": "",
             "toolCalls": [
               {
-                "id": "call_page",
-                "name": "page_oncall",
+                "id": "call_log",
+                "name": "read_log",
                 "input": {
-                  "team": "payments"
+                  "service": "checkout"
                 }
               }
             ],
@@ -56,10 +56,10 @@
                 "text": "",
                 "toolCalls": [
                   {
-                    "id": "call_page",
-                    "name": "page_oncall",
+                    "id": "call_log",
+                    "name": "read_log",
                     "input": {
-                      "team": "payments"
+                      "service": "checkout"
                     }
                   }
                 ]
@@ -67,31 +67,12 @@
             }
           }
         }
-      },
-      {
-        "seq": 3,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [
-          "steadfast.approval"
-        ],
-        "event": {
-          "type": "approvalRequested",
-          "runId": "approval-pending",
-          "step": 1,
-          "callId": "call_page",
-          "tool": "page_oncall",
-          "input": {
-            "team": "payments"
-          },
-          "requestedAt": 0
-        }
       }
     ]
   },
   "snapshots": {},
   "states": {
-    "run-triage-approval-pending": {
+    "run-triage-mid-tool": {
       "phase": "running",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
@@ -108,10 +89,10 @@
             "text": "",
             "toolCalls": [
               {
-                "id": "call_page",
-                "name": "page_oncall",
+                "id": "call_log",
+                "name": "read_log",
                 "input": {
-                  "team": "payments"
+                  "service": "checkout"
                 }
               }
             ],
@@ -126,10 +107,10 @@
                 "text": "",
                 "toolCalls": [
                   {
-                    "id": "call_page",
-                    "name": "page_oncall",
+                    "id": "call_log",
+                    "name": "read_log",
                     "input": {
-                      "team": "payments"
+                      "service": "checkout"
                     }
                   }
                 ]
@@ -150,19 +131,14 @@
       "pending": {
         "kind": "tools",
         "callIds": [
-          "call_page"
+          "call_log"
         ]
       },
       "stepResults": [],
-      "approvals": {
-        "call_page": {
-          "status": "waiting",
-          "requestedAt": 0
-        }
-      },
+      "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "0.4.1"
+      "version": "1.0.0"
     }
   }
 }

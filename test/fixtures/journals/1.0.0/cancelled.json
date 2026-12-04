@@ -1,6 +1,6 @@
 {
-  "steadfast": "0.4.1",
-  "troupe": "1.5.0",
+  "steadfast": "1.0.0",
+  "troupe": "1.5.1",
   "run": {
     "name": "cancelled",
     "about": "Cancelled while a call waited for approval.",
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "0.4.1"
+          "version": "1.0.0"
         }
       },
       {
@@ -174,7 +174,7 @@
       "unfinished": [
         "call_page"
       ],
-      "version": "0.4.1",
+      "version": "1.0.0",
       "outcome": "cancelled",
       "text": "Cancelled: The incident was resolved."
     }

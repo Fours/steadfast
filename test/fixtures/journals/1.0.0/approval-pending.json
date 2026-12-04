@@ -1,13 +1,13 @@
 {
-  "steadfast": "0.4.1",
-  "troupe": "1.5.0",
+  "steadfast": "1.0.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "budget",
-    "about": "Started with a token limit, which the first response went past.",
-    "finished": true
+    "name": "approval-pending",
+    "about": "Stopped while a call waited for a person to approve it.",
+    "finished": false
   },
   "streams": {
-    "run-triage-budget": [
+    "run-triage-approval-pending": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -21,11 +21,8 @@
           "model": "scripted",
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
-          "limits": {
-            "maxTokens": 100
-          },
           "agentHash": "7f0ee618b8da7134",
-          "version": "0.4.1"
+          "version": "1.0.0"
         }
       },
       {
@@ -41,16 +38,16 @@
             "text": "",
             "toolCalls": [
               {
-                "id": "call_log",
-                "name": "read_log",
+                "id": "call_page",
+                "name": "page_oncall",
                 "input": {
-                  "service": "checkout"
+                  "team": "payments"
                 }
               }
             ],
             "usage": {
-              "inputTokens": 90,
-              "outputTokens": 30
+              "inputTokens": 0,
+              "outputTokens": 0
             },
             "model": "scripted",
             "raw": {
@@ -59,10 +56,10 @@
                 "text": "",
                 "toolCalls": [
                   {
-                    "id": "call_log",
-                    "name": "read_log",
+                    "id": "call_page",
+                    "name": "page_oncall",
                     "input": {
-                      "service": "checkout"
+                      "team": "payments"
                     }
                   }
                 ]
@@ -76,25 +73,29 @@
         "timestamp": 0,
         "version": 1,
         "tags": [
-          "steadfast.run"
+          "steadfast.approval"
         ],
         "event": {
-          "type": "runFinished",
-          "outcome": "tokensExceeded",
-          "text": "The run used 120 tokens, reaching its budget of 100."
+          "type": "approvalRequested",
+          "runId": "approval-pending",
+          "step": 1,
+          "callId": "call_page",
+          "tool": "page_oncall",
+          "input": {
+            "team": "payments"
+          },
+          "requestedAt": 0
         }
       }
     ]
   },
   "snapshots": {},
   "states": {
-    "run-triage-budget": {
-      "phase": "finished",
+    "run-triage-approval-pending": {
+      "phase": "running",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
-      "limits": {
-        "maxTokens": 100
-      },
+      "limits": {},
       "transcript": [
         {
           "role": "user",
@@ -107,16 +108,16 @@
             "text": "",
             "toolCalls": [
               {
-                "id": "call_log",
-                "name": "read_log",
+                "id": "call_page",
+                "name": "page_oncall",
                 "input": {
-                  "service": "checkout"
+                  "team": "payments"
                 }
               }
             ],
             "usage": {
-              "inputTokens": 90,
-              "outputTokens": 30
+              "inputTokens": 0,
+              "outputTokens": 0
             },
             "model": "scripted",
             "raw": {
@@ -125,10 +126,10 @@
                 "text": "",
                 "toolCalls": [
                   {
-                    "id": "call_log",
-                    "name": "read_log",
+                    "id": "call_page",
+                    "name": "page_oncall",
                     "input": {
-                      "service": "checkout"
+                      "team": "payments"
                     }
                   }
                 ]
@@ -139,25 +140,29 @@
       ],
       "step": 1,
       "usage": {
-        "inputTokens": 90,
-        "outputTokens": 30
+        "inputTokens": 0,
+        "outputTokens": 0
       },
       "treeUsage": {
-        "inputTokens": 90,
-        "outputTokens": 30
+        "inputTokens": 0,
+        "outputTokens": 0
       },
       "pending": {
-        "kind": "none"
+        "kind": "tools",
+        "callIds": [
+          "call_page"
+        ]
       },
       "stepResults": [],
-      "approvals": {},
+      "approvals": {
+        "call_page": {
+          "status": "waiting",
+          "requestedAt": 0
+        }
+      },
       "attempts": {},
-      "unfinished": [
-        "call_log"
-      ],
-      "version": "0.4.1",
-      "outcome": "tokensExceeded",
-      "text": "The run used 120 tokens, reaching its budget of 100."
+      "unfinished": [],
+      "version": "1.0.0"
     }
   }
 }

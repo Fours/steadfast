@@ -1,6 +1,6 @@
 {
-  "steadfast": "0.4.1",
-  "troupe": "1.5.0",
+  "steadfast": "1.0.0",
+  "troupe": "1.5.1",
   "run": {
     "name": "mid-tool-not-idempotent",
     "about": "Stopped while a tool that isn't idempotent ran.",
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "0.4.1"
+          "version": "1.0.0"
         }
       },
       {
@@ -138,7 +138,7 @@
       "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "0.4.1"
+      "version": "1.0.0"
     }
   }
 }

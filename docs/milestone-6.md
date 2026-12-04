@@ -157,7 +157,7 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | T5. Splitting the complex functions | Done | ae0ef76 |
 | T6. The review, and what 1.0 promises | Done | 9c8e12a |
 | T7. The fixes, the guide for agents, and round two | Done | 0ee626f |
-| T8. 1.0.0 | In progress | |
+| T8. 1.0.0 | Done | e157d5b |
 
 ### T1. The API report
 
@@ -287,12 +287,14 @@ A replay line needed Troupe: its decoder refuses keys it doesn't know, so Steadf
 
 **Done when:**
 
-- [ ] The changelog lists every change, and every line removed or changed in an API report since 0.4.0 has a reason
-- [ ] `check:package` and the smoke test pass from a tarball on Node 22, 24 and 26
-- [ ] CI passes on the lowest Troupe in the peer range and on the locked one
-- [ ] After your approval in chat, `v1.0.0` is tagged and published with provenance, and the quick starts work from npm
-- [ ] `test/fixtures/journals/1.0.0/` is recorded from the published package, and the test folds and resumes it
-- [ ] `steadfast.kylewillett.com/llms.txt` is live, and the deployed site passes the Playwright suite
+- [x] The changelog lists every change, and every line removed or changed in an API report since 0.4.0 has a reason
+- [x] `check:package` and the smoke test pass from a tarball on Node 22, 24 and 26
+- [x] CI passes on the lowest Troupe in the peer range and on the locked one
+- [x] After your approval in chat, `v1.0.0` is tagged and published with provenance, and the quick starts work from npm
+- [x] `test/fixtures/journals/1.0.0/` is recorded from the published package, and the test folds and resumes it
+- [x] `steadfast.kylewillett.com/llms.txt` is live, and the deployed site passes the Playwright suite
+
+*Done (2026-12-04): `v1.0.0` tagged on `e157d5b` and published by the release workflow with provenance. The changelog's 1.0.0 entry gives a reason for each line changed in the API reports since 0.4.0, rebuilt from 0.4.0's tarball: none was removed or renamed. `runStarted` journals the version, so the example's recordings and the rehearsal's hashes were recorded again, with the version the only change. The tarball, and then 1.0.0 from npm, passed the smoke test on Node 22, 24 and 26. CI passed on Troupe 1.5.0, which is both the range's lowest and the locked one, and the fixtures from npm ran on 1.5.1, the range's newest, after a re-run of the Playwright job, whose first run timed out installing Chromium's packages from a slow mirror. `test/fixtures/journals/1.0.0/` was recorded from npm and replaces `unreleased/`, with the version the only change. 0.4.0's journals, recorded from npm, also folded and resumed on 1.0.0, uncommitted, since 0.x isn't promised. The site is deployed, `llms.txt` on it matches the repo's, and all 38 Playwright tests passed against it.*
 
 ## Stretch goals
 
@@ -304,15 +306,15 @@ Only after T8, and only if the milestone is otherwise done.
 
 ## Definition of done
 
-- [ ] T1 to T8 are complete.
-- [ ] `npm run lint`, `typecheck`, `test`, `coverage`, `build` and `check:package` all pass, locally and in CI, and so do the Playwright job, `example:eval`, `test:cluster` and `cluster:smoke`.
-- [ ] Line coverage is at least 90% for `src/`.
-- [ ] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
-- [ ] `src/` builds with no Node types and imports no Node built-ins.
-- [ ] No test calls a real model.
-- [ ] The API reports, 1.0.0's journals, the mutation scores and both Audition rounds are in the repo.
-- [ ] `@kylewillett/steadfast` 1.0.0 is on npm with provenance, and `llms.txt` is live on the site.
-- [ ] Records 0026 to 0030 are Accepted, each with its evidence.
+- [x] T1 to T8 are complete.
+- [x] `npm run lint`, `typecheck`, `test`, `coverage`, `build` and `check:package` all pass, locally and in CI, and so do the Playwright job, `example:eval`, `test:cluster` and `cluster:smoke`.
+- [x] Line coverage is at least 90% for `src/`.
+- [x] There are no runtime dependencies besides the Troupe peer, and both adapters' SDKs are optional peers.
+- [x] `src/` builds with no Node types and imports no Node built-ins.
+- [x] No test calls a real model.
+- [x] The API reports, 1.0.0's journals, the mutation scores and both Audition rounds are in the repo.
+- [x] `@kylewillett/steadfast` 1.0.0 is on npm with provenance, and `llms.txt` is live on the site.
+- [x] Records 0026 to 0030 are Accepted, each with its evidence.
 
 ## Decision records
 

@@ -1,13 +1,13 @@
 {
-  "steadfast": "0.4.1",
-  "troupe": "1.5.0",
+  "steadfast": "1.0.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "mid-model",
-    "about": "Stopped while the model was asked for step 2, after a tool call.",
-    "finished": false
+    "name": "budget",
+    "about": "Started with a token limit, which the first response went past.",
+    "finished": true
   },
   "streams": {
-    "run-triage-mid-model": [
+    "run-triage-budget": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -21,8 +21,11 @@
           "model": "scripted",
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
+          "limits": {
+            "maxTokens": 100
+          },
           "agentHash": "7f0ee618b8da7134",
-          "version": "0.4.1"
+          "version": "1.0.0"
         }
       },
       {
@@ -46,8 +49,8 @@
               }
             ],
             "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
+              "inputTokens": 90,
+              "outputTokens": 30
             },
             "model": "scripted",
             "raw": {
@@ -72,31 +75,26 @@
         "seq": 3,
         "timestamp": 0,
         "version": 1,
-        "tags": [],
+        "tags": [
+          "steadfast.run"
+        ],
         "event": {
-          "type": "toolFinished",
-          "step": 1,
-          "callId": "call_log",
-          "result": {
-            "ok": true,
-            "output": {
-              "tool": "read_log",
-              "input": {
-                "service": "checkout"
-              }
-            }
-          }
+          "type": "runFinished",
+          "outcome": "tokensExceeded",
+          "text": "The run used 120 tokens, reaching its budget of 100."
         }
       }
     ]
   },
   "snapshots": {},
   "states": {
-    "run-triage-mid-model": {
-      "phase": "running",
+    "run-triage-budget": {
+      "phase": "finished",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
-      "limits": {},
+      "limits": {
+        "maxTokens": 100
+      },
       "transcript": [
         {
           "role": "user",
@@ -117,8 +115,8 @@
               }
             ],
             "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
+              "inputTokens": 90,
+              "outputTokens": 30
             },
             "model": "scripted",
             "raw": {
@@ -137,42 +135,29 @@
               }
             }
           }
-        },
-        {
-          "role": "toolResults",
-          "results": [
-            {
-              "callId": "call_log",
-              "result": {
-                "ok": true,
-                "output": {
-                  "tool": "read_log",
-                  "input": {
-                    "service": "checkout"
-                  }
-                }
-              }
-            }
-          ]
         }
       ],
       "step": 1,
       "usage": {
-        "inputTokens": 0,
-        "outputTokens": 0
+        "inputTokens": 90,
+        "outputTokens": 30
       },
       "treeUsage": {
-        "inputTokens": 0,
-        "outputTokens": 0
+        "inputTokens": 90,
+        "outputTokens": 30
       },
       "pending": {
-        "kind": "model"
+        "kind": "none"
       },
       "stepResults": [],
       "approvals": {},
       "attempts": {},
-      "unfinished": [],
-      "version": "0.4.1"
+      "unfinished": [
+        "call_log"
+      ],
+      "version": "1.0.0",
+      "outcome": "tokensExceeded",
+      "text": "The run used 120 tokens, reaching its budget of 100."
     }
   }
 }

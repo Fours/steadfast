@@ -1,6 +1,6 @@
 {
-  "steadfast": "0.4.1",
-  "troupe": "1.5.0",
+  "steadfast": "1.0.0",
+  "troupe": "1.5.1",
   "run": {
     "name": "failed-attempts",
     "about": "A failed model attempt and a failed tool attempt, each retried, then an answer.",
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "0.4.1"
+          "version": "1.0.0"
         }
       },
       {
@@ -268,7 +268,7 @@
         "1:tool:call_log": 1
       },
       "unfinished": [],
-      "version": "0.4.1",
+      "version": "1.0.0",
       "outcome": "completed",
       "text": "A bad deploy of checkout."
     }
