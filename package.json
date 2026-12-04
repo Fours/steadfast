@@ -31,6 +31,7 @@
   },
   "files": [
     "dist",
+    "llms.txt",
     "CHANGELOG.md"
   ],
   "main": "./dist/index.js",

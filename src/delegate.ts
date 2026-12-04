@@ -39,6 +39,19 @@ const INPUT = {
  * call's `task` as its input, under limits handed down from the run, and the sub-run's report is
  * the call's result. A sub-run that's interrupted resumes from its journal: it's never retried or
  * reported as interrupted.
+ *
+ * What the sub-run is given, and what the parent hears:
+ * - Its input is the `task` string alone. It sees nothing of the parent's transcript, so the
+ *   tool's description should ask the model to put everything the sub-agent needs in it.
+ * - Its budget is its own agent's, inside what's left of the parent's: the earlier deadline, the
+ *   tokens the parent's tree has left, and one level less of `maxDepth`. Its `maxSteps` is its
+ *   own, so a sub-agent's model calls don't count against the parent's.
+ * - Its id is `<parent's runId>/<step>.<n>`, `n` from 0 by the call's place in the response,
+ *   such as `incident-4211/2.0`. `decide`, `cancel` and `readRun` take it, so a person can
+ *   decide a sub-run's call or read it back through the root.
+ * - The parent's model hears its report as the call's result: its text, when it completed, and
+ *   otherwise an error, `The sub-agent stopped: <outcome>. <text>`. A cancel of the parent
+ *   cancels it, and its journal ends `cancelled` too (decision 0008).
  * @throws TypeError for an `agent` not made by `agent()`, or a missing, invalid or unknown option.
  * @throws RangeError if `approvalTimeoutMs` isn't a positive integer.
  */

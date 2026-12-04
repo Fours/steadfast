@@ -44,6 +44,22 @@ function stepIds(response: ModelResponse, step: number): ModelResponse {
  * virtual time. A call past the end throws a `ModelError` that isn't retryable, so a run
  * that calls the model more than expected ends `failed` and its test notices. A tool call whose
  * id a script left to its default is given the run's step, as `<name>_<step>_<n>`.
+ *
+ * An entry can be a function, and one that never resolves is a call that never answers: a run
+ * held mid-step, for a test that stops it there. Entries are used in the order of calls, not
+ * steps, so a model made for after a restart starts at the step the run resumes at.
+ * @example A run stopped mid-step, and resumed with a new model
+ * ```ts
+ * import { callTool, say, scriptedModel } from '@kylewillett/steadfast/testkit';
+ *
+ * // Step 1 asks for a tool, and step 2's call never answers.
+ * const before = scriptedModel([
+ *   callTool('refund', { orderId: 'o-1' }),
+ *   () => new Promise<never>(() => undefined),
+ * ]);
+ * // After the restart, the run resumes at step 2, which this model answers.
+ * const after = scriptedModel([say('Refunded order o-1.')]);
+ * ```
  */
 export function scriptedModel(
   script: readonly ScriptEntry[],

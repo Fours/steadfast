@@ -30,7 +30,8 @@ export type Scores = Readonly<Record<string, number | boolean>>;
 export interface AgentEnv {
   /**
    * The model for the agent of this name. A replay replaces it, so offline it's a stand-in that
-   * refuses to be called, named as the recording's agent's model was.
+   * refuses to be called, named as the recording's agent's model was. Use it as given: a model of
+   * your own with another name is a change of model, and the replay leaves at step 1.
    */
   readonly model: (agent: string) => Model;
   /** Where the case's runs keep their journals. */

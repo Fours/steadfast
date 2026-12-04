@@ -58,6 +58,10 @@ export interface ShardRunsOptions {
    * model and tool calls in flight to finish before it moves, in ms. It starts nothing new
    * meanwhile. Calls still going then are stopped, and the next node treats them as it treats
    * calls a kill cut off (decision 0022). Default 30,000.
+   *
+   * Three settings go together. A tool whose `timeoutMs` is above this is cut off by every leave
+   * it's running through, and `timeoutMs` here must stay well above this, since a run being handed
+   * off answers nothing until it's on its next node. Raise them together.
    */
   readonly handoffMs?: number;
 }
@@ -248,6 +252,10 @@ function checkOptions(options: unknown, agent: Agent): string {
  * run's whole tree lives on one node and moves with it (decision 0020). When its shard moves, by
  * a graceful leave or a rebalance, a run starts nothing new, lets the calls in flight in its tree
  * finish, for `handoffMs` at most, and then moves (decision 0022).
+ *
+ * A run's node is its shard's owner, chosen by hashing the run's id, not the node it was started
+ * on, so a handful of runs can all land on one node. A test of a node leaving needs runs on that
+ * node: start about 30, so that each of three nodes holds some, or check which node holds each.
  *
  * @throws TypeError for a cluster without sharding, something that isn't an agent, an unknown
  * option, a `type` that isn't an actor name, or a `host` that isn't a boolean.

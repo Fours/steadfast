@@ -12,6 +12,14 @@ The review before 1.0 ([0028](https://github.com/Fours/steadfast/blob/main/docs/
 - **A replay line carries Steadfast's version** beside Troupe's, through Troupe 1.5.0's scenario version, so one from another version that doesn't reproduce names both. Lines from before carry none, and still run. **Troupe** `^1.5.0` is the peer range.
 - TSDoc that dated journals "before milestone 4" says "before 0.2.0", and `RunMsg`'s names every message for callers.
 
+What Audition's round one found agents getting wrong ([0030](https://github.com/Fours/steadfast/blob/main/docs/decisions/0030-audition.md)), fixed where each agent was when it went wrong:
+
+- **`llms.txt`, a guide for coding agents,** at the package's root and at [steadfast.kylewillett.com/llms.txt](https://steadfast.kylewillett.com/llms.txt): the model in seven rules, the entry points, testing on virtual time, a crash in a test, approvals after a restart, sub-agents, replay, the cluster and the pitfalls. Its code is one program, which the tests typecheck and run. The README's first lines point to it.
+- **Fixed: a decision sent to a run as it finished was never answered.** `RunHandle.decide` on a run that finished while the decision was on its way, or on a finished run `startRun` had just started again, was dropped with the host, and its ask timed out after 5 s. It resolves `notWaiting` once `done` has settled, as its TSDoc said.
+- `startRun`'s error for a run it's already hosting says to use the first handle, kept by run id.
+- Warnings in the TSDoc where agents read `dist/*.js` or went wrong: what `delegate`'s sub-run is given and what the parent hears, what a tool that isn't idempotent returns after a crash, what `Budget.maxSteps` counts and that the last step's tools don't run, that `ToolDef`'s types must be `type`s rather than interfaces, `ToolContext.idempotencyKey` over a key of your own, how `replay`'s stand-in model must be named, that a changed budget needs no `assume`, that `RecordedRun.events` wrap their `RunEvent`s, that a run's node is chosen by hash, and which timeouts go with `handoffMs`. `scriptedModel`, `replay` and `readRun` have examples, which the tests typecheck.
+- The README's "Testing agents" puts the journal on the kit's clock, shuts the kit down, says what `settle` and `advance` don't wait for, and has a crash in a test.
+
 ## 0.4.1 (2026-12-03)
 
 A fix for a tool that isn't idempotent running twice, which every release from 0.1.0 to 0.4.0 has. Upgrade if an agent has a tool that isn't idempotent and a model that asks for several calls at once. It also carries the first of milestone 6, which adds to journals and to `RunState` and removes nothing: a 0.4.0 still folds what 0.4.1 writes, and the API report for each entry point is in [docs/api](https://github.com/Fours/steadfast/tree/main/docs/api).

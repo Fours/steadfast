@@ -2,10 +2,10 @@
 // src/ through tsconfig.json's paths, so the README can't drift from the API. A block may use the
 // few helpers the prelude declares, which stand for the reader's own code.
 
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -93,5 +93,56 @@ describe('the README', () => {
       ],
     ]);
     expect(format(compile(sources)).join('\n')).toContain('upto');
+  }, 30_000);
+});
+
+// Milestone 6, T7: llms.txt, the guide for agents (decision 0030), as written. Its ts blocks, in
+// order, are one program, which typechecks against the package's names and runs on src/, with
+// assertions of its own.
+describe('llms.txt', () => {
+  const text = readFileSync(join(ROOT, 'llms.txt'), 'utf8');
+  const code = [...text.matchAll(/^```ts\n([\s\S]*?)^```$/gm)].map((m) => m[1] ?? '').join('\n');
+  const ENTRIES: Readonly<Record<string, string>> = {
+    '@kylewillett/steadfast': 'src/index.ts',
+    '@kylewillett/steadfast/testkit': 'src/testkit/index.ts',
+    '@kylewillett/steadfast/evals': 'src/evals/index.ts',
+    '@kylewillett/steadfast/cluster': 'src/cluster/index.ts',
+  };
+  const onSource = code.replace(
+    /from '(@kylewillett\/steadfast[^']*)'/g,
+    (_whole, name: string) => {
+      const path = ENTRIES[name];
+      if (path === undefined) throw new Error(`llms.txt imports ${name}, which has no source here`);
+      return `from '${join(ROOT, path)}'`;
+    },
+  );
+  // Inside node_modules, so Troupe resolves as it would in a user's project, and ignored by git.
+  const dir = join(ROOT, 'node_modules', '.cache', 'steadfast-llms');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'llms.ts');
+  writeFileSync(file, `${onSource}\nexport {};\n`);
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  // An agent's tools cut a long read to a preview (0030: every round one run's `cat README.md`
+  // overflowed), so the guide stays well under the 30,000 characters Claude Code shows whole.
+  it('is short enough to read in one go, and names README sections that exist', () => {
+    expect(text.length).toBeLessThan(25_000);
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+    for (const heading of ['Approvals', 'Evals on replay', 'Runs across nodes', 'Testing agents']) {
+      expect(text).toContain(`"${heading}"`);
+      expect(readme).toContain(`\n## ${heading}\n`);
+    }
+  });
+
+  it('typechecks, with the editor config’s strict options', () => {
+    const sources = new Map([[join(ROOT, 'llms-guide.ts'), `${code}\nexport {};\n`]]);
+    expect(format(compile(sources))).toEqual([]);
+  }, 30_000);
+
+  it('runs, and its assertions hold', async () => {
+    await expect(import(file)).resolves.toBeDefined();
   }, 30_000);
 });

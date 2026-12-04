@@ -155,8 +155,8 @@ Do these in order, except T3, which can run any time after T1, since it runs on 
 | T3. Audition, round one | Done | 912ae9d |
 | T4. Mutation testing | Done | 6e8604e |
 | T5. Splitting the complex functions | Done | ae0ef76 |
-| T6. The review, and what 1.0 promises | Done | |
-| T7. The fixes, the guide for agents, and round two | Not started | |
+| T6. The review, and what 1.0 promises | Done | 9c8e12a |
+| T7. The fixes, the guide for agents, and round two | In progress | |
 | T8. 1.0.0 | Not started | |
 
 ### T1. The API report
@@ -377,3 +377,5 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
    *Answer (T6, 2026-12-03): (a) in T7, and (c) after 1.0 if anyone needs it, since a lookup is additive. Not (b): returning the first handle would ignore the second call's `input` and `onProgress` without a word ([0028](decisions/0028-what-1-0-promises.md)).*
 
 10. **Troupe, from Audition** (round one). Two fixes belong in Troupe: a warning on `TestKit.settle` and `SettleTimeoutError` that a promise awaited outside a handler neither blocks nor is moved by `settle`, and a public way to tell which node owns an entity, which Steadfast would expose for a run. Recommendation: raise both with Troupe in T7, alongside Steadfast's own fixes.
+
+   *Answer (T7, 2026-12-03): the warning is in Troupe 1.5.1, a release of docs only, on `TestKit.settle` and `SettleTimeoutError` and in its `llms.txt`, so round two's agents read it. The owner of an entity is a feature, so it's in Troupe's roadmap under "Later ideas" ([d349206](https://github.com/Fours/troupe/commit/d349206)), and `shardRuns`' TSDoc says to start about 30 runs until then.*

@@ -16,6 +16,10 @@ export interface ToolContext {
   /**
    * `<runId>:<step>:<callId>`: the same on every attempt of this call, across restarts. Pass it to
    * APIs that dedupe, so a retried call doesn't act twice.
+   *
+   * Use this key rather than one built from the input: two calls with the same input, such as two
+   * refunds of the same amount on one order, are two calls, and a key from the input would merge
+   * them.
    */
   readonly idempotencyKey: string;
   /** Aborted on timeout, on cancel, and when the run stops. */
@@ -28,6 +32,10 @@ export interface ToolContext {
  * `I` is the input `run` gets. With `parse`, it's the schema's output, and the model's input is
  * checked before `run` sees it. Without `parse`, it's whatever `run` is annotated with, and it's
  * unchecked: the model's input arrives as it came.
+ *
+ * `I` and `O` must be `JsonValue`s, since they're journaled. TypeScript doesn't count an
+ * `interface` as one, as it could gain a member that isn't JSON: declare your input and output
+ * with `type`, or return a copy, `{ ...order }`.
  */
 export interface ToolDef<I extends JsonValue = JsonValue, O extends JsonValue = JsonValue> {
   /** Unique within an agent. Matches `^[a-zA-Z0-9_-]{1,64}$`. */
@@ -41,6 +49,12 @@ export interface ToolDef<I extends JsonValue = JsonValue, O extends JsonValue = 
   /**
    * Safe to run twice with the same input. Default false. An idempotent tool is retried after a
    * failure, a timeout or a crash. One that isn't runs at most once (decision 0003).
+   *
+   * A call of a tool that isn't idempotent is never run again once it may have started. After a
+   * crash, every call of its step that has no result is given an error, "The tool was interrupted
+   * and may or may not have run. Check before trying again.", since the journal can't tell
+   * whether it started. After a timeout, the error names the timeout instead. Either way the model
+   * decides what to do next, such as checking with a tool that is idempotent.
    */
   readonly idempotent?: boolean;
   /**

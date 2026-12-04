@@ -60,3 +60,14 @@ for (const { path, url } of PAGES) {
     if (!LOCAL) expect(code).toContain('phc_');
   });
 }
+
+// The guide for agents (milestone 6, T7), at the site's root as the llms.txt convention has it,
+// and the same file the package ships.
+test('serves llms.txt at its root, as the repo has it', async ({ request }) => {
+  const response = await request.get('/llms.txt');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toMatch(/^text\/plain/);
+  const text = await response.text();
+  expect(text.startsWith('# Steadfast\n')).toBe(true);
+  expect(text).toContain('## The model, in seven rules');
+});

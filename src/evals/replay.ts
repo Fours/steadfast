@@ -41,6 +41,10 @@ export interface ReplayOptions {
    * Parts of a request that may differ from the recorded one, as if the model would answer the
    * same: what a change to a tool's body or a budget wants checked, when a description changed
    * too. Default: none, so any difference stops the replay (decision 0016).
+   *
+   * A budget isn't part of a request, so a changed budget needs no assumption. The replay goes
+   * on, and leaves with a `budget` divergence only at the step where the run now stops on its
+   * budget and the recording didn't.
    */
   readonly assume?: readonly ReplayAssumption[];
 }
@@ -106,6 +110,26 @@ const MODEL_FAILED = 'The model call failed: ';
  * finds them. Each agent runs with its model replaced, on in-memory persistence and the replay's
  * virtual clock, and its tools really run, with the recorded inputs. Approvals are decided as
  * recorded, after the recorded wait, and so are a person's cancellations.
+ *
+ * Each agent's model is never called, but its name is compared with the recorded one, since
+ * another model would answer differently: a model named otherwise leaves the replay at step 1,
+ * unless `assume` has `'model'`. A `scriptedModel([], { name })` with the recorded name, from
+ * `recording.agents`, is a stand-in that's never asked.
+ * @example Replaying against a changed system prompt
+ * ```ts
+ * import type { Agent, Model } from '@kylewillett/steadfast';
+ * import { replay, type Recording } from '@kylewillett/steadfast/evals';
+ * import { scriptedModel } from '@kylewillett/steadfast/testkit';
+ * declare const recording: Recording;
+ * // Your agent, built as it is now, with its new system prompt, on the model given.
+ * declare function triageOn(model: Model): Agent;
+ *
+ * const recorded = recording.agents.find((a) => a.name === 'triage')?.model ?? 'scripted';
+ * const result = await replay(recording, [triageOn(scriptedModel([], { name: recorded }))]);
+ * if (result.kind === 'diverged') {
+ *   console.log(`${result.runId} left at step ${String(result.step)}: ${result.reason.message}`);
+ * }
+ * ```
  * @throws TypeError at once for a malformed recording, one whose root hasn't finished, agents
  *   whose root isn't the recording's, or bad options.
  * @returns A promise of where the replay went: to the recording's end, or off it.

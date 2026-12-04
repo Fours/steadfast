@@ -207,6 +207,39 @@ describe('startRun', () => {
     expect(await run.decide(decision)).toEqual<DecideReply>({ ok: false, reason: 'notWaiting' });
   });
 
+  // Milestone 6, T7, from Audition's round one (0030): the host stops once the run has finished,
+  // and a decision still in its mailbox, or the run's, was dropped, so the caller's ask only
+  // timed out, 5 s later.
+  it('answers a decision sent to a finished run started again, with no time passing', async () => {
+    const kit = newKit();
+    const persistence = inMemoryPersistence({ clock: () => kit.scheduler.now() });
+    const triage = makeAgent(
+      kit,
+      persistence,
+      scriptedModel([callTool('page_oncall', {}, { id: 'toolu_p' }), say('Paged.')]),
+      [pageTool().tool],
+    );
+    const decision: Decision = { runId: RUN_ID, callId: 'toolu_p', approved: true, by: 'kyle' };
+    const run = startRun(kit.system, triage, RUN_ID, { input: INPUT });
+    await kit.settle();
+    const first = run.decide(decision);
+    const second = run.decide(decision);
+    await kit.settle();
+    expect(await first).toEqual<DecideReply>({ ok: true });
+    expect(await second).toEqual<DecideReply>({ ok: false, reason: 'notWaiting' });
+    await run.done;
+
+    // Started again, it reports at once, and a decision sent straight away is answered too.
+    const again = startRun(kit.system, triage, RUN_ID, { input: INPUT });
+    const toAgain = again.decide(decision);
+    const answered = settledYet(toAgain);
+    await kit.settle();
+    expect(await again.done).toMatchObject({ outcome: 'completed' });
+    await Promise.resolve();
+    expect(answered()).toBe(true);
+    expect(await toAgain).toEqual<DecideReply>({ ok: false, reason: 'notWaiting' });
+  });
+
   it('refuses to host a run twice in one system, and hosts it again once it is done', async () => {
     const kit = newKit();
     const persistence = inMemoryPersistence({ clock: () => kit.scheduler.now() });
@@ -214,7 +247,8 @@ describe('startRun', () => {
     const triage = makeAgent(kit, persistence, model);
     const first = startRun(kit.system, triage, RUN_ID, { input: INPUT });
     expect(() => startRun(kit.system, triage, RUN_ID, { input: INPUT })).toThrow(
-      `startRun: run-triage-${RUN_ID} is already running in system "${kit.system.name}"`,
+      `startRun: run-triage-${RUN_ID} is already running in system "${kit.system.name}". Use the ` +
+        'handle the first startRun returned, kept by run id, to decide, cancel or await it.',
     );
     // Another run of the same agent, and the same run in another system, are separate.
     const other = startRun(kit.system, triage, 'incident-4212', { input: INPUT });

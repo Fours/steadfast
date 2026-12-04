@@ -1,8 +1,28 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+// The guide for agents, from the repo's root, where the package ships it too, served at the site's
+// root as llms.txt's convention has it (milestone 6, T7): in the build, and on the dev server.
+function llmsTxt(): Plugin {
+  const source = here('../llms.txt');
+  return {
+    name: 'llms-txt',
+    configureServer(server) {
+      server.middlewares.use('/llms.txt', (_req, res) => {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.end(readFileSync(source, 'utf8'));
+      });
+    },
+    generateBundle() {
+      this.addWatchFile(source);
+      this.emitFile({ type: 'asset', fileName: 'llms.txt', source: readFileSync(source, 'utf8') });
+    },
+  };
+}
 
 // Four pages: the demo, the evals at evals/, the cluster at cluster/, and the write-up at
 // how-it-works/, which loads none of the demo.
@@ -14,7 +34,7 @@ export default defineConfig({
   root: here('.'),
   // The logo, favicon and touch icon, served as they are at the site's root.
   publicDir: here('../brand'),
-  plugins: [react()],
+  plugins: [react(), llmsTxt()],
   resolve: {
     alias: [
       { find: '@kylewillett/steadfast/testkit', replacement: here('../src/testkit/index.ts') },

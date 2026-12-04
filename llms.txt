@@ -1,0 +1,261 @@
+# Steadfast
+
+> Durable AI agents for TypeScript: `@kylewillett/steadfast` on npm, built on Troupe actors (`@kylewillett/troupe`, its peer). A run is an event-sourced actor with a journal, and every model call and tool call is a supervised child of it, so a crash, a deploy or a rate limit loses nothing: the run resumes from its journal at the step it was on. ESM only, Node 22.18 or later. This file is for coding agents: read it before you write code with Steadfast. The README beside it, `node_modules/@kylewillett/steadfast/README.md`, has the rest, and each declaration's TSDoc in `dist/**/*.d.ts` has its details, warnings and examples. There's no need to read `dist/**/*.js`.
+
+## The model, in seven rules
+
+1. **An agent is a definition; a run is an actor.** `agent({ name, model, system, tools, budget, persistence, clock })` checks its options at once. `startRun(system, agent, runId, { input })` hosts run `runId` and returns a handle: `done` (a promise of the report), `cancel(reason)` and `decide(decision)`. `agent.run(runId, options)` gives the actor definition instead, to spawn yourself.
+2. **The journal is the run.** Every model response and tool result is an event before the run acts on it. Start the same `runId` again, in a new process, and the run recovers from its journal and carries on: a finished run reports again at once, with no model call.
+3. **Steps run in supervised children.** A tool with `idempotent: true` is retried after a failure, a timeout or a crash. One without (the default) runs at most once: after a crash, a call of its that has no result is given an error saying it may or may not have run, and the model decides what to do. Pass `ctx.idempotencyKey` to APIs that dedupe.
+4. **An approval is a wait in the journal.** `needsApproval` on a tool makes each call wait for `decide({ runId, callId, approved, by, note? })`. The request and the decision are events, so a restart loses neither, and a decision for a call that isn't waiting replies `notWaiting`.
+5. **Budgets end runs, not processes.** `budget: { maxSteps, maxTokens, deadlineMs, maxAttemptsPerStep, maxDepth }`. A run that reaches one ends with an outcome that says so, such as `stepsExceeded`. `maxSteps` counts model calls, and the response to the last one ends the run unless it's a final answer: tools it asks for don't run.
+6. **A run's outcome is a string**: `completed`, `failed`, `cancelled`, `stepsExceeded`, `tokensExceeded`, `deadlineExceeded` and the others `Outcome` lists. It's closed: 1.x never adds one. Other unions, such as `RunEvent` and `RunProgress`, are open, so a `switch` over one needs a `default`.
+7. **Time is injected.** Give `agent` a `clock` and Troupe's persistence a `clock`. On the testkit both are the kit's scheduler, so backoffs, timeouts and deadlines happen on virtual time, and a test is instant and the same every run.
+
+## Entry points
+
+- `@kylewillett/steadfast`: `agent`, `tool`, `delegate`, `startRun`, `readRun`, `foldRun`, `RetryableToolError`, `ModelError`, `APPROVAL_TAG`, `RUN_TAG`, and the types `Agent`, `Tool`, `ToolDef`, `ToolContext`, `Budget`, `Model`, `RunHandle`, `RunReport`, `RunEvent`, `RunProgress`, `RunState`, `Decision`, `DecideReply`, `JsonValue`.
+- `@kylewillett/steadfast/testkit`: `scriptedModel`, `callTool`, `callTools`, `say`, `pause`, `faultyModel`, and the faults `rateLimited`, `overloaded`, `timedOut`, `badRequest`.
+- `@kylewillett/steadfast/anthropic` and `/openai`: `anthropicModel({ client })` and `openaiModel({ client })`, over the provider's own SDK, which you install.
+- `@kylewillett/steadfast/evals`: `record`, `replay`, `rehearseRun`, `evaluate`, `report`, `compare`, and `INVARIANTS`.
+- `@kylewillett/steadfast/cluster`: `shardRuns(cluster, agent, options)`, runs as sharded entities on a Troupe cluster.
+- From Troupe: `createTestKit` from `@kylewillett/troupe/testkit`, `inMemoryPersistence` from `@kylewillett/troupe/persistence`, `createActorSystem` from `@kylewillett/troupe`.
+
+## Tools and a run, on the testkit
+
+Declare a tool's input and output with `type`, not `interface`: they must be `JsonValue`s, since they're journaled, and TypeScript doesn't count an interface as one. The code in this file is one program, and runs as it is.
+
+```ts
+import assert from 'node:assert/strict';
+import { inMemoryPersistence } from '@kylewillett/troupe/persistence';
+import { createTestKit } from '@kylewillett/troupe/testkit';
+import { agent, readRun, startRun, tool, type Model } from '@kylewillett/steadfast';
+import { callTool, say, scriptedModel } from '@kylewillett/steadfast/testkit';
+
+type Order = { id: string; amount: number; refunded: boolean };
+const orders: Record<string, Order> = {
+  'o-1': { id: 'o-1', amount: 40, refunded: false },
+  'o-2': { id: 'o-2', amount: 25, refunded: false },
+  'o-3': { id: 'o-3', amount: 180, refunded: false },
+};
+let refunds = 0;
+let hang = false; // for the crash below
+
+const lookUp = tool({
+  name: 'look_up_order',
+  description: 'Reads an order.',
+  input: { type: 'object', properties: { orderId: { type: 'string' } }, required: ['orderId'] },
+  idempotent: true, // it changes nothing, so it's safe to run again
+  run: async ({ orderId }: { orderId: string }) => {
+    const order = orders[orderId];
+    if (order === undefined) throw new Error(`No order ${orderId}`);
+    return order;
+  },
+});
+
+const refundTool = (needsApproval: boolean) =>
+  tool({
+    name: 'refund',
+    description: 'Refunds an order in full.',
+    input: { type: 'object', properties: { orderId: { type: 'string' } }, required: ['orderId'] },
+    needsApproval,
+    // Not idempotent, the default: it runs at most once, whatever fails or is killed.
+    run: async ({ orderId }: { orderId: string }, { idempotencyKey }) => {
+      refunds += 1;
+      if (hang) return new Promise<{ refunded: boolean; key: string }>(() => undefined);
+      const order = orders[orderId];
+      if (order !== undefined) order.refunded = true;
+      return { refunded: true, key: idempotencyKey };
+    },
+  });
+
+// A kit per process. The journal outlives it, so its clock follows whichever kit is current.
+let kit = createTestKit();
+const persistence = inMemoryPersistence({ clock: () => kit.scheduler.now() });
+const clock = () => kit.scheduler.now();
+
+// A function of the model, so a restart can build the agent again with a new one.
+const support = (model: Model) =>
+  agent({
+    name: 'support',
+    model,
+    system: 'You help customers with their orders.',
+    tools: [lookUp, refundTool(false)],
+    persistence,
+    clock,
+  });
+
+const first = startRun(kit.system, support(scriptedModel([
+  callTool('look_up_order', { orderId: 'o-1' }),
+  callTool('refund', { orderId: 'o-1' }),
+  say('Refunded order o-1.'),
+])), 'ticket-1', { input: 'Please refund order o-1.' });
+await kit.settle(); // nothing here waits on time, so the whole run happens now
+const report = await first.done;
+assert.equal(report.outcome, 'completed');
+assert.equal(refunds, 1);
+
+// Read a run back from its journal, with no model calls: finished, running or crashed.
+const { state, events } = await readRun(support(scriptedModel([])), 'ticket-1');
+assert.equal(state.phase === 'finished' && state.outcome, 'completed');
+assert.equal(events.filter((e) => e.event.type === 'toolFinished').length, 2);
+```
+
+## The testkit
+
+`kit.settle()` runs the kit's actors until they're idle, with no time passing. `kit.advance(ms)` moves virtual time, firing backoffs, timeouts, deadlines and approval timeouts as they fall due. Time never moves by itself on the kit.
+
+- **Neither waits for a promise your test holds**, such as `done`, a `decide` or a `readRun`. Settle or advance first, then await it. Awaiting `done` while the run waits on a backoff never returns: advance until it has settled.
+- A kit per test, and `await kit.shutdown()` after it. Give the agent and the persistence the kit's clock.
+- `scriptedModel(script)` answers each call with the next entry: a response from `callTool`, `callTools` or `say`, or a function of the request. A call past the end fails the run, so a test notices. `model.requests` has what each call was asked. Entries go by call, not by step: a model made after a restart answers the step the run resumed at.
+- An entry that never resolves, `() => new Promise<never>(() => undefined)`, holds a run mid-step.
+- `faultyModel(inner, { step, fail })` fails a step's first attempts, so a test sees the retries.
+- The README's "Testing agents" section has the same, with a crash and a probe for the report.
+
+```ts
+import { faultyModel, rateLimited } from '@kylewillett/steadfast/testkit';
+
+const flaky = faultyModel(scriptedModel([say('Order o-1 was refunded.')]), {
+  step: 1,
+  fail: [rateLimited({ retryAfterMs: 2_000 })],
+});
+let answered = false;
+const asked = startRun(kit.system, support(flaky), 'ticket-2', { input: 'Was o-1 refunded?' });
+void asked.done.then(() => (answered = true));
+await kit.settle();
+assert.equal(answered, false); // waiting out the 429's backoff, which only advance moves
+await kit.advance(5_000);
+assert.equal((await asked.done).outcome, 'completed');
+```
+
+## A crash, in a test
+
+A crash is the kit shut down while a call is in flight, then a new kit, with new agents and new models, on the same persistence. Don't share the first process's model or kit with the second, and don't start the second while the first still runs: one journal has one writer.
+
+```ts
+hang = true;
+const before = startRun(kit.system, support(scriptedModel([
+  callTool('refund', { orderId: 'o-2' }),
+])), 'ticket-3', { input: 'Refund o-2.' });
+await kit.settle();
+assert.equal(refunds, 2); // the refund started, and is still going
+await kit.shutdown(); // the crash: every actor stops, and the journal stays
+await assert.rejects(before.done); // it stopped before it finished
+
+hang = false;
+kit = createTestKit(); // the next process
+const after = scriptedModel([say('The refund may have gone through, so I checked: it did.')]);
+const resumed = startRun(kit.system, support(after), 'ticket-3', { input: 'Refund o-2.' });
+await kit.settle();
+assert.equal((await resumed.done).outcome, 'completed');
+assert.equal(refunds, 2); // never run again
+assert.match(JSON.stringify(after.requests[0]?.transcript.at(-1)), /may or may not have run/);
+```
+
+## Approvals
+
+A decision goes to a hosted run through the handle of the `startRun` that hosts it, and only one `startRun` hosts a run at a time in a system: a second throws while the first is running. Keep the handles, in a map by run id. After a restart, `startRun` the waiting runs again, and decide through the new handles. A sub-run's call is decided through the root, with the sub-run's id.
+
+```ts
+import type { RunHandle } from '@kylewillett/steadfast';
+
+const desk = (model: Model) =>
+  agent({ name: 'desk', model, system: 'You refund orders.', tools: [lookUp, refundTool(true)], persistence, clock });
+const handles = new Map<string, RunHandle>();
+handles.set('ticket-4', startRun(kit.system, desk(scriptedModel([
+  callTool('refund', { orderId: 'o-3' }, { id: 'call_refund' }),
+])), 'ticket-4', { input: 'Refund o-3.' }));
+await kit.settle();
+const waiting = (await readRun(desk(scriptedModel([])), 'ticket-4')).state.approvals;
+assert.deepEqual(Object.keys(waiting), ['call_refund']);
+
+await kit.shutdown(); // a restart while it waits
+kit = createTestKit();
+handles.set('ticket-4', startRun(kit.system, desk(scriptedModel([say('Refunded o-3.')])), 'ticket-4', { input: 'Refund o-3.' }));
+await kit.settle();
+const decided = handles.get('ticket-4')?.decide({ runId: 'ticket-4', callId: 'call_refund', approved: true, by: 'ana' });
+await kit.settle();
+assert.deepEqual(await decided, { ok: true });
+assert.equal((await handles.get('ticket-4')?.done)?.outcome, 'completed');
+assert.equal(refunds, 3);
+```
+
+For an inbox of every pending approval, use a Troupe projection on `APPROVAL_TAG`: the README's "Approvals" section has one.
+
+## Sub-agents and cancellation
+
+`delegate(agent, { description })` makes a tool from an agent. The sub-run's input is the call's `task` string alone, with nothing of the parent's transcript, so the description should ask for everything the sub-agent needs. It runs on its own agent's `maxSteps`, inside what's left of the parent's deadline, tokens and depth. Its id is `<parent's runId>/<step>.<n>`. The parent's model hears its report as the call's result, or an error `The sub-agent stopped: <outcome>. <text>`. A cancel of the root cancels the tree, and each run journals its own end.
+
+```ts
+import { delegate } from '@kylewillett/steadfast';
+
+const analyst = agent({
+  name: 'analyst',
+  model: scriptedModel([() => new Promise<never>(() => undefined)]), // still thinking
+  system: 'You read orders closely.',
+  tools: [lookUp],
+  budget: { maxSteps: 3 },
+  persistence,
+  clock,
+});
+const lead = agent({
+  name: 'lead',
+  model: scriptedModel([callTool('analyst', { task: 'Read order o-1 and say if it was refunded.' })]),
+  system: 'You run the support desk.',
+  tools: [delegate(analyst, { description: 'Reads orders. Put everything it needs in the task.' })],
+  persistence,
+  clock,
+});
+const tree = startRun(kit.system, lead, 'ticket-5', { input: 'Check o-1.' });
+await kit.settle();
+tree.cancel('The customer withdrew the request.');
+await kit.settle();
+assert.equal((await tree.done).outcome, 'cancelled');
+const sub = await readRun(analyst, 'ticket-5/1.0');
+assert.equal(sub.state.phase === 'finished' && sub.state.outcome, 'cancelled');
+```
+
+## Recordings and replay
+
+`record(agents, runId)` reads a finished run's tree from its journals into a `Recording`, plain JSON. `replay(recording, agents)` runs it again against the agents as they are now, with no model calls: each model call is answered from the recording while the request matches, and the result says where it first doesn't. Tools really run, with the recorded inputs, so point them at test doubles. Each agent's model is compared by name, so a stand-in must be named as the recorded model was, or the replay leaves at step 1 for `model`. A changed budget needs no `assume`: the replay leaves only where the run now stops on it.
+
+```ts
+import { record, replay } from '@kylewillett/steadfast/evals';
+
+const recording = await record([support(scriptedModel([]))], 'ticket-1');
+const named = recording.agents[0]?.model ?? 'scripted';
+const reworded = agent({
+  name: 'support',
+  model: scriptedModel([], { name: named }), // never called, but named as recorded
+  system: 'You help customers with their orders. Be brief.',
+  tools: [lookUp, refundTool(false)],
+  persistence,
+  clock,
+});
+const result = await replay(recording, [reworded]);
+assert.equal(result.kind, 'diverged');
+assert.equal(result.kind === 'diverged' && result.step, 1);
+assert.equal(result.kind === 'diverged' && result.reason.kind, 'system');
+await kit.shutdown();
+```
+
+`rehearseRun({ recording, agents })` is a Troupe Rehearsal scenario: it replays the recording under kills, journal faults and model and tool faults drawn from each seed, and checks `INVARIANTS`, such as a tool that isn't idempotent never running twice. The README's "Evals on replay" section has `evaluate`, cases and scores.
+
+## Runs across nodes
+
+`shardRuns(cluster, agent, options)` on every node hosts the agent's runs as Troupe sharded entities, and its handle's `start`, `decide`, `cancel` and `follow` reach a run from any node. A run's node is its shard's owner, chosen by hashing the run's id, not the node it was started on, so a few runs can all land on one node: a test of a node leaving should start about 30. On a graceful leave a run lets its calls in flight finish, for `handoffMs` at most, then moves. A tool's `timeoutMs`, `handoffMs` and `shardRuns`' own `timeoutMs` go together: raise them together. Several nodes in one test run on one Troupe `ManualScheduler`, driven by a loop of your own, since the kit's `settle` watches one system: the README's "Runs across nodes" section and Troupe's `llms.txt` show how.
+
+## Pitfalls
+
+- **Awaiting before the kit has run.** `await run.done` straight after `startRun` on the testkit waits for ever: settle or advance first.
+- **A crash test that shares the first process's model**, or never stops the first kit. Shut it down, and build new agents and models on the same persistence.
+- **Building your own idempotency key from the input.** Two refunds of the same amount are two calls. Use `ctx.idempotencyKey`.
+- **Expecting the last allowed step's tools to run.** They don't: the run ends `stepsExceeded`.
+- **A `switch` over `RunEvent` or `RunProgress` with no `default`.** A minor version can add cases.
+- **Reading a run's end as its last event.** A cancelled tree's journal can end with `subRunClosed` after `runFinished`.
+- **`interface` types for a tool's input or output.** Use `type`, or spread the value.
+- **Real time in tests**: `Date.now`, sleeps, `vi.waitFor` or a real `createActorSystem`. Use the kit.
+
+## The README's sections
+
+Tools, Agents and runs (Recovery, Errors and retries, Budgets), Sub-agents, Approvals, Cancellation, Progress, Awaiting a run, Reading a run back, Claude, OpenAI, Testing agents, Evals on replay, and Runs across nodes.

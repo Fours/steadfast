@@ -9,7 +9,9 @@ Durable AI agents for TypeScript, built on [Troupe](https://github.com/Fours/tro
 
 Watch it in the [demo](https://steadfast.kylewillett.com/): an agent triages an outage in your browser, and you can rate-limit it, take its tools down or kill the process. Then read [How Steadfast works](https://steadfast.kylewillett.com/how-it-works/), the design behind it.
 
-> **Status:** 0.3.0 is on npm. Milestones 1 and 2 made durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; and adapters for Claude and OpenAI, all in one process. Milestone 3 added the run view and the demo site, and milestone 4 adds evals on replay: recordings, replay against a changed agent, rehearsal under faults, and scoring in code. Under 0.x a minor version can break the API, and it will move in milestone 5, which runs many agents across nodes. See the [roadmap](docs/roadmap.md), the [changelog](CHANGELOG.md) and the [decision records](docs/decisions/).
+> **Coding agents:** read [`llms.txt`](llms.txt) first, at the package's root (`node_modules/@kylewillett/steadfast/llms.txt`). It has Steadfast's model, the entry points, how to test a durable run, and the pitfalls, in one read. This README has the rest.
+
+> **Status:** 0.4.1 is on npm. It has durable runs, recovery, budgets and a testkit; sub-agents, approvals, cancellation across a tree and progress; adapters for Claude and OpenAI; the run view and the demo site; evals on replay; and many runs across nodes, on Troupe's cluster sharding. Milestone 6 reviews the API for 1.0, and until then a minor version can break it. See the [roadmap](docs/roadmap.md), the [changelog](CHANGELOG.md) and the [decision records](docs/decisions/).
 
 ## Try it
 
@@ -414,6 +416,8 @@ import { agent, type RunReport } from '@kylewillett/steadfast';
 import { callTool, faultyModel, rateLimited, say, scriptedModel } from '@kylewillett/steadfast/testkit';
 
 const kit = createTestKit();
+// The journal's timestamps on the kit's clock too, so nothing reads the wall clock.
+const persistence = inMemoryPersistence({ clock: () => kit.scheduler.now() });
 const model = faultyModel(
   scriptedModel([callTool('read_log', { service: 'checkout', lines: 50 }), say('The cause is a bad deploy.')]),
   { step: 1, fail: [rateLimited({ retryAfterMs: 2_000 })] },
@@ -423,7 +427,7 @@ const triage = agent({
   model,
   system: 'You triage production incidents.',
   tools: [readLog],
-  persistence: inMemoryPersistence(),
+  persistence,
   clock: () => kit.scheduler.now(),
 });
 
@@ -432,11 +436,52 @@ kit.system.spawn(triage.run('incident-4211', { input: 'Checkout is down.', repor
 await kit.settle();
 await kit.advance(5_000); // past the 429's backoff
 reporter.expectMessage((report) => report.outcome === 'completed');
+await kit.shutdown(); // in afterEach: a kit per test
 ```
 
 - `scriptedModel(script)` answers each call with the next entry, a response or a function of the request, and records every request. It streams each response's text a word at a time, with no delay. A call past the end fails the run, so a test notices. `callTool` and `callTools` build its responses: a call's id defaults to `<name>_<step>_<n>`, with the step it's answered at, so it's unique in the run. Give `id` to name one in a test.
 - `faultyModel(inner, faults)` fails chosen steps' first attempts with chosen errors: `rateLimited`, `overloaded`, `timedOut` and `badRequest`.
 - Pass the kit's scheduler as the agent's `clock`, so deadlines run on virtual time too. The same seed gives the same run.
+- `kit.settle()` runs the kit's actors until they're idle, with no time passing, and `kit.advance(ms)` moves virtual time, firing backoffs, timeouts and deadlines. Neither waits for a promise your test holds, such as `startRun`'s `done` or a `readRun`: settle or advance first, then await it. A run waiting on a backoff or an approval's timeout finishes only as you advance.
+
+### A crash, in a test
+
+A crash is the kit shut down while a call is in flight, and a new kit, with new agents and models, on the same persistence. The new run resumes from the journal at the step it was on. A tool that isn't idempotent is never run again, and the model is told it may or may not have run:
+
+```ts
+import { createTestKit } from '@kylewillett/troupe/testkit';
+import { inMemoryPersistence } from '@kylewillett/troupe/persistence';
+import { agent, startRun, tool, type Model } from '@kylewillett/steadfast';
+import { callTool, say, scriptedModel } from '@kylewillett/steadfast/testkit';
+
+let refunds = 0;
+const refund = tool({
+  name: 'refund',
+  description: 'Refunds an order.',
+  input: { type: 'object' },
+  run: () => {
+    refunds += 1;
+    return new Promise<{ refunded: boolean }>(() => undefined); // still going when the process dies
+  },
+});
+
+let kit = createTestKit();
+// The journal outlives the process. Its clock follows whichever kit is current.
+const persistence = inMemoryPersistence({ clock: () => kit.scheduler.now() });
+const support = (model: Model) =>
+  agent({ name: 'support', model, system: 'You help customers.', tools: [refund], persistence, clock: () => kit.scheduler.now() });
+
+startRun(kit.system, support(scriptedModel([callTool('refund', { orderId: 'o-1' })])), 'ticket-7', { input: 'Refund o-1.' });
+await kit.settle(); // the refund has started
+await kit.shutdown(); // the crash: every actor stops, and the journal stays
+
+kit = createTestKit(); // the next process
+const model = scriptedModel([say('The refund may have gone through, so I checked before trying again.')]);
+const resumed = startRun(kit.system, support(model), 'ticket-7', { input: 'Refund o-1.' });
+await kit.settle();
+const report = await resumed.done; // completed, with refunds still 1
+// The model's next call heard: "The tool was interrupted and may or may not have run."
+```
 
 ## Evals on replay
 

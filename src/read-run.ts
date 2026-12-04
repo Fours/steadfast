@@ -25,7 +25,7 @@ export interface TimelineEvent {
   readonly seq: number;
   /** The journal's wall-clock ms when it was appended. For people, never for ordering. */
   readonly timestamp: number;
-  /** The event, as it was journaled. */
+  /** The event, as it was journaled. The entry around it adds `seq` and `timestamp`. */
   readonly event: RunEvent;
 }
 
@@ -139,6 +139,22 @@ const KEYS = new Set(['upTo']);
  * the model or a tool, and needs no actor system, so it works on a run that's finished, one that's
  * running elsewhere, and one that crashed. Snapshots are skipped, so the state is exact at any
  * `upTo`.
+ *
+ * It reads what's journaled when it's called, so a run still going may have more to come. On
+ * the testkit, settle or advance the kit first, and await `readRun` after.
+ * @example How a run ended
+ * ```ts
+ * import { readRun, type Agent } from '@kylewillett/steadfast';
+ * declare const triage: Agent;
+ *
+ * const { state, events } = await readRun(triage, 'incident-4211');
+ * if (state.phase === 'finished') {
+ *   // `outcome` is a string, such as 'completed' or 'cancelled', and `text` says why.
+ *   console.log(state.outcome, state.text, state.treeUsage);
+ * }
+ * // Each entry wraps a journaled event with its `seq` and `timestamp`.
+ * const results = events.filter((e) => e.event.type === 'toolFinished').length;
+ * ```
  * @throws TypeError at once for a bad `runId` or bad options.
  * @returns A promise that rejects with a RangeError when `upTo` is past the journal's end, and with
  * an Error when the journal has an event this version doesn't know, such as one a newer version

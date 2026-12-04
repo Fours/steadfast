@@ -1,5 +1,5 @@
 // Checks what `npm pack` would publish: dist/'s JavaScript and declarations, the README, the
-// licence, the changelog and package.json, and nothing else. Every file `exports` names must be
+// guide for agents (llms.txt), the licence, the changelog and package.json, and nothing else. Every file `exports` names must be
 // there, so a new entry point can't be forgotten. The only peers are Troupe and the two provider
 // SDKs, which are optional, and there are no dependencies of any other kind (decisions 0004 and
 // 0014). Run after `npm run build`, from a clean dist/: tsc never deletes what an older build left.
@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-const TOP_LEVEL = new Set(['README.md', 'LICENSE', 'CHANGELOG.md', 'package.json']);
+const TOP_LEVEL = new Set(['README.md', 'llms.txt', 'LICENSE', 'CHANGELOG.md', 'package.json']);
 
 // tsc's output only. Source maps would point at src/, which doesn't ship, so the build makes none.
 const DIST_FILE = /^dist\/.+\.(?:js|d\.ts)$/;

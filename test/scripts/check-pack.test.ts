@@ -13,6 +13,7 @@ const PKG: Pkg = {
 };
 const FILES = [
   'README.md',
+  'llms.txt',
   'LICENSE',
   'CHANGELOG.md',
   'package.json',
@@ -88,6 +89,7 @@ describe('packProblems', () => {
     const pkg = JSON.parse(readFileSync(`${root}package.json`, 'utf8')) as Pkg;
     const files = [
       'README.md',
+      'llms.txt',
       'LICENSE',
       'CHANGELOG.md',
       'package.json',

@@ -52,7 +52,8 @@ export interface RunHandle {
   cancel(reason: string, runId?: string): void;
   /**
    * Sends a decision to the run, which forwards it to the sub-run it's for, and resolves with the
-   * reply. Resolves `notWaiting` once `done` has settled, since the run has finished.
+   * reply. Resolves `notWaiting` once `done` has settled, since the run has finished, and so does
+   * a decision sent as the run finishes.
    * @throws TypeError at once for a decision with a missing, wrong or unknown field.
    */
   decide(decision: Decision): Promise<DecideReply>;
@@ -74,6 +75,12 @@ const hosted = new WeakMap<ActorSystem, Set<string>>();
  * Starts or resumes run `runId` of `agent` in `system`, and returns a handle to await, cancel and
  * decide it. It spawns a host actor, which spawns the run as its child and stops it once it has
  * reported.
+ *
+ * One `startRun` hosts a run at a time in a system, and only its handle reaches the run: a second
+ * `startRun` of the same run throws while the first is running. Keep the handles you'll need
+ * later, such as one per ticket waiting for approval, in a map by run id. Once `done` has
+ * settled, `startRun` may host the run again: a finished run reports at once, from its journal,
+ * with no model call. On a cluster, `shardRuns`' handle reaches any run from any node.
  * @throws TypeError for bad arguments or options, as `agent.run` does.
  * @throws Error if `startRun` is already running this run in `system`.
  */
@@ -101,7 +108,10 @@ export function startRun(
   const id = agent.persistenceId(runId);
   const running = hosted.get(system) ?? new Set<string>();
   if (running.has(id)) {
-    throw new Error(`startRun: ${id} is already running in system "${system.name}"`);
+    throw new Error(
+      `startRun: ${id} is already running in system "${system.name}". Use the handle the first ` +
+        'startRun returned, kept by run id, to decide, cancel or await it.',
+    );
   }
 
   let settled = false;
@@ -188,11 +198,21 @@ export function startRun(
     },
     decide(decision: Decision): Promise<DecideReply> {
       checkDecision(decision);
-      if (settled) return Promise.resolve({ ok: false, reason: 'notWaiting' });
-      return ref.ask<DecideReply>((replyTo) => ({ type: 'decide', ...decision, replyTo }));
+      if (settled) return Promise.resolve(NOT_WAITING);
+      const asked = ref.ask<DecideReply>((replyTo) => ({ type: 'decide', ...decision, replyTo }));
+      // The host stops once the run has finished, and a decision still in its mailbox or the
+      // run's is dropped with it, so its ask would only time out. A run answers a decision it
+      // applies before it goes on, so one still unanswered when `done` settles wasn't waited for.
+      const finished = done.then(
+        () => NOT_WAITING,
+        () => NOT_WAITING,
+      );
+      return Promise.race([asked, finished]);
     },
   });
 }
+
+const NOT_WAITING: DecideReply = Object.freeze({ ok: false, reason: 'notWaiting' });
 
 /** Throws a `TypeError` for a decision with a missing, wrong or unknown field. */
 export function checkDecision(decision: unknown): void {

@@ -10,7 +10,13 @@ import type { Tool } from './tool.js';
 
 /** Limits on one run. Every value is a positive integer. */
 export interface Budget {
-  /** Model calls per run. Default 50. */
+  /**
+   * Model calls per run. Default 50. A call that fails and is tried again is still one step:
+   * `maxAttemptsPerStep` bounds those. The response to the last allowed call ends the run unless
+   * it's a final answer: tools it asks for don't run, and the run ends `stepsExceeded`. So a run
+   * that answers on its third call, after two of tools, needs a `maxSteps` of 3, and one that asks
+   * for tools on its third call ends there with `maxSteps: 3`.
+   */
   readonly maxSteps?: number;
   /** Input plus output tokens per run, as the model reports them. No default. */
   readonly maxTokens?: number;

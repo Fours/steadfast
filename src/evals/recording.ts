@@ -28,7 +28,10 @@ export interface RecordedRun {
   readonly agent: string;
   /** The run's id. */
   readonly runId: string;
-  /** The run's journal, verbatim: every event with its seq and timestamp. */
+  /**
+   * The run's journal, verbatim: every event with its seq and timestamp. Each entry wraps a
+   * `RunEvent`, which is its `event`: `run.events.map((e) => e.event)` gives the events alone.
+   */
   readonly events: readonly TimelineEvent[];
 }
 
