@@ -49,6 +49,7 @@ All five are Proposed until milestone 1 proves them.
 | 4 | Evals on replay: recorded runs as fixtures, fault injection from a seed, an eval harness | Yes |
 | 5 | Many runs across nodes, on Troupe's cluster sharding | Yes, a bonus |
 | 6 | 1.0: the API's shape, journals across versions, and hardening | Yes: 1.0.0 |
+| 7 | Long runs: context management | Yes: 1.1.0 |
 
 Stopping after milestone 3 still leaves a complete project.
 
@@ -137,3 +138,17 @@ Scope:
 - Audition: coding agents with only the package, before and after the fixes, and `llms.txt`
 
 Spec: [milestone-6.md](milestone-6.md).
+
+### 7. Long runs: context management
+
+**Outcome:** a run that would outgrow its model's context window keeps going. It summarizes its transcript in a supervised step, journals the summary, and carries on from it, and the Anthropic adapter can turn on the API's own compaction and context editing. The first minor version under 1.0's promise, so everything is additive. Carries milestone 2's open question 6.
+
+Scope:
+
+- An agent option for when to compact, a summarizing step in a supervised child, and a `transcriptCompacted` event
+- Replay, the rehearsal and journal fixtures for runs that compact
+- Server-side compaction and context editing as Anthropic adapter options, journaled verbatim
+- A long case in the incident-triage example, compared with and without compaction
+- The run view, the README and `llms.txt`, and 1.1.0 on npm
+
+Spec: [milestone-7.md](milestone-7.md).

@@ -19,6 +19,7 @@ Steadfast is a runtime for durable AI agents in TypeScript, built on Troupe (`@k
 | 4 | Evals on replay: recorded runs, fault injection from a seed, an eval harness | Done — [spec](docs/milestone-4.md) |
 | 5 | Many runs across nodes, on Troupe's cluster sharding | Done — [spec](docs/milestone-5.md) |
 | 6 | 1.0: the API's shape, journals across versions, and hardening | Done — [spec](docs/milestone-6.md) |
+| 7 | Long runs: context management | Not started — [spec](docs/milestone-7.md) |
 
 ## Stack
 
