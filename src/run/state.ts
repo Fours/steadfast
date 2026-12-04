@@ -4,7 +4,8 @@
 
 import type { ModelResponse, StopReason, ToolResult, Turn, Usage } from '../model.js';
 import { VERSION } from '../version.js';
-import { attemptKey, type Outcome, type RunEvent, type RunState } from './types.js';
+import { summaryTurn } from './compaction.js';
+import { attemptKey, compactionKey, type Outcome, type RunEvent, type RunState } from './types.js';
 
 const initial: RunState = {
   phase: 'new',
@@ -96,13 +97,18 @@ export function onEvent(state: RunState, event: RunEvent): RunState {
       return { ...next, treeUsage: addUsage(next.treeUsage, event.usage) };
     }
     case 'attemptFailed': {
-      const key = attemptKey(event.step, event.target);
+      const key =
+        event.compacting === true
+          ? compactionKey(event.step)
+          : attemptKey(event.step, event.target);
       return { ...state, attempts: { ...state.attempts, [key]: (state.attempts[key] ?? 0) + 1 } };
     }
     case 'runFinished':
       return runFinished(state, event);
     case 'subRunClosed':
       return subRunClosed(state, event);
+    case 'transcriptCompacted':
+      return transcriptCompacted(state, event);
     default:
       // An event this version has never accepted, so throwing breaks no promise (Troupe's 0012).
       // Skipping it would resume the run in the wrong place, so the fold refuses (decision 0027).
@@ -178,6 +184,18 @@ function runFinished(state: RunState, event: EventOf<'runFinished'>): RunState {
     unfinished: state.pending.kind === 'tools' ? state.pending.callIds : [],
     outcome: event.outcome,
     text: event.text,
+  };
+}
+
+function transcriptCompacted(state: RunState, event: EventOf<'transcriptCompacted'>): RunState {
+  const { usage } = event.response;
+  return {
+    ...state,
+    // Everything before is replaced, thinking and all: the summary is what the run goes on with.
+    transcript: [summaryTurn(state.input, event.summary)],
+    usage: addUsage(state.usage, usage),
+    treeUsage: addUsage(state.treeUsage, usage),
+    compactions: (state.compactions ?? 0) + 1,
   };
 }
 

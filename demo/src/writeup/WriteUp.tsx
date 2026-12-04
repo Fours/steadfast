@@ -173,6 +173,13 @@ export function WriteUp() {
               builds the request <Record id="0010" />. What’s sent is derived, never journaled, so a
               journal written before a rule changes still works after it.
             </p>
+            <p>
+              Verbatim also means a long run can’t make room by trimming its old turns: on current
+              Claude models, an edit to earlier turns invalidates the thinking after it. So a run
+              that grows too big compacts instead. It asks the model for a summary of the work so
+              far, in a supervised step like any call, journals it, and carries on from the input
+              and the summary alone, with nothing from before sent again <Record id="0031" />.
+            </p>
           </section>
 
           <section id="trees" aria-labelledby="trees-h">

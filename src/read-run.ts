@@ -343,6 +343,8 @@ function stepsOf(
         break;
       }
       case 'attemptFailed': {
+        // The compaction before the step isn't the step's own call (decision 0031).
+        if (event.compacting === true) break;
         const draft = stepFor(event.step);
         const attempt: TimelineAttempt = {
           seq,

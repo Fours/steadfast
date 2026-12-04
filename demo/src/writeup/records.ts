@@ -36,6 +36,7 @@ export const RECORDS = {
   '0028': '0028-what-1-0-promises',
   '0029': '0029-mutation-testing-on-demand',
   '0030': '0030-audition',
+  '0031': '0031-a-run-compacts-its-own-transcript',
 } as const;
 
 export type RecordId = keyof typeof RECORDS;

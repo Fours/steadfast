@@ -3,6 +3,7 @@
 
 import type { Agent } from '../agent.js';
 import type { ModelRequest, ToolSpec, Turn } from '../model.js';
+import { COMPACTION_PROMPT } from './compaction.js';
 
 /** What the model is told about each of `agent`'s tools. */
 export function toolSpecsOf(agent: Agent): readonly ToolSpec[] {
@@ -16,4 +17,17 @@ export function requestOf(
   transcript: readonly Turn[],
 ): ModelRequest {
   return { system: agent.system, transcript, tools: specs };
+}
+
+/**
+ * The request for a compaction made with `transcript`: the agent's own system prompt, tools and
+ * transcript, so a cached provider reads it from the cache, then one user turn asking for the
+ * summary (decision 0031).
+ */
+export function compactionRequestOf(
+  agent: Agent,
+  specs: readonly ToolSpec[],
+  transcript: readonly Turn[],
+): ModelRequest {
+  return requestOf(agent, specs, [...transcript, { role: 'user', text: COMPACTION_PROMPT }]);
 }

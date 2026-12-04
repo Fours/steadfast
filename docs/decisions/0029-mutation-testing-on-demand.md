@@ -113,6 +113,8 @@ Before is the first run, before any test was added ([raw data](data/0029-mutatio
 
 **After T6 (2026-12-03):** milestone 6's T6 added `subRunClosed` to the fold. The fold scored 97.54%: 199 killed, 4 survived and 1 with no coverage. The invariants, whose code T6 didn't change but whose tests gained cases they don't know, scored 97.46% again. The survivors are the same as before. One new survivor, the fold's check that a run had finished before it counted a closing sub-run, was a check nothing needed, since only `runFinished` fills the list of sub-runs being closed, so it was removed rather than listed as equivalent.
 
+**After milestone 7's T1 (2026-12-04):** T1 added compaction ([0031](0031-a-run-compacts-its-own-transcript.md)): `transcriptCompacted` in the fold, and a fifth file in the fold's target, `run/compaction.ts`, which says when a run compacts, what the summary is asked and what counts as one. Its first run scored 81.63% on the new file, with 9 survivors: the six pieces of the summary prompt, which every test read from its constant, and three that no input could tell apart: a phase check behind a pending check that only a running run passes, and a backwards loop's bounds, where a missing turn and the input's turn are never a response. The prompt's wording is now pinned in `test/run/fold-edges.test.ts`, and the other two were simplified away rather than listed. The fold then scored 98.00%: 246 killed, 4 survived and 1 with no coverage, in 32 s, with `run/compaction.ts` at 100%. The survivors are the same as before.
+
 ## Consequences
 
 - A change to the fold or the invariants has a test of its tests. A change that leaves them less tested shows up as a lower score, or a survivor that isn't in the tables above.

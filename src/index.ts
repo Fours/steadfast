@@ -30,6 +30,7 @@ export {
   type AgentOptions,
   type Budget,
   type CheckedBudget,
+  type ContextOptions,
   type RunOptions,
 } from './agent.js';
 export { delegate, type DelegateOptions } from './delegate.js';

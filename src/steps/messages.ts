@@ -36,6 +36,8 @@ export interface AttemptFailed {
   readonly target: StepTarget;
   /** Why the attempt failed. */
   readonly error: StepError;
+  /** Set when the attempt was the compaction before `step`, whose target is `model`. */
+  readonly compacting?: true;
 }
 
 /** What a tool-call child tells its parent. */

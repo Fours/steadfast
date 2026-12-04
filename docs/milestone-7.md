@@ -130,7 +130,7 @@ Do these in order, except T3, which can run any time after T1. Each one ends wit
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. Compaction in the run | Not started | |
+| T1. Compaction in the run | Done | |
 | T2. Replay, the rehearsal and journals | Not started | |
 | T3. Context management in the Anthropic adapter | Not started | |
 | T4. The long case, and what compaction costs | Not started | |
@@ -148,14 +148,14 @@ Write [0031](#decision-records).
 
 **Done when:**
 
-- [ ] A run with `compactAt` compacts at the first model call where the last response's usage reaches it, and a test shows the step
-- [ ] A run never compacts with a tool call or an approval open, shown with a step whose tools finish out of order and one that waits on an approval
-- [ ] The next request's transcript is one user turn with the input and the summary, and nothing before it, and a test reads the request a scripted model saw
-- [ ] A crash during compaction resumes, compacts again and finishes, with no tool run twice
-- [ ] The summarizing call's usage counts toward `maxTokens`, isn't a step for `maxSteps`, and retries within `maxAttemptsPerStep`. A response that calls a tool is a failed attempt
-- [ ] A run with no `context` journals exactly what 1.0.0's does: the example's recordings and the rehearsal's hashes don't change
-- [ ] Invalid `context` options throw when the agent is made
-- [ ] `npm run mutate -- --target fold` keeps its floor, and each new survivor is killed or in 0029's table
+- [x] A run with `compactAt` compacts at the first model call where the last response's usage reaches it, and a test shows the step
+- [x] A run never compacts with a tool call or an approval open, shown with a step whose tools finish out of order and one that waits on an approval
+- [x] The next request's transcript is one user turn with the input and the summary, and nothing before it, and a test reads the request a scripted model saw
+- [x] A crash during compaction resumes, compacts again and finishes, with no tool run twice
+- [x] The summarizing call's usage counts toward `maxTokens`, isn't a step for `maxSteps`, and retries within `maxAttemptsPerStep`. A response that calls a tool is a failed attempt
+- [x] A run with no `context` journals exactly what 1.0.0's does: the example's recordings and the rehearsal's hashes don't change
+- [x] Invalid `context` options throw when the agent is made
+- [x] `npm run mutate -- --target fold` keeps its floor, and each new survivor is killed or in 0029's table
 
 ### T2. Replay, the rehearsal and journals
 
@@ -248,7 +248,7 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
 
 | # | Decision | Task |
 | --- | --- | --- |
-| 0031 | A run compacts its own transcript in a supervised step, journals the summary, and sends nothing from before it | T1 |
+| [0031](decisions/0031-a-run-compacts-its-own-transcript.md) | A run compacts its own transcript in a supervised step, journals the summary, and sends nothing from before it | T1 |
 | 0032 | Provider-side context management is an adapter option, and its blocks are journaled and resent as they came | T3 |
 | 0033 | What compaction costs and keeps, measured on a recorded long case and a live one | T4 |
 

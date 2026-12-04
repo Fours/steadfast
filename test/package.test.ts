@@ -28,6 +28,7 @@ const MAIN_TYPES = [
   'Budget',
   'CancelReply',
   'CheckedBudget',
+  'ContextOptions',
   'DecideReply',
   'Decision',
   'DelegateOptions',
@@ -269,19 +270,31 @@ describe('the export lists', () => {
   });
 });
 
+/**
+ * The names each entry point has gained since 1.0.0, by the version that adds them. A minor
+ * version only adds names (decision 0028), so 1.0's lists are today's without these.
+ */
+const ADDED_SINCE_1_0: Readonly<Partial<Record<string, readonly string[]>>> = {
+  // 1.1: compaction (decision 0031).
+  '.': ['ContextOptions'],
+};
+
 describe('the record of what 1.0 promises', () => {
-  // 0028's review table: one row per entry point, with the number of names its list has, so the
-  // record can't fall behind the lists 1.0 promises.
-  it('names every entry point with as many names as its list has', () => {
+  // 0028's review table: one row per entry point, with the number of names its list had at 1.0,
+  // so the record can't fall behind the lists 1.0 promises, and every name added since is listed
+  // above.
+  it('names every entry point with as many names as its list had at 1.0', () => {
     const record = readFileSync(`${root}docs/decisions/0028-what-1-0-promises.md`, 'utf8');
     const rows = [...record.matchAll(/^\| `([./a-z]+)` \| (\d+) \|/gm)].map((m) => [
       m[1] === '.' ? '.' : `.${String(m[1])}`,
       Number(m[2]),
     ]);
-    const expected = ENTRIES.map((entry) => [
-      SUBPATHS[entry],
-      EXPECTED[entry].values.length + EXPECTED[entry].types.length,
-    ]);
+    const expected = ENTRIES.map((entry) => {
+      const names = [...EXPECTED[entry].values, ...EXPECTED[entry].types];
+      const added = ADDED_SINCE_1_0[SUBPATHS[entry]] ?? [];
+      for (const name of added) expect(names).toContain(name);
+      return [SUBPATHS[entry], names.length - added.length];
+    });
     expect(rows).toEqual(expected);
   });
 });

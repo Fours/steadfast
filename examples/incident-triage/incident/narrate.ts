@@ -305,6 +305,19 @@ export function narrator(): Narrator {
             },
           ];
         }
+        case 'compacting':
+          return [
+            {
+              kind: 'line',
+              runId: progress.runId,
+              words: `${whoIs(progress.runId)} summarizes its work so far, to carry on from the summary.`,
+              detail: [],
+            },
+          ];
+        default:
+          // A later version can add progress types (decision 0028), and one this narration
+          // doesn't know isn't told.
+          return [];
       }
     },
   };

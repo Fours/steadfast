@@ -39,7 +39,8 @@ import {
   timedOut,
 } from './approvals.js';
 import { agentHash } from './fingerprint.js';
-import { requestOf, toolSpecsOf } from './request.js';
+import { compactionDue, summaryProblem } from './compaction.js';
+import { compactionRequestOf, requestOf, toolSpecsOf } from './request.js';
 import { continues, finalText, initialState, onEvent, outcomeOf } from './state.js';
 import {
   ACTOR_NAME,
@@ -51,6 +52,7 @@ import {
 import { WATCHERS, watchers, type WatchersMsg } from './watchers.js';
 import {
   attemptKey,
+  compactionKey,
   type CancelReply,
   type DecideReply,
   type ModelReplied,
@@ -106,7 +108,7 @@ export const RUN_BACKOFF = supervise.restartWithBackoff({
  */
 export const RUN_TAG = 'steadfast.run';
 /** Snapshot every this many events. Bump the version whenever `RunState` changes shape. */
-export const SNAPSHOTS = { every: 100, version: 5 } as const;
+export const SNAPSHOTS = { every: 100, version: 6 } as const;
 /** What the model is told about a tool call that wasn't safe to run again (decision 0003). */
 export const INTERRUPTED = mayHaveRun('The tool was interrupted');
 /** The key of the run's deadline timer. Each call waiting for approval has one of its own. */
@@ -130,6 +132,11 @@ export const CLOSE_TIMEOUT_MS = 30_000;
 /** The model-call child's name for a step. */
 export function modelChildName(step: number): string {
   return `model-${String(step)}`;
+}
+
+/** The name of the child that makes the compaction before a step. */
+export function compactionChildName(step: number): string {
+  return `compact-${String(step)}`;
 }
 
 /**
@@ -199,6 +206,19 @@ export function runActor(
   const { closing, sharded, handoffMs } = internals;
   const tools = new Map(agent.tools.map((t) => [t.name, t]));
   const specs = toolSpecsOf(agent);
+  const { context } = agent;
+
+  /** Whether the run compacts before its next model call (decision 0031). */
+  const compacts = (state: RunState): boolean =>
+    context !== undefined && compactionDue(state, context.compactAt);
+
+  /** Whether the run is waiting on the compaction before `step`. */
+  const awaitsCompaction = (state: RunState, step: number): boolean =>
+    awaitsModel(state, step) && compacts(state);
+
+  /** Whether the run is waiting on `step`'s own model call, with no compaction before it. */
+  const awaitsStepCall = (state: RunState, step: number): boolean =>
+    awaitsModel(state, step) && !compacts(state);
 
   /**
    * Where the run's report and progress go: the refs it was spawned with, or on a cluster, its
@@ -308,8 +328,10 @@ export function runActor(
       return;
     }
     const { pending } = state;
-    if (pending.kind === 'model') startModel(state, ctx);
-    else if (pending.kind === 'tools') startTools(state, ctx, pending.callIds, resuming);
+    if (pending.kind === 'model') {
+      if (compacts(state)) startCompaction(state, ctx);
+      else startModel(state, ctx);
+    } else if (pending.kind === 'tools') startTools(state, ctx, pending.callIds, resuming);
   };
 
   /** Closes a finished run's tree, and reports once it has closed. */
@@ -368,6 +390,29 @@ export function runActor(
     // Every call of the steps before is journaled, so only this step's need remembering.
     startedCalls.clear();
     ctx.spawn(child, name, { supervision: STEP_BACKOFF });
+  };
+
+  /**
+   * Starts the compaction before the next step, unless it's running: a model call in a supervised
+   * child like any other, asked for a summary of the transcript (decision 0031).
+   */
+  const startCompaction = (state: RunState, ctx: ActorContext<RunMsg>): void => {
+    const step = state.step + 1;
+    const name = compactionChildName(step);
+    if (ctx.child(name) !== undefined) return;
+    const child = modelCall({
+      model: context?.summarizer ?? agent.model,
+      request: compactionRequestOf(agent, specs, state.transcript),
+      runId,
+      step,
+      replyTo: ctx.self,
+      compacting: true,
+      check: summaryProblem,
+    });
+    ctx.spawn(child, name, { supervision: STEP_BACKOFF });
+    // So a UI can say why the run is quiet. Its summary's text isn't streamed: the summary is
+    // shown once it's journaled.
+    progress({ type: 'compacting', runId, step }, ctx);
   };
 
   /** Starts each of the step's pending calls that can start and isn't running. */
@@ -672,7 +717,14 @@ export function runActor(
   };
 
   /** The child working on `target` of `step`, if it hasn't terminated. */
-  const childFor = (state: RunState, ctx: Ctx, step: number, target: StepTarget) => {
+  const childFor = (
+    state: RunState,
+    ctx: Ctx,
+    step: number,
+    target: StepTarget,
+    compacting: boolean,
+  ) => {
+    if (compacting) return ctx.child(compactionChildName(step));
     if (target.kind === 'model') return ctx.child(modelChildName(step));
     const last = state.transcript.at(-1);
     const calls = last?.role === 'assistant' ? last.response.toolCalls : [];
@@ -927,7 +979,8 @@ export function runActor(
   };
 
   const onModelReplied: Handler<'modelReplied'> = (state, msg, ctx) => {
-    if (!awaitsModel(state, msg.step)) return ctx.none();
+    if (msg.compacting === true) return onCompacted(state, msg, ctx);
+    if (!awaitsStepCall(state, msg.step)) return ctx.none();
     const { response } = msg;
     const responded: RunEvent = { type: 'modelResponded', step: msg.step, response };
     const { treeUsage } = onEvent(state, responded);
@@ -951,8 +1004,40 @@ export function runActor(
     });
   };
 
+  /** The compaction's summary: journaled, and the run carries on from it (decision 0031). */
+  const onCompacted = (
+    state: RunState,
+    msg: ModelReplied,
+    ctx: Ctx,
+  ): Effect<RunEvent, RunState> => {
+    if (!awaitsCompaction(state, msg.step)) return ctx.none();
+    const { response } = msg;
+    const compacted: RunEvent = {
+      type: 'transcriptCompacted',
+      step: msg.step,
+      summary: response.text,
+      response,
+      replaced: state.transcript.length,
+    };
+    // Its tokens count like any call's, and running out ends the run in the same write.
+    const stop = tokensRunOut(agent.budget, state.limits, onEvent(state, compacted).treeUsage);
+    return stop === undefined
+      ? persistThenAct(ctx, compacted)
+      : persistThenAct(ctx, compacted, finished(stop));
+  };
+
   const onModelFailed: Handler<'modelFailed'> = (state, msg, ctx) => {
-    if (!awaitsModel(state, msg.step)) return ctx.none();
+    if (msg.compacting === true) {
+      if (!awaitsCompaction(state, msg.step)) return ctx.none();
+      return persistThenAct(
+        ctx,
+        finished({
+          outcome: 'failed',
+          text: `${compactionBefore(msg.step)} failed: ${msg.error.message}`,
+        }),
+      );
+    }
+    if (!awaitsStepCall(state, msg.step)) return ctx.none();
     // A model's failure ends the run, since nothing else can answer for it.
     return persistThenAct(ctx, {
       type: 'runFinished',
@@ -1014,9 +1099,11 @@ export function runActor(
 
   const onAttemptFailed: Handler<'attemptFailed'> = (state, msg, ctx) => {
     const { target } = msg;
-    const current =
-      target.kind === 'model'
-        ? awaitsModel(state, msg.step)
+    const compacting = msg.compacting === true;
+    const current = compacting
+      ? awaitsCompaction(state, msg.step)
+      : target.kind === 'model'
+        ? awaitsStepCall(state, msg.step)
         : awaitsTool(state, msg.step, target.callId);
     if (!current) return ctx.none();
     // Journaled so the count survives a crash, and counted from the journal for the same reason.
@@ -1026,14 +1113,17 @@ export function runActor(
       target,
       error: msg.error,
       failedAt: agent.clock(),
+      ...(compacting ? { compacting: true } : {}),
     };
-    const count = (state.attempts[attemptKey(msg.step, target)] ?? 0) + 1;
+    const key = compacting ? compactionKey(msg.step) : attemptKey(msg.step, target);
+    const count = (state.attempts[key] ?? 0) + 1;
     if (!attemptsRunOut(agent.budget, count)) return persist(ctx, failed);
     // Giving up is in the same write as the last attempt, so the journal never holds a count
     // that has run out with nothing to say what came of it.
     const tries = `failed ${String(count)} times. The last error: ${msg.error.message}`;
-    const givenUp: RunEvent =
-      target.kind === 'model'
+    const givenUp: RunEvent = compacting
+      ? finished({ outcome: 'failed', text: `${compactionBefore(msg.step)} ${tries}` })
+      : target.kind === 'model'
         ? finished({ outcome: 'failed', text: `The model call ${tries}` })
         : {
             type: 'toolFinished',
@@ -1043,7 +1133,7 @@ export function runActor(
           };
     // The child is waiting out its backoff, to try again. It's stopped before the next state
     // acts, so a finished tool call can't be confused with one still running.
-    const child = childFor(state, ctx, msg.step, target);
+    const child = childFor(state, ctx, msg.step, target, compacting);
     return persist(ctx, failed, givenUp).thenRun((next) => {
       if (child !== undefined) ctx.stop(child);
       act(next, ctx);
@@ -1198,6 +1288,11 @@ function isWatchers(path: string): boolean {
 /** A call's error result, as an event. */
 function toolFinishedWith(step: number, callId: string, error: string): RunEvent {
   return { type: 'toolFinished', step, callId, result: { ok: false, error } };
+}
+
+/** How a compaction's failure begins, naming the step it came before. */
+function compactionBefore(step: number): string {
+  return `The compaction before step ${String(step)}`;
 }
 
 /** Whether the run is waiting on the model call for `step`. */

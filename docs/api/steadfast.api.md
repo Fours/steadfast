@@ -16,6 +16,7 @@ import type { StandardSchemaV1 } from '@kylewillett/troupe/persistence';
 export interface Agent {
     readonly budget: CheckedBudget;
     readonly clock: () => number;
+    readonly context?: ContextOptions;
     readonly model: Model;
     readonly name: string;
     readonly persistence: Persistence;
@@ -32,6 +33,7 @@ export function agent(options: AgentOptions): Agent;
 export interface AgentOptions {
     readonly budget?: Budget;
     readonly clock?: () => number;
+    readonly context?: ContextOptions;
     readonly model: Model;
     readonly name: string;
     readonly persistence: Persistence;
@@ -65,6 +67,7 @@ export type ApprovalCheckResult = {
 
 // @public
 export interface AttemptFailed {
+    readonly compacting?: true;
     readonly error: StepError;
     readonly step: number;
     readonly target: StepTarget;
@@ -95,6 +98,12 @@ export interface CheckedBudget {
     readonly maxDepth: number;
     readonly maxSteps: number;
     readonly maxTokens?: number;
+}
+
+// @public
+export interface ContextOptions {
+    readonly compactAt: number;
+    readonly summarizer?: Model;
 }
 
 // @public
@@ -178,6 +187,7 @@ export interface ModelErrorOptions {
 
 // @public
 export interface ModelFailed {
+    readonly compacting?: true;
     readonly error: StepError;
     readonly step: number;
     readonly type: 'modelFailed';
@@ -186,6 +196,7 @@ export interface ModelFailed {
 // @public
 export interface ModelReplied {
     readonly approvals?: readonly ApprovalCheckResult[];
+    readonly compacting?: true;
     readonly response: ModelResponse;
     readonly step: number;
     readonly type: 'modelReplied';
@@ -276,6 +287,7 @@ export type RunEvent = {
     readonly target: StepTarget;
     readonly error: StepError;
     readonly failedAt?: number;
+    readonly compacting?: true;
 }
 /**
 * A call needs a person's approval, journaled with the response that made it, so the wait
@@ -305,6 +317,18 @@ export type RunEvent = {
     readonly type: 'runFinished';
     readonly outcome: Outcome;
     readonly text: string;
+}
+/**
+* The run compacted its transcript before `step` (decision 0031). From here on the transcript is
+* one user turn, the run's input then `summary`, and nothing before it is sent again. Journaled
+* by an agent with `context` only.
+*/
+| {
+    readonly type: 'transcriptCompacted';
+    readonly step: number;
+    readonly summary: string;
+    readonly response: ModelResponse;
+    readonly replaced: number;
 }
 /**
 * A sub-run the run was closing when it finished has reported, with everything its tree used,
@@ -461,6 +485,16 @@ export type RunProgress =
     readonly type: 'resumed';
     readonly runId: string;
     readonly seq: number;
+}
+/**
+* The run has started compacting its transcript before `step`, so it's quiet until the summary
+* is journaled as `transcriptCompacted` (decision 0031). Told when the summarizing call starts,
+* and again if the run resumes before it's journaled.
+*/
+| {
+    readonly type: 'compacting';
+    readonly runId: string;
+    readonly step: number;
 };
 
 // @public
@@ -477,6 +511,7 @@ export interface RunReport {
 export interface RunState {
     readonly approvals: Readonly<Record<string, Approval>>;
     readonly attempts: Readonly<Record<string, number>>;
+    readonly compactions?: number;
     readonly input: string;
     readonly limits: RunLimits;
     readonly outcome?: Outcome;

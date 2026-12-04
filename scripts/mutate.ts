@@ -49,8 +49,14 @@ export const TARGETS: readonly Target[] = [
   {
     name: 'fold',
     // A run is its fold over its journal, and these derive from it: what the budget allows, what
-    // an approval needs, and what a model call is asked.
-    mutate: ['src/run/state.ts', 'src/run/budget.ts', 'src/run/approvals.ts', 'src/run/request.ts'],
+    // an approval needs, what a model call is asked, and when the run compacts (decision 0031).
+    mutate: [
+      'src/run/state.ts',
+      'src/run/budget.ts',
+      'src/run/approvals.ts',
+      'src/run/request.ts',
+      'src/run/compaction.ts',
+    ],
     // Every test that runs a run on the testkit, reads one, or resumes one from a journal. Not the
     // evals' rehearsals, which reach the fold too, but would turn seconds into minutes.
     tests: inOrder(

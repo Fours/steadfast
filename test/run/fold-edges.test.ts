@@ -18,6 +18,12 @@ import {
 } from '../../src/index.ts';
 import { checkApprovals, denied, isWaiting, pendingApprovals } from '../../src/run/approvals.ts';
 import { deadlinePassed } from '../../src/run/budget.ts';
+import {
+  COMPACTION_PROMPT,
+  compactionDue,
+  summaryProblem,
+  summaryTurn,
+} from '../../src/run/compaction.ts';
 import { initialState, onEvent, outcomeOf } from '../../src/run/state.ts';
 import { say, scriptedModel } from '../../src/testkit/index.ts';
 import { VERSION } from '../../src/version.ts';
@@ -313,5 +319,140 @@ describe('a deadline passed', () => {
     expect(deadlinePassed({ ...budget, deadlineMs: 300 }, { deadlineAt: 200 }, 0).text).toBe(
       'The run passed the deadline it was started with, at 200 ms.',
     );
+  });
+});
+
+describe('compaction, at its edges', () => {
+  const sized = (tokens: number, stop: ModelResponse['stop'] = 'toolUse'): ModelResponse => ({
+    ...response(stop === 'toolUse' ? [call('a')] : [], stop),
+    usage: { inputTokens: tokens - 1, outputTokens: 1 },
+  });
+  const resultsIn: RunEvent = {
+    type: 'toolFinished',
+    step: 1,
+    callId: 'a',
+    result: { ok: true, output: 1 },
+  };
+  const big: RunEvent = { type: 'modelResponded', step: 1, response: sized(100) };
+
+  it('is due only waiting on the model, after a response that reached compactAt', () => {
+    expect(compactionDue(initialState, 1)).toBe(false);
+    // Only the input: no response to measure.
+    expect(compactionDue(fold([started]), 1)).toBe(false);
+    // The round is open.
+    expect(compactionDue(fold([started, big]), 1)).toBe(false);
+    const closed = fold([started, big, resultsIn]);
+    expect(compactionDue(closed, 100)).toBe(true);
+    expect(compactionDue(closed, 101)).toBe(false);
+    // Input and output together.
+    expect(compactionDue(closed, 99)).toBe(true);
+    const finished = onEvent(closed, { type: 'runFinished', outcome: 'cancelled', text: '' });
+    expect(compactionDue(finished, 1)).toBe(false);
+  });
+
+  it('measures the last response, and none after a compaction or a pause', () => {
+    const small: RunEvent = { type: 'modelResponded', step: 2, response: sized(10) };
+    const second: RunEvent = {
+      type: 'toolFinished',
+      step: 2,
+      callId: 'a',
+      result: { ok: true, output: 2 },
+    };
+    expect(compactionDue(fold([started, big, resultsIn, small, second]), 50)).toBe(false);
+    const paused = fold([
+      started,
+      { type: 'modelResponded', step: 1, response: sized(100, 'paused') },
+    ]);
+    expect(paused.pending).toEqual({ kind: 'model' });
+    expect(compactionDue(paused, 1)).toBe(false);
+    const compacted = onEvent(fold([started, big, resultsIn]), {
+      type: 'transcriptCompacted',
+      step: 2,
+      summary: 'S',
+      response: { ...response([], 'endTurn'), text: 'S' },
+      replaced: 3,
+    });
+    expect(compactionDue(compacted, 1)).toBe(false);
+  });
+
+  it('folds a compaction into the summary turn, its usage, and a count', () => {
+    const before = fold([started, big, resultsIn]);
+    const summary = {
+      ...response([], 'endTurn'),
+      text: 'S',
+      usage: { inputTokens: 7, outputTokens: 3, cacheReadTokens: 5 },
+    };
+    const event: RunEvent = {
+      type: 'transcriptCompacted',
+      step: 2,
+      summary: 'S',
+      response: summary,
+      replaced: 3,
+    };
+    const once = onEvent(before, event);
+    expect(once).toEqual({
+      ...before,
+      transcript: [summaryTurn('go', 'S')],
+      usage: { inputTokens: 106, outputTokens: 4, cacheReadTokens: 5 },
+      treeUsage: { inputTokens: 106, outputTokens: 4, cacheReadTokens: 5 },
+      compactions: 1,
+    });
+    expect(onEvent(once, event).compactions).toBe(2);
+    expect(summaryTurn('go', 'S')).toEqual({
+      role: 'user',
+      text:
+        'go\n\nThe conversation about this task grew too long, so it was replaced by this summary ' +
+        'of the work so far, written by you. Carry on from it.\n\n<summary>\nS\n</summary>',
+    });
+  });
+
+  it('counts a compacting attempt under its own key', () => {
+    const failed = (compacting?: true): RunEvent => ({
+      type: 'attemptFailed',
+      step: 2,
+      target: { kind: 'model' },
+      error: { message: 'x' },
+      ...(compacting === undefined ? {} : { compacting }),
+    });
+    expect(fold([started, failed(true), failed(true), failed()]).attempts).toEqual({
+      '2:compaction': 2,
+      '2:model': 1,
+    });
+  });
+
+  it('asks for the summary in these words', () => {
+    // The prompt T4's numbers settle (decision 0031). A change to it is a change to what every
+    // compaction asks, so it's made here on purpose.
+    expect(COMPACTION_PROMPT).toBe(
+      'This conversation is about to be replaced by a summary that you write now, so the work ' +
+        'can carry on from the summary alone: nothing before it will be sent again. Write it as ' +
+        'notes to yourself. Keep the task as it was given; what has been found so far, and where; ' +
+        'what has been tried and failed; the decisions made, and why; the questions still open; ' +
+        'and the next step. Quote exactly any identifiers, numbers and lines that will matter. ' +
+        'Answer with the summary only, and do not call any tool.',
+    );
+  });
+
+  it('takes a summary only as text that ends the turn and calls no tool', () => {
+    const text = (t: string, stop: ModelResponse['stop'] = 'endTurn'): ModelResponse => ({
+      ...response([], stop),
+      text: t,
+    });
+    expect(summaryProblem(text('S'))).toBeUndefined();
+    expect(
+      summaryProblem({
+        ...text('S', 'toolUse'),
+        toolCalls: [call('a', 'grep'), call('b', 'read')],
+      }),
+    ).toBe('The summary called a tool (grep, read) instead of answering with text.');
+    // Tool calls are named first, whatever the stop reason.
+    expect(summaryProblem({ ...text('S'), toolCalls: [call('a', 'grep')] })).toBe(
+      'The summary called a tool (grep) instead of answering with text.',
+    );
+    expect(summaryProblem(text('S', 'maxOutputTokens'))).toBe(
+      'The summary stopped with "maxOutputTokens" instead of ending its turn.',
+    );
+    expect(summaryProblem(text(' \n\t'))).toBe('The summary was empty.');
+    expect(summaryProblem(text(''))).toBe('The summary was empty.');
   });
 });

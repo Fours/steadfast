@@ -151,7 +151,7 @@ function journalAsOfNow(writes: Writes) {
     reads,
     /** Moves "now" past `message`, whether or not the store is fed it. */
     pass(message: RunProgress): void {
-      if (message.type === 'text') return;
+      if (message.type !== 'journaled' && message.type !== 'resumed') return;
       told.set(message.runId, Math.max(told.get(message.runId) ?? 0, message.seq));
     },
     told: (runId: string): number => told.get(runId) ?? 0,

@@ -45,6 +45,35 @@ export interface CheckedBudget {
   readonly maxDepth: number;
 }
 
+/**
+ * When a run compacts its transcript (decision 0031). Before each model call, the run reads the
+ * last response's journaled usage, its input and output tokens together, which is the size of the
+ * transcript that call saw plus what it added. Once that reaches `compactAt`, the run asks the
+ * model for a summary of the work so far, in a supervised step of its own, journals it as
+ * `transcriptCompacted`, and carries on from one user turn: the run's input, then the summary.
+ * Nothing from before it is sent again, no earlier turn and none of its thinking. A run compacts
+ * only between steps, never with a tool call or an approval open, and can compact many times.
+ *
+ * The summarizing call's tokens count toward `maxTokens`. It isn't a step for `maxSteps`, and it
+ * has `maxAttemptsPerStep` attempts: a response that calls a tool, stops other than by ending its
+ * turn, or is empty is a failed attempt. A compaction that fails every attempt fails the run.
+ */
+export interface ContextOptions {
+  /**
+   * The tokens, input and output of the last response together, at which the run compacts before
+   * its next model call. A positive integer. Set it well below the model's context window, since
+   * the summarizing call is sent the whole transcript as well.
+   */
+  readonly compactAt: number;
+  /**
+   * The model that writes the summary. Default: the agent's own, whose request is a prefix of the
+   * call before it, so a provider's cache reads the transcript. Another model is sent the agent's
+   * transcript, its responses' provider content included, so it must be one that reads them: the
+   * same provider's adapter, or a scripted model.
+   */
+  readonly summarizer?: Model;
+}
+
 /** What {@link agent} takes. */
 export interface AgentOptions {
   /** Part of every run's journal stream id. Matches `^[a-zA-Z0-9_-]{1,64}$`. */
@@ -61,6 +90,11 @@ export interface AgentOptions {
   readonly persistence: Persistence;
   /** Wall-clock time in ms, for deadlines that survive restarts. Default: the real clock. */
   readonly clock?: () => number;
+  /**
+   * When a run compacts its transcript, as {@link ContextOptions} says. Without it, a run never
+   * compacts.
+   */
+  readonly context?: ContextOptions;
 }
 
 /** What {@link Agent.run} takes. */
@@ -100,6 +134,8 @@ export interface Agent {
   readonly persistence: Persistence;
   /** Its wall-clock time in ms: the one given, or the real clock. */
   readonly clock: () => number;
+  /** When its runs compact their transcripts. Missing when they never do. */
+  readonly context?: ContextOptions;
   /** The journal stream a run's events are kept in: `run-<agent name>-<runId>`. */
   readonly persistenceId: (runId: string) => string;
   /**
@@ -112,7 +148,17 @@ export interface Agent {
 }
 
 const NAME = /^[a-zA-Z0-9_-]{1,64}$/;
-const KEYS = new Set(['name', 'model', 'system', 'tools', 'budget', 'persistence', 'clock']);
+const KEYS = new Set([
+  'name',
+  'model',
+  'system',
+  'tools',
+  'budget',
+  'persistence',
+  'clock',
+  'context',
+]);
+const CONTEXT_KEYS = new Set(['compactAt', 'summarizer']);
 const BUDGET_KEYS = new Set([
   'maxSteps',
   'maxTokens',
@@ -158,7 +204,7 @@ const wallClock = (): number => Date.now();
 /**
  * Defines an agent, checking it now so a bad one fails where it's written.
  * @throws TypeError for a missing or invalid option, unknown keys, or two tools with one name.
- * @throws RangeError for a budget value that isn't a positive integer.
+ * @throws RangeError for a budget value, or a `context.compactAt`, that isn't a positive integer.
  */
 export function agent(options: AgentOptions): Agent {
   // The options' type can't stop untyped callers, or values built at runtime.
@@ -184,6 +230,7 @@ export function agent(options: AgentOptions): Agent {
   if (raw.clock !== undefined && typeof raw.clock !== 'function') {
     throw new TypeError(`${where}: clock must be a function`);
   }
+  const context = raw.context === undefined ? undefined : checkContext(raw.context, where);
 
   const persistenceId = (runId: string): string => `run-${name}-${runId}`;
   const checked: Agent = Object.freeze({
@@ -194,6 +241,7 @@ export function agent(options: AgentOptions): Agent {
     budget,
     persistence: options.persistence,
     clock: options.clock ?? wallClock,
+    ...(context === undefined ? {} : { context }),
     persistenceId,
     run: (runId: string, runOptions: RunOptions) => {
       checkRun(runId, runOptions, persistenceId, where);
@@ -208,6 +256,23 @@ function checkModel(model: unknown, where: string): void {
   if (!isObject(model) || typeof model.name !== 'string' || typeof model.call !== 'function') {
     throw new TypeError(`${where}: model must be a Model, with a name and a call method`);
   }
+}
+
+function checkContext(value: unknown, where: string): ContextOptions {
+  if (!isObject(value)) throw new TypeError(`${where}: context must be an object`);
+  checkKeys(value, CONTEXT_KEYS, `${where}: context`);
+  const { compactAt, summarizer } = value;
+  if (compactAt === undefined) throw new TypeError(`${where}: context needs compactAt`);
+  if (!(typeof compactAt === 'number' && Number.isSafeInteger(compactAt) && compactAt > 0)) {
+    throw new RangeError(
+      `${where}: context.compactAt must be a positive integer, got ${describe(compactAt)}`,
+    );
+  }
+  if (summarizer !== undefined) checkModel(summarizer, `${where}: context.summarizer`);
+  return Object.freeze({
+    compactAt,
+    ...(summarizer === undefined ? {} : { summarizer: summarizer as Model }),
+  });
 }
 
 function checkPersistence(persistence: unknown, where: string): void {

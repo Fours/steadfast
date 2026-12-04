@@ -87,7 +87,13 @@ describe('npm run mutate', () => {
     expect(TARGETS.map((target) => [target.name, target.mutate])).toEqual([
       [
         'fold',
-        ['src/run/state.ts', 'src/run/budget.ts', 'src/run/approvals.ts', 'src/run/request.ts'],
+        [
+          'src/run/state.ts',
+          'src/run/budget.ts',
+          'src/run/approvals.ts',
+          'src/run/request.ts',
+          'src/run/compaction.ts',
+        ],
       ],
       [
         'invariants',

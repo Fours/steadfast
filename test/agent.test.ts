@@ -83,6 +83,44 @@ describe('agent()', () => {
     expect(() => agent(options(overrides))).toThrow(message);
   });
 
+  it('keeps context, checked and frozen, and leaves it out when it isn’t given', () => {
+    const summarizer = scriptedModel([], { name: 'summarizer' });
+    expect(agent(options()).context).toBeUndefined();
+    expect('context' in agent(options())).toBe(false);
+    const a = agent(options({ context: { compactAt: 120_000 } }));
+    expect(a.context).toEqual({ compactAt: 120_000 });
+    expect(Object.isFrozen(a.context)).toBe(true);
+    const b = agent(options({ context: { compactAt: 1, summarizer } }));
+    expect(b.context?.summarizer).toBe(summarizer);
+  });
+
+  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '100', null, Number.NaN])(
+    'throws on a context.compactAt of %s',
+    (compactAt) => {
+      const make = () => agent(options({ context: { compactAt } }));
+      expect(make).toThrow(RangeError);
+      expect(make).toThrow('context.compactAt must be a positive integer');
+    },
+  );
+
+  it.each([
+    ['context that isn’t an object', { context: 5 }, 'context must be an object'],
+    ['context without compactAt', { context: {} }, 'context needs compactAt'],
+    [
+      'an unknown context key',
+      { context: { compactAt: 10, keepLast: 2 } },
+      'context: unknown option "keepLast"',
+    ],
+    [
+      'a summarizer that isn’t a Model',
+      { context: { compactAt: 10, summarizer: { name: 'x' } } },
+      'context.summarizer: model must be a Model',
+    ],
+  ])('throws on %s', (_name, overrides, message) => {
+    expect(() => agent(options(overrides))).toThrow(TypeError);
+    expect(() => agent(options(overrides))).toThrow(message);
+  });
+
   it('throws on options that aren’t an object', () => {
     expect(() => agent(null as unknown as AgentOptions)).toThrow('agent: give an options object');
   });

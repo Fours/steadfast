@@ -50,3 +50,4 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0028](0028-what-1-0-promises.md) | What 1.0 promises: the export lists, the journal, open unions, and a replay line within its version | Accepted | 6 |
 | [0029](0029-mutation-testing-on-demand.md) | Mutation testing covers the run's fold and the invariants, and runs on demand, not on every push | Accepted | 6 |
 | [0030](0030-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Accepted | 6 |
+| [0031](0031-a-run-compacts-its-own-transcript.md) | A run compacts its own transcript in a supervised step, journals the summary, and sends nothing from before it | Accepted | 7 |

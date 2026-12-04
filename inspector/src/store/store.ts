@@ -34,6 +34,7 @@ const KNOWN: Readonly<Record<RunEvent['type'], true>> = {
   approvalDecided: true,
   runFinished: true,
   subRunClosed: true,
+  transcriptCompacted: true,
 };
 
 /**

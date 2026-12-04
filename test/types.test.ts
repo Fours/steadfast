@@ -12,6 +12,8 @@ import {
   delegate,
   tool,
   type Agent,
+  type AgentOptions,
+  type ContextOptions,
   type ApprovalCheck,
   type Budget,
   type DecideReply,
@@ -306,6 +308,26 @@ describe('types', () => {
       readonly depthLeft?: number;
     }>();
     expectTypeOf<Budget['maxDepth']>().toEqualTypeOf<number | undefined>();
+    // Compaction is opt-in: an agent without context never compacts (decision 0031).
+    expectTypeOf<AgentOptions['context']>().toEqualTypeOf<ContextOptions | undefined>();
+    expectTypeOf<Agent['context']>().toEqualTypeOf<ContextOptions | undefined>();
+    expectTypeOf<ContextOptions>().toEqualTypeOf<{
+      readonly compactAt: number;
+      readonly summarizer?: Model;
+    }>();
+    expectTypeOf<RunState['compactions']>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<Extract<RunEvent, { type: 'transcriptCompacted' }>>().toEqualTypeOf<{
+      readonly type: 'transcriptCompacted';
+      readonly step: number;
+      readonly summary: string;
+      readonly response: ModelResponse;
+      readonly replaced: number;
+    }>();
+    expectTypeOf<Extract<RunProgress, { type: 'compacting' }>>().toEqualTypeOf<{
+      readonly type: 'compacting';
+      readonly runId: string;
+      readonly step: number;
+    }>();
     expectTypeOf<RunState['treeUsage']>().toEqualTypeOf<RunState['usage']>();
     expectTypeOf<TimelineToolCall['subRun']>().toEqualTypeOf<
       { readonly agent: string; readonly runId: string } | undefined

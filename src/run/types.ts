@@ -93,6 +93,12 @@ export type RunEvent =
        * how long a failed attempt took. Missing in a journal from before 0.2.0.
        */
       readonly failedAt?: number;
+      /**
+       * Set when the attempt was the compaction before `step`, not that step's model call. Its
+       * target is then `model`, and it's counted apart from the step's own attempts (decision
+       * 0031).
+       */
+      readonly compacting?: true;
     }
   /**
    * A call needs a person's approval, journaled with the response that made it, so the wait
@@ -125,6 +131,22 @@ export type RunEvent =
       readonly timedOut?: true;
     }
   | { readonly type: 'runFinished'; readonly outcome: Outcome; readonly text: string }
+  /**
+   * The run compacted its transcript before `step` (decision 0031). From here on the transcript is
+   * one user turn, the run's input then `summary`, and nothing before it is sent again. Journaled
+   * by an agent with `context` only.
+   */
+  | {
+      readonly type: 'transcriptCompacted';
+      /** The step the run was about to take, which the summary comes before. */
+      readonly step: number;
+      /** The summary's text: the response's text, as it came. */
+      readonly summary: string;
+      /** The summarizing call's response, verbatim, as every response is (decision 0010). */
+      readonly response: ModelResponse;
+      /** How many turns of the transcript the summary replaces. */
+      readonly replaced: number;
+    }
   /**
    * A sub-run the run was closing when it finished has reported, with everything its tree used,
    * so the run's `treeUsage` counts what a cancelled tree spent (decision 0028). Journaled after
@@ -222,8 +244,16 @@ export interface RunState {
   readonly stepResults: readonly { readonly callId: string; readonly result: ToolResult }[];
   /** The current step's approvals, by call id. Empty when nothing in the step needed one. */
   readonly approvals: Readonly<Record<string, Approval>>;
-  /** Failed attempts so far, keyed by `<step>:model` or `<step>:tool:<callId>`. */
+  /**
+   * Failed attempts so far, keyed by `<step>:model`, `<step>:tool:<callId>`, or
+   * `<step>:compaction` for the compaction before a step.
+   */
   readonly attempts: Readonly<Record<string, number>>;
+  /**
+   * How many times the run has compacted its transcript. Missing until it has, so a run that never
+   * compacts has the state 1.0's did.
+   */
+  readonly compactions?: number;
   /**
    * The calls the run was still waiting on when it finished. A finished run closes the sub-run of
    * each delegation among them whenever it's spawned, so none is left open (decision 0008).
@@ -304,7 +334,13 @@ export type RunProgress =
    * first, on every spawn, so a listener knows where it joins. Events up to `seq` come from
    * `readRun`.
    */
-  | { readonly type: 'resumed'; readonly runId: string; readonly seq: number };
+  | { readonly type: 'resumed'; readonly runId: string; readonly seq: number }
+  /**
+   * The run has started compacting its transcript before `step`, so it's quiet until the summary
+   * is journaled as `transcriptCompacted` (decision 0031). Told when the summarizing call starts,
+   * and again if the run resumes before it's journaled.
+   */
+  | { readonly type: 'compacting'; readonly runId: string; readonly step: number };
 
 /**
  * What the model-call child found about one of the response's calls that may need approval: that
@@ -325,6 +361,8 @@ export interface ModelReplied {
   readonly response: ModelResponse;
   /** What the child found about calls that may need approval. Missing when none might. */
   readonly approvals?: readonly ApprovalCheckResult[];
+  /** Set when the call was the compaction before `step`, so the response is its summary. */
+  readonly compacting?: true;
 }
 
 /** The model call failed in a way that trying again won't fix. */
@@ -335,6 +373,8 @@ export interface ModelFailed {
   readonly step: number;
   /** Why it failed. */
   readonly error: StepError;
+  /** Set when the call was the compaction before `step`. */
+  readonly compacting?: true;
 }
 
 /** What a model-call child tells its parent. */
@@ -471,4 +511,9 @@ export function attemptKey(step: number, target: StepTarget): string {
   return target.kind === 'model'
     ? `${String(step)}:model`
     : `${String(step)}:tool:${target.callId}`;
+}
+
+/** The key `attempts` counts the attempts at the compaction before `step` under. */
+export function compactionKey(step: number): string {
+  return `${String(step)}:compaction`;
 }
