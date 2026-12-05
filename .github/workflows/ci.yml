@@ -80,10 +80,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
 
-  # Real processes: three incident nodes and a dispatcher from examples/cluster/, on TCP and
   # The example's rehearsal, seeds 1 to 1,000 of each case on one node and on three, hashed against
-  # the histories recorded before milestone 6's T5 split the complex functions. `npm test` checks
-  # one node and the first 25 seeds on three; three nodes' 1,000 take about ten minutes.
+  # the histories recorded before milestone 6's T5 split the complex functions, and a tree that
+  # compacts, seeds 1 to 1,000 on three nodes (milestone 7, T2). `npm test` checks one node and the
+  # first 25 seeds on three; three nodes' 1,000 take about ten minutes.
   histories:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -95,7 +95,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:histories
-
+  # Real processes: three incident nodes and a dispatcher from examples/cluster/, on TCP and
   # Postgres, with the default timings: 1,000 runs and a kill -9, and a graceful leave (milestone 5,
   # T6). A job of its own, on one Node line, since its timings are real ones and its processes want
   # the runner to themselves.

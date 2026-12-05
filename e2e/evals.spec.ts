@@ -162,6 +162,7 @@ test('lists what every seed is checked for', async ({ evals: page }) => {
     .getByRole('tab', { name: 'What’s checked' })
     .click();
   const checks = pane(page, 'What’s checked').getByRole('listitem');
-  await expect(checks).toHaveCount(8);
+  await expect(checks).toHaveCount(9);
   await expect(checks.filter({ hasText: 'atMostOnceEffects' })).toContainText('never runs twice');
+  await expect(checks.filter({ hasText: 'compactsCleanly' })).toContainText('only between steps');
 });

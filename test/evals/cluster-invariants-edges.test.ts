@@ -264,6 +264,38 @@ describe('drainsCleanly', () => {
     ]);
   });
 
+  it('tells a summary from its step’s call, and judges it by its own write', () => {
+    const summary = (time: number, node = 'node-2') =>
+      note(time, 'modelCall', { runId: ROOT, step: 3, compacting: true }, node);
+    const leaving = [...leave, live('node-2', 0, 1_000), exited, summary(L + 10)];
+    // The summary under way as the node left, then step 3's own call on another: not a repeat.
+    expect(drain([...leaving, call(S + 100, 'node-3')], S - 100)).toEqual([]);
+    // The summary asked again on another node, with no summary written by the exit.
+    const again = {
+      invariant: 'drainsCleanly',
+      message: `the summary before step 3 of run ${ROOT}, under way on node-2 as it left at 40000 ms, was cut off and made again at 40600 ms on node-3`,
+      time: S,
+      nodes: ['node-2'],
+    };
+    expect(drain([...leaving, summary(S + 100, 'node-3')], S - 100)).toEqual([again]);
+    // Its summary written by the exit, at it exactly, or after.
+    const compacted = (at: number) => {
+      const seq = journal.filter((e) => e.persistenceId === TRIAGE).length + 1;
+      const event = { type: 'transcriptCompacted', step: 3 } as unknown as JsonValue;
+      const events = [...journal, { persistenceId: TRIAGE, seq, event }];
+      return check(
+        'drainsCleanly',
+        history(
+          [...writes(S - 100), appended(at, TRIAGE, seq), ...leaving, summary(S + 100, 'node-3')],
+          events,
+          { end: 60_000 },
+        ),
+      );
+    };
+    expect(compacted(S)).toEqual([]);
+    expect(compacted(S + 1)).toEqual([again]);
+  });
+
   it('passes a cut call that was neither made again nor reported interrupted', () => {
     expect(drain([...leave, live('node-2', 0, 1_000), exited, call(L + 10)])).toEqual([]);
   });

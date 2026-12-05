@@ -9,7 +9,13 @@ import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { agent, isAgent, type Agent } from '../agent.js';
 import { delegate } from '../delegate.js';
 import { ModelError, type Model, type ModelRequest, type ModelResponse } from '../model.js';
-import { readRun, type RunTimeline, type TimelineStep } from '../read-run.js';
+import {
+  readRun,
+  type RunTimeline,
+  type TimelineAttempt,
+  type TimelineCompaction,
+  type TimelineStep,
+} from '../read-run.js';
 import type { RunReport } from '../run/types.js';
 import { startRun, type RunHandle } from '../start-run.js';
 import type { Tool } from '../tool.js';
@@ -24,11 +30,14 @@ import { foldRecording, recordedAgents } from './fold-recording.js';
 import { record } from './record.js';
 import type { Recording } from './recording.js';
 import {
+  compactionDeparture,
   endedAsking,
   endingOf,
   eventAt,
   hang,
   pastRecording,
+  recordedCompactions,
+  replayContext,
   requestChanges,
   responseDeparture,
   waitUntil,
@@ -45,6 +54,10 @@ export interface ReplayOptions {
    * A budget isn't part of a request, so a changed budget needs no assumption. The replay goes
    * on, and leaves with a `budget` divergence only at the step where the run now stops on its
    * budget and the recording didn't.
+   *
+   * A changed `context.compactAt` leaves with a `compaction` divergence where the run would now
+   * compact and the recording didn't, or the other way round. `'compaction'` carries on past it,
+   * with each run compacting where its recording did (decision 0034).
    */
   readonly assume?: readonly ReplayAssumption[];
 }
@@ -98,11 +111,14 @@ interface Found {
 }
 
 const KEYS = new Set(['assume']);
-const ASSUMPTIONS: ReadonlySet<string> = new Set(['system', 'tools', 'model']);
+const ASSUMPTIONS: ReadonlySet<string> = new Set(['system', 'tools', 'model', 'compaction']);
 /** How a sub-run cancelled by its parent's end words it, so it isn't replayed as a person's cancel. */
 const BY_PARENT = 'Cancelled: The parent run finished:';
 const CANCELLED = 'Cancelled: ';
 const MODEL_FAILED = 'The model call failed: ';
+/** How a run that a summarizing call failed outright ends, after the step it came before. */
+const compactionFailed = (step: number): string =>
+  `The compaction before step ${String(step)} failed: `;
 
 /**
  * Replays `recording` against `agents` as they are now, with no model calls. `agents[0]` is the
@@ -177,7 +193,9 @@ function checkOptions(options: unknown): ReadonlySet<ReplayAssumption> {
   const { assume } = options as { assume?: unknown };
   if (assume === undefined) return new Set();
   if (!Array.isArray(assume) || !assume.every((a) => ASSUMPTIONS.has(a as string))) {
-    throw new TypeError("replay: assume must be an array of 'system', 'tools' and 'model'");
+    throw new TypeError(
+      "replay: assume must be an array of 'system', 'tools', 'model' and 'compaction'",
+    );
   }
   return new Set(assume as ReplayAssumption[]);
 }
@@ -216,11 +234,7 @@ async function run(
   const rebuilt = new Map<string, Agent>();
   const originals = new Map<string, Agent>();
   /** Step `step` as `name`'s recorded run reached it, or nothing if it didn't. */
-  const recordedStep = (
-    recorded: RecordedRunFold | undefined,
-    name: string,
-    step: number,
-  ): TimelineStep | undefined =>
+  const recordedStep = (recorded: RecordedRunFold | undefined, name: string, step: number) =>
     recorded?.agent === name
       ? (recorded.timeline.steps.find((s) => s.step === step) ??
         endedAsking(recorded.timeline, step, specs.get(name)))
@@ -232,59 +246,139 @@ async function run(
     signal: AbortSignal,
     runId: string,
     step: number,
+    compacting: boolean,
   ): Promise<ModelResponse> => {
     if (found !== undefined) return hang(signal);
-    const now = rebuilt.get(name) as Agent;
     const recorded = folds.get(runId);
     const was = recordedStep(recorded, name, step);
-    if (recorded === undefined || was === undefined) {
+    const compactions =
+      recorded?.agent === name ? recordedCompactions(recorded.timeline, specs.get(name)) : [];
+    const summarized = compactions.find((c) => c.step === step);
+    // A summary before a step the recording never reached is past it, as the step is.
+    if (recorded === undefined || (compacting ? (summarized ?? was) : was) === undefined) {
       diverge({ runId, agent: name, step, reason: pastRecording(recorded, name, runId, step) });
       return hang(signal);
     }
-    const { timeline } = recorded;
-    const departed = await requestDeparture(runId, step, was, request, now);
+    const own = originals.get(name)?.context;
+    const moved = compactionDeparture(step, request, compacting, compactions, own);
+    if (moved !== undefined) {
+      if (!assume.has('compaction')) {
+        diverge({ runId, agent: name, step, reason: moved });
+        return hang(signal);
+      }
+      if (!assumed.includes('compaction')) assumed.push('compaction');
+    }
+    if (!compacting) {
+      // A step the recording reached, checked above.
+      return answerStep(name, request, signal, runId, step, recorded.timeline, was as TimelineStep);
+    }
+    // Missing only when the transcript left the recording before, which the replay has found.
+    if (summarized === undefined) return hang(signal);
+    return answerSummary(name, request, signal, runId, step, recorded.timeline, summarized);
+  };
+
+  /** A step's own call, answered from the recorded step. */
+  const answerStep = async (
+    name: string,
+    request: ModelRequest,
+    signal: AbortSignal,
+    runId: string,
+    step: number,
+    timeline: RunTimeline,
+    asked: TimelineStep,
+  ): Promise<ModelResponse> => {
+    const now = rebuilt.get(name) as Agent;
+    const departed = await requestDeparture(runId, step, asked.request, request, now, false);
     if (departed !== undefined) {
       diverge(departed);
       return hang(signal);
     }
-    const key = `${runId}:${String(step)}`;
-    const attempt = (attempts.get(key) ?? 0) + 1;
-    attempts.set(key, attempt);
-    const failed = was.attempts[attempt - 1];
-    if (failed !== undefined) {
-      await waitUntil(kit.scheduler, at(eventAt(timeline, failed.seq)), signal);
-      throw new ModelError(failed.error.message, { retryable: true });
-    }
-    const { response } = was;
+    await failAsRecorded(`${runId}:${String(step)}`, asked.attempts, timeline, signal);
+    const { response } = asked;
     if (response === undefined) {
       // The run ended during this call: a model failure ends it at once, and anything else, such as
       // its deadline or a cancel, ends it while the call waits.
-      const ending = endingOf(timeline);
-      if (ending?.outcome === 'failed' && ending.text.startsWith(MODEL_FAILED)) {
-        const last = timeline.events.at(-1);
-        await waitUntil(kit.scheduler, at(last?.timestamp ?? 0), signal);
-        throw new ModelError(ending.text.slice(MODEL_FAILED.length), { retryable: false });
-      }
-      return hang(signal);
+      return endedDuring(timeline, MODEL_FAILED, signal);
     }
-    const treated = await responseDeparture(was, response, now, specs.get(name));
+    const treated = await responseDeparture(asked, response, now, specs.get(name));
     if (treated !== undefined) {
       diverge({ runId, agent: name, step, reason: treated });
       return hang(signal);
     }
-    await waitUntil(kit.scheduler, at(eventAt(timeline, was.responseSeq ?? 0)), signal);
+    await waitUntil(kit.scheduler, at(eventAt(timeline, asked.responseSeq ?? 0)), signal);
     return response;
   };
 
-  /** Where `request` departs from step `was`'s, as a divergence, unless assumed. */
+  /**
+   * Fails the call as its recorded attempt of the same number failed, after the same wait, or
+   * returns once the call has no failed attempt left to repeat. `key` counts its attempts.
+   */
+  const failAsRecorded = async (
+    key: string,
+    failures: readonly TimelineAttempt[],
+    timeline: RunTimeline,
+    signal: AbortSignal,
+  ): Promise<void> => {
+    const attempt = (attempts.get(key) ?? 0) + 1;
+    attempts.set(key, attempt);
+    const failed = failures[attempt - 1];
+    if (failed === undefined) return;
+    await waitUntil(kit.scheduler, at(eventAt(timeline, failed.seq)), signal);
+    throw new ModelError(failed.error.message, { retryable: true });
+  };
+
+  /** A summarizing call, answered from the recorded compaction before `step` (decision 0034). */
+  const answerSummary = async (
+    name: string,
+    request: ModelRequest,
+    signal: AbortSignal,
+    runId: string,
+    step: number,
+    timeline: RunTimeline,
+    summarized: TimelineCompaction,
+  ): Promise<ModelResponse> => {
+    const now = rebuilt.get(name) as Agent;
+    const departed = await requestDeparture(runId, step, summarized.request, request, now, true);
+    if (departed !== undefined) {
+      diverge(departed);
+      return hang(signal);
+    }
+    // Counted apart from the step's own call, as the run counts them.
+    const key = `${runId}:${String(step)}:compaction`;
+    await failAsRecorded(key, summarized.attempts, timeline, signal);
+    const { response } = summarized;
+    if (response === undefined) return endedDuring(timeline, compactionFailed(step), signal);
+    await waitUntil(kit.scheduler, at(eventAt(timeline, summarized.responseSeq ?? 0)), signal);
+    return response;
+  };
+
+  /**
+   * A call the recorded run ended during: a failure, whose text starts with `failedWith`, ends it
+   * at once, and anything else ends it while the call waits.
+   */
+  const endedDuring = async (
+    timeline: RunTimeline,
+    failedWith: string,
+    signal: AbortSignal,
+  ): Promise<never> => {
+    const ending = endingOf(timeline);
+    if (ending?.outcome === 'failed' && ending.text.startsWith(failedWith)) {
+      const last = timeline.events.at(-1);
+      await waitUntil(kit.scheduler, at(last?.timestamp ?? 0), signal);
+      throw new ModelError(ending.text.slice(failedWith.length), { retryable: false });
+    }
+    return hang(signal);
+  };
+
+  /** Where `request` departs from the recorded one, as a divergence, unless assumed. */
   const requestDeparture = async (
     runId: string,
     step: number,
-    was: TimelineStep,
+    recorded: ModelRequest,
     request: ModelRequest,
     now: Agent,
+    summarizing: boolean,
   ): Promise<Found | undefined> => {
-    const recorded = was.request;
     const departure = transcriptDeparture(recorded.transcript, request.transcript);
     if (departure !== undefined) {
       // A delegation's result differs because its sub-run went another way, which is where it left.
@@ -293,7 +387,7 @@ async function run(
       const below = subRun === undefined ? undefined : await firstEnding(subRun);
       return below ?? { runId, agent: now.name, step, reason: departureDivergence(departure) };
     }
-    const parts = requestChanges(recorded, request, now, specs.get(now.name));
+    const parts = requestChanges(recorded, request, now, specs.get(now.name), summarizing);
     for (const [part, divergence] of parts) {
       if (!assume.has(part)) return { runId, agent: now.name, step, reason: divergence };
       if (!assumed.includes(part)) assumed.push(part);
@@ -346,9 +440,9 @@ async function run(
         ...(t.approvalTimeoutMs === undefined ? {} : { approvalTimeoutMs: t.approvalTimeoutMs }),
       });
     });
-    const model: Model = {
-      name: a.model.name,
-      call: (request, { signal, runId, step }) => {
+    const replayModel = (name: string): Model => ({
+      name,
+      call: (request, { signal, runId, step, compacting }) => {
         if (runId === undefined || step === undefined) {
           return Promise.reject(
             new ModelError('A replay model is only called by a run, which names its run and step', {
@@ -356,17 +450,19 @@ async function run(
             }),
           );
         }
-        return answer(a.name, request, signal, runId, step);
+        return answer(a.name, request, signal, runId, step, compacting === true);
       },
-    };
+    });
+    const context = replayContext(a, specs.get(a.name), assume, replayModel);
     const made = agent({
       name: a.name,
-      model,
+      model: replayModel(a.model.name),
       system: a.system,
       tools,
       budget: a.budget,
       persistence,
       clock,
+      ...(context === undefined ? {} : { context }),
     });
     rebuilt.set(a.name, made);
     return made;

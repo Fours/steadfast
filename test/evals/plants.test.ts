@@ -9,13 +9,26 @@ import { recordCase } from '../../examples/incident-triage/evals/cases.ts';
 import type { Recording } from '../../src/evals/index.ts';
 import { INVARIANTS } from '../../src/evals/invariants.ts';
 import { PLANTS, type Plant } from '../../src/internal/plants.ts';
+import type { Agent } from '../../src/index.ts';
+import { compactingAgents, compactingCase } from './compacting-case.ts';
 import { caseScenario, loadCase } from './rehearsal-helpers.ts';
 
 const SEEDS = 500;
 /** `ignore-deadline` needs a deadline that fires: two minutes, with nobody deciding the page. */
 const DEADLINE_MS = 120_000;
 
-async function caseFor(plant: Plant): Promise<{ recording: Recording; deadlineMs?: number }> {
+interface PlantCase {
+  readonly recording: Recording;
+  readonly deadlineMs?: number;
+  /** The agents to rehearse, in place of the example's. */
+  readonly agents?: readonly Agent[];
+}
+
+async function caseFor(plant: Plant): Promise<PlantCase> {
+  // Compacting mid-round needs a tree that compacts (decision 0034).
+  if (plant === 'compact-mid-round') {
+    return { recording: await compactingCase(), agents: compactingAgents().agents };
+  }
   if (plant !== 'ignore-deadline') return { recording: loadCase('4211-approved') };
   return {
     recording: await recordCase('4211-timed-out', { deadlineMs: DEADLINE_MS }),
@@ -27,8 +40,12 @@ describe('planted bugs', () => {
   it.each(Object.entries(PLANTS) as [Plant, string][])(
     '%s is found by %s, and its shrunk line replays it',
     async (plant, invariant) => {
-      const { recording, deadlineMs } = await caseFor(plant);
-      const options = { nodes: 1, ...(deadlineMs === undefined ? {} : { deadlineMs }) };
+      const { recording, deadlineMs, agents } = await caseFor(plant);
+      const options = {
+        nodes: 1,
+        ...(deadlineMs === undefined ? {} : { deadlineMs }),
+        ...(agents === undefined ? {} : { agents }),
+      };
       const planted = caseScenario(recording, { ...options, plant });
       const report = await rehearse(planted, {
         seeds: { from: 1, count: SEEDS },

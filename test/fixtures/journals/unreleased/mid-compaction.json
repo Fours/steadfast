@@ -1,0 +1,179 @@
+{
+  "steadfast": "1.0.0",
+  "troupe": "1.5.0",
+  "run": {
+    "name": "mid-compaction",
+    "about": "Stopped while the summary was asked for, after a tool call that reached compactAt.",
+    "finished": false,
+    "compacts": true
+  },
+  "streams": {
+    "run-investigator-mid-compaction": [
+      {
+        "seq": 1,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runStarted",
+          "agent": "investigator",
+          "model": "scripted",
+          "input": "Checkout is returning 502s.",
+          "startedAt": 0,
+          "agentHash": "a55b04d5c86fd5e4",
+          "version": "1.0.0"
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 1,
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 900,
+              "outputTokens": 150
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "toolFinished",
+          "step": 1,
+          "callId": "call_log",
+          "result": {
+            "ok": true,
+            "output": {
+              "tool": "read_log",
+              "input": {
+                "service": "checkout"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "snapshots": {},
+  "states": {
+    "run-investigator-mid-compaction": {
+      "phase": "running",
+      "input": "Checkout is returning 502s.",
+      "startedAt": 0,
+      "limits": {},
+      "transcript": [
+        {
+          "role": "user",
+          "text": "Checkout is returning 502s."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 900,
+              "outputTokens": 150
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "toolResults",
+          "results": [
+            {
+              "callId": "call_log",
+              "result": {
+                "ok": true,
+                "output": {
+                  "tool": "read_log",
+                  "input": {
+                    "service": "checkout"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "step": 1,
+      "usage": {
+        "inputTokens": 900,
+        "outputTokens": 150
+      },
+      "treeUsage": {
+        "inputTokens": 900,
+        "outputTokens": 150
+      },
+      "pending": {
+        "kind": "model"
+      },
+      "stepResults": [],
+      "approvals": {},
+      "attempts": {},
+      "unfinished": [],
+      "version": "1.0.0"
+    }
+  }
+}

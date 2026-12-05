@@ -71,7 +71,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
-    "test:histories": "STEADFAST_HISTORIES=full vitest run test/evals/histories.test.ts",
+    "test:histories": "STEADFAST_HISTORIES=full vitest run test/evals/histories.test.ts test/evals/compaction-rehearsal.test.ts",
     "histories:record": "STEADFAST_HISTORIES=record vitest run test/evals/histories.test.ts",
     "example": "npm run build --silent && node examples/incident-triage/main.ts",
     "example:check": "node scripts/check-example.ts",

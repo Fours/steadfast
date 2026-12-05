@@ -1,0 +1,163 @@
+{
+  "steadfast": "1.0.0",
+  "troupe": "1.5.0",
+  "run": {
+    "name": "budget",
+    "about": "Started with a token limit, which the first response went past.",
+    "finished": true
+  },
+  "streams": {
+    "run-triage-budget": [
+      {
+        "seq": 1,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runStarted",
+          "agent": "triage",
+          "model": "scripted",
+          "input": "Checkout is returning 502s.",
+          "startedAt": 0,
+          "limits": {
+            "maxTokens": 100
+          },
+          "agentHash": "7f0ee618b8da7134",
+          "version": "1.0.0"
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 1,
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 90,
+              "outputTokens": 30
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runFinished",
+          "outcome": "tokensExceeded",
+          "text": "The run used 120 tokens, reaching its budget of 100."
+        }
+      }
+    ]
+  },
+  "snapshots": {},
+  "states": {
+    "run-triage-budget": {
+      "phase": "finished",
+      "input": "Checkout is returning 502s.",
+      "startedAt": 0,
+      "limits": {
+        "maxTokens": 100
+      },
+      "transcript": [
+        {
+          "role": "user",
+          "text": "Checkout is returning 502s."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 90,
+              "outputTokens": 30
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "step": 1,
+      "usage": {
+        "inputTokens": 90,
+        "outputTokens": 30
+      },
+      "treeUsage": {
+        "inputTokens": 90,
+        "outputTokens": 30
+      },
+      "pending": {
+        "kind": "none"
+      },
+      "stepResults": [],
+      "approvals": {},
+      "attempts": {},
+      "unfinished": [
+        "call_log"
+      ],
+      "version": "1.0.0",
+      "outcome": "tokensExceeded",
+      "text": "The run used 120 tokens, reaching its budget of 100."
+    }
+  }
+}

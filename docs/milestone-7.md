@@ -130,8 +130,8 @@ Do these in order, except T3, which can run any time after T1. Each one ends wit
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. Compaction in the run | Done | |
-| T2. Replay, the rehearsal and journals | Not started | |
+| T1. Compaction in the run | Done | 118655d |
+| T2. Replay, the rehearsal and journals | Done | |
 | T3. Context management in the Anthropic adapter | Not started | |
 | T4. The long case, and what compaction costs | Not started | |
 | T5. The run view and the docs | Not started | |
@@ -159,17 +159,19 @@ Write [0031](#decision-records).
 
 ### T2. Replay, the rehearsal and journals
 
+Write [0034](#decision-records), added during the task.
+
 - Replay of compaction calls, and the `compaction` divergence
 - Step faults on the compaction call, and `compactsCleanly`
 - Compacted runs in `scripts/journal-runs.ts`, recorded into `unreleased/`
 
 **Done when:**
 
-- [ ] A recording with compactions replays to the same end, with no model calls
-- [ ] An agent with another `compactAt` diverges with `compaction`, and `assume` carries on past it
-- [ ] Seeds 1 to 1,000 of a compacting case pass every invariant on one node and three, and a run planted to compact mid-round fails `compactsCleanly`
-- [ ] Every 1.0.0 fixture still folds and resumes, and the new `unreleased/` fixtures do too
-- [ ] `npm run mutate -- --target invariants` keeps its floor
+- [x] A recording with compactions replays to the same end, with no model calls
+- [x] An agent with another `compactAt` diverges with `compaction`, and `assume` carries on past it
+- [x] Seeds 1 to 1,000 of a compacting case pass every invariant on one node and three, and a run planted to compact mid-round fails `compactsCleanly`
+- [x] Every 1.0.0 fixture still folds and resumes, and the new `unreleased/` fixtures do too
+- [x] `npm run mutate -- --target invariants` keeps its floor
 
 ### T3. Context management in the Anthropic adapter
 
@@ -240,7 +242,7 @@ Only after T6, and only if the milestone is otherwise done.
 - [ ] Every 1.0.0 fixture folds and resumes, and 1.1.0's are in the repo.
 - [ ] The API reports changed only by addition.
 - [ ] `@kylewillett/steadfast` 1.1.0 is on npm with provenance.
-- [ ] Records 0031 to 0033 are Accepted, each with its evidence.
+- [ ] Records 0031 to 0034 are Accepted, each with its evidence.
 
 ## Decision records
 
@@ -251,6 +253,7 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
 | [0031](decisions/0031-a-run-compacts-its-own-transcript.md) | A run compacts its own transcript in a supervised step, journals the summary, and sends nothing from before it | T1 |
 | 0032 | Provider-side context management is an adapter option, and its blocks are journaled and resent as they came | T3 |
 | 0033 | What compaction costs and keeps, measured on a recorded long case and a live one | T4 |
+| [0034](decisions/0034-replay-and-the-rehearsal-treat-a-compaction-as-a-model-call-of-its-own.md) | Replay and the rehearsal treat a compaction as a model call of its own | T2 |
 
 ## Open questions
 

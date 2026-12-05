@@ -162,6 +162,7 @@ export interface Model {
 
 // @public
 export interface ModelCallOptions {
+    readonly compacting?: true;
     readonly onText?: (text: string) => void;
     readonly runId?: string;
     readonly signal: AbortSignal;
@@ -345,6 +346,7 @@ export type RunEvent = {
 
 // @public
 export interface RunFold {
+    readonly compactions: readonly TimelineCompaction[];
     readonly state: RunState;
     readonly steps: readonly TimelineStep[];
 }
@@ -617,6 +619,17 @@ export interface TimelineAttempt {
     readonly error: StepError;
     readonly failedAt?: number;
     readonly seq: number;
+}
+
+// @public
+export interface TimelineCompaction {
+    readonly attempts: readonly TimelineAttempt[];
+    readonly replaced?: number;
+    readonly request: ModelRequest;
+    readonly response?: ModelResponse;
+    readonly responseSeq?: number;
+    readonly step: number;
+    readonly summary?: string;
 }
 
 // @public

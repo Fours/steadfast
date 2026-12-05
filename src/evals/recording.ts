@@ -55,6 +55,19 @@ export interface AgentSpec {
   readonly tools: readonly RecordedTool[];
   /** Its budget, with every default filled in. */
   readonly budget: CheckedBudget;
+  /**
+   * When its runs compacted their transcripts (decision 0031). Missing for an agent without
+   * `context`, and in every recording made before 1.1.0.
+   */
+  readonly context?: RecordedContext;
+}
+
+/** An agent's `context`, as a recording keeps it: its numbers, and its summarizer's name. */
+export interface RecordedContext {
+  /** The tokens of the last response at which a run compacted before its next model call. */
+  readonly compactAt: number;
+  /** The summarizer's model name. Missing when the agent's own model summarized. */
+  readonly summarizer?: string;
 }
 
 /** A tool as a recording keeps it: what the model was told, and how the run treats a call. */

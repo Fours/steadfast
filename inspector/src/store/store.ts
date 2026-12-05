@@ -342,7 +342,11 @@ export function createRunStore(inputs: RunStoreInputs): RunStore {
         (timeline) => {
           run.scrubs.set(seq, {
             events: timeline.events.map(({ seq: s, event }) => ({ seq: s, event })),
-            fold: { state: timeline.state, steps: timeline.steps },
+            fold: {
+              state: timeline.state,
+              steps: timeline.steps,
+              compactions: timeline.compactions,
+            },
           });
         },
         (error: unknown) => {

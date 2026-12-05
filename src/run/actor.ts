@@ -39,7 +39,7 @@ import {
   timedOut,
 } from './approvals.js';
 import { agentHash } from './fingerprint.js';
-import { compactionDue, summaryProblem } from './compaction.js';
+import { compactionDue, summaryProblem, transcriptDue } from './compaction.js';
 import { compactionRequestOf, requestOf, toolSpecsOf } from './request.js';
 import { continues, finalText, initialState, onEvent, outcomeOf } from './state.js';
 import {
@@ -208,13 +208,23 @@ export function runActor(
   const specs = toolSpecsOf(agent);
   const { context } = agent;
 
+  /** Planted for a test: compacts with the step's tool round open, as soon as it's due. */
+  const midRound = isPlanted(agent, 'compact-mid-round');
+  const compactsMidRound = (state: RunState): boolean =>
+    midRound &&
+    context !== undefined &&
+    state.phase === 'running' &&
+    state.pending.kind === 'tools' &&
+    transcriptDue(state.transcript, context.compactAt);
+
   /** Whether the run compacts before its next model call (decision 0031). */
   const compacts = (state: RunState): boolean =>
-    context !== undefined && compactionDue(state, context.compactAt);
+    (context !== undefined && compactionDue(state, context.compactAt)) || compactsMidRound(state);
 
   /** Whether the run is waiting on the compaction before `step`. */
   const awaitsCompaction = (state: RunState, step: number): boolean =>
-    awaitsModel(state, step) && compacts(state);
+    (awaitsModel(state, step) || (compactsMidRound(state) && step === state.step + 1)) &&
+    compacts(state);
 
   /** Whether the run is waiting on `step`'s own model call, with no compaction before it. */
   const awaitsStepCall = (state: RunState, step: number): boolean =>
@@ -331,7 +341,10 @@ export function runActor(
     if (pending.kind === 'model') {
       if (compacts(state)) startCompaction(state, ctx);
       else startModel(state, ctx);
-    } else if (pending.kind === 'tools') startTools(state, ctx, pending.callIds, resuming);
+    } else if (pending.kind === 'tools') {
+      startTools(state, ctx, pending.callIds, resuming);
+      if (compactsMidRound(state)) startCompaction(state, ctx);
+    }
   };
 
   /** Closes a finished run's tree, and reports once it has closed. */

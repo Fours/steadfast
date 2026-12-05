@@ -116,7 +116,10 @@ interface Recorder {
   readonly b: Loaded;
   readonly kit: TestKit;
   readonly agents: (models: Partial<Env['models']>, run?: Env['run']) => Agents;
-  /** Spawns `agents.triage`'s run, named for the run being recorded. */
+  /**
+   * Spawns the root's run, named for the run being recorded: `agents.triage`'s, or for a run that
+   * compacts, `agents.investigator`'s.
+   */
   readonly spawn: (agents: Agents, limits?: { readonly maxTokens: number }) => ActorRef<RunMsg>;
   /** Runs the system, with no time passing, until `done` holds. For a run held open. */
   readonly until: (done: () => boolean) => Promise<void>;
@@ -345,6 +348,45 @@ const RECORDERS: Record<string, (r: Recorder) => Promise<void>> = {
     spawn(agents({ triage: script(b, [...steps, () => hold(() => (held = true))]) }));
     await until(() => held);
   },
+
+  async compacted({ b, kit, agents, spawn }) {
+    const { callTool, say } = b.testkit;
+    // The scripted model answers in order: the summary is its second answer.
+    spawn(
+      agents({
+        investigator: script(b, [
+          callTool(
+            'read_log',
+            { service: 'checkout' },
+            { id: 'call_log', usage: { inputTokens: 900, outputTokens: 150 } },
+          ),
+          say('Checkout 502s since the 14:02 deploy. read_log showed pool exhaustion.', {
+            usage: { inputTokens: 1_100, outputTokens: 40 },
+          }),
+          say('A bad deploy of checkout.'),
+        ]),
+      }),
+    );
+    await kit.settle();
+  },
+
+  async 'mid-compaction'({ b, agents, spawn, until }) {
+    const { callTool } = b.testkit;
+    let held = false;
+    spawn(
+      agents({
+        investigator: script(b, [
+          callTool(
+            'read_log',
+            { service: 'checkout' },
+            { id: 'call_log', usage: { inputTokens: 900, outputTokens: 150 } },
+          ),
+          () => hold(() => (held = true)),
+        ]),
+      }),
+    );
+    await until(() => held);
+  },
 };
 
 type Entry = Parameters<Build['testkit']['scriptedModel']>[0][number];
@@ -380,7 +422,11 @@ async function record(b: Loaded, run: JournalRun): Promise<Fixture> {
     made = agentsOf(b, {
       persistence,
       clock,
-      models: { triage: models.triage ?? unused(b), researcher: models.researcher ?? unused(b) },
+      models: {
+        triage: models.triage ?? unused(b),
+        researcher: models.researcher ?? unused(b),
+        investigator: models.investigator ?? unused(b),
+      },
       run: run ?? ((tool, input) => Promise.resolve({ tool, input } as JsonValue)),
     });
     return made;
@@ -389,11 +435,14 @@ async function record(b: Loaded, run: JournalRun): Promise<Fixture> {
     b,
     kit,
     agents,
-    spawn: (a, limits) =>
-      kit.system.spawn(
-        a.triage.run(run.name, { input: INPUT, ...(limits === undefined ? {} : { limits }) }),
+    spawn: (a, limits) => {
+      const rootAgent = run.compacts === true ? a.investigator : a.triage;
+      if (rootAgent === undefined) throw new Error(`record-journals: no agent for ${run.name}`);
+      return kit.system.spawn(
+        rootAgent.run(run.name, { input: INPUT, ...(limits === undefined ? {} : { limits }) }),
         run.name,
-      ),
+      );
+    },
     async until(done) {
       for (let i = 0; i < 100_000 && !done(); i++) {
         kit.scheduler.runReady();
@@ -445,6 +494,18 @@ async function record(b: Loaded, run: JournalRun): Promise<Fixture> {
   return { ...fixture, streams, snapshots, states };
 }
 
+/** Whether `b`'s `agent()` takes `context`, so it can make `investigator`. */
+function makesInvestigator(b: Loaded): boolean {
+  const persistence = b.persistence.inMemoryPersistence();
+  const agents = agentsOf(b, {
+    persistence,
+    clock: () => 0,
+    models: { triage: unused(b), researcher: unused(b) },
+    run: () => Promise.resolve(null),
+  });
+  return agents.investigator !== undefined;
+}
+
 /** `snapshot`'s journal with a snapshot from an older version, which would fold it as finished. */
 function olderSnapshot(of: Fixture): Fixture {
   const [id, snapshot] = Object.entries(of.snapshots)[0] ?? [];
@@ -477,13 +538,16 @@ async function main(): Promise<void> {
   const write = (fixture: Fixture): void => {
     writeFileSync(join(out, `${fixture.run.name}.json`), `${JSON.stringify(fixture, null, 2)}\n`);
   };
-  for (const run of JOURNAL_RUNS) {
+  // A build before 1.1.0 can't make the agent that compacts, so it records the runs it can.
+  const canCompact = makesInvestigator(b);
+  const runs = JOURNAL_RUNS.filter((run) => canCompact || run.compacts !== true);
+  for (const run of runs) {
     const fixture = await record(b, run);
     write(fixture);
     if (run.name === 'snapshot') write(olderSnapshot(fixture));
   }
   console.log(
-    `record-journals: ${String(JOURNAL_RUNS.length + 1)} runs from Steadfast ${b.versions.steadfast} on Troupe ${b.versions.troupe}, written to ${out}`,
+    `record-journals: ${String(runs.length + 1)} runs from Steadfast ${b.versions.steadfast} on Troupe ${b.versions.troupe}, written to ${out}`,
   );
 }
 

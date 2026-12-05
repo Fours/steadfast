@@ -106,11 +106,12 @@ export function modelCall(options: ModelCallChildOptions): ActorDef<ModelCallMsg
       // The attempt goes with each piece, so a listener can drop what a failed attempt streamed.
       const callOptions =
         onText === undefined
-          ? { signal, runId, step }
+          ? { signal, runId, step, ...tag }
           : {
               signal,
               runId,
               step,
+              ...tag,
               onText: (text: string) => {
                 // A stopped attempt's late pieces aren't wanted.
                 if (!signal.aborted) onText(text, n);

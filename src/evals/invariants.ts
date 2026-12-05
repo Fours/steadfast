@@ -18,7 +18,10 @@ import type { Agent } from '../agent.js';
 import type { ToolResult } from '../model.js';
 import { foldRun } from '../read-run.js';
 import { deadlineOf, maxTokensOf } from '../run/budget.js';
-import type { RunEvent, RunLimits } from '../run/types.js';
+import { summaryTurn } from '../run/compaction.js';
+import { initialState, onEvent } from '../run/state.js';
+import type { RunEvent, RunLimits, RunState } from '../run/types.js';
+import { sameJson } from './compare.js';
 import { foldRecording } from './fold-recording.js';
 import { entityInstances, faultNode, faultSpans, largestDrift } from './history.js';
 import type { Recording } from './recording.js';
@@ -53,6 +56,7 @@ export const INVARIANTS = Object.freeze([
   'budgetsHold',
   'finishes',
   'approvalsSurvive',
+  'compactsCleanly',
 ] as const);
 
 /** One of {@link INVARIANTS}. A minor version can add names (decision 0028). */
@@ -131,7 +135,13 @@ export function agentRunInvariants(options: AgentRunInvariantsOptions): Invarian
       }
       const stale = staleCaller(history);
       return notes(history, 'modelCall').flatMap((n): Violation[] => {
-        const { runId, step } = n.data as { runId: string; step: number };
+        const { runId, step, compacting } = n.data as {
+          runId: string;
+          step: number;
+          compacting?: true;
+        };
+        // A summary is `compactsCleanly`'s, and comes before its step's response.
+        if (compacting === true) return [];
         const at = responses.get(`${runId} ${String(step)}`);
         if (at === undefined || at > n.time) return [];
         const expected = stale(n, runId);
@@ -282,6 +292,18 @@ export function agentRunInvariants(options: AgentRunInvariantsOptions): Invarian
     },
   };
 
+  const compactsCleanly: Invariant = {
+    name: 'compactsCleanly',
+    check(history) {
+      const written = writtenAt(history);
+      const runs = runsOf(history);
+      return [
+        ...runs.flatMap((run) => compactionViolations(run, written, history)),
+        ...summaryCallViolations(runs, written, history),
+      ];
+    },
+  };
+
   return [
     endsAsRecorded,
     noRepeatedCalls,
@@ -291,7 +313,140 @@ export function agentRunInvariants(options: AgentRunInvariantsOptions): Invarian
     budgetsHold,
     finishes,
     approvalsSurvive,
+    compactsCleanly,
   ];
+}
+
+/**
+ * Whether each of `run`'s compactions came between steps and folded as it says (decisions 0031
+ * and 0034): with the run waiting on the model for the step after its last, no tool round open and
+ * no paused response to resume, replacing every turn there was, and leaving the run's input and
+ * the summary as the transcript's one turn.
+ */
+function compactionViolations(
+  run: JournaledRun,
+  written: ReadonlyMap<string, number>,
+  history: History,
+): Violation[] {
+  const out: Violation[] = [];
+  let state = initialState;
+  for (const e of run.events) {
+    const event = e.event as RunEvent;
+    let next: RunState;
+    try {
+      next = onEvent(state, event);
+    } catch {
+      // A journal the fold refuses is `journalFolds`'s to report.
+      return out;
+    }
+    if (event.type === 'transcriptCompacted') {
+      const problem = compactionProblem(state, next, event);
+      if (problem !== undefined) {
+        out.push({
+          invariant: 'compactsCleanly',
+          message: `run ${run.runId} ${problem}`,
+          time: written.get(key(run.persistenceId, e.seq)) ?? endOf(history),
+        });
+      }
+    }
+    state = next;
+  }
+  return out;
+}
+
+/** What's wrong with a compaction that folded `before` into `after`, if anything is. */
+export function compactionProblem(
+  before: RunState,
+  after: RunState,
+  event: Extract<RunEvent, { readonly type: 'transcriptCompacted' }>,
+): string | undefined {
+  const at = `compacted before step ${String(event.step)}`;
+  const open = openWork(before);
+  if (open !== undefined) return `${at} ${open}`;
+  if (event.step !== before.step + 1) {
+    return `${at}, when its next step was ${String(before.step + 1)}`;
+  }
+  if (event.replaced !== before.transcript.length) {
+    return `${at}, replacing ${String(event.replaced)} turns of ${String(before.transcript.length)}`;
+  }
+  const [first] = after.transcript;
+  if (after.transcript.length !== 1 || !sameJson(first, summaryTurn(after.input, event.summary))) {
+    return `${at}, and its transcript doesn't start again from the summary`;
+  }
+  return undefined;
+}
+
+/**
+ * What a run was in the middle of, if it wasn't waiting on the model with nothing to resume: the
+ * only time it may compact.
+ */
+function openWork(state: RunState): string | undefined {
+  if (state.phase !== 'running') return 'after it had finished';
+  if (state.pending.kind === 'tools') return 'with a tool round open';
+  // Waiting on the model, a run's last turn is a response only when the response paused: one that
+  // called tools has their results after it, and any other ended the run.
+  if (state.transcript.at(-1)?.role === 'assistant') return 'with a paused response to resume';
+  return undefined;
+}
+
+/**
+ * Whether a summary was asked for while the run's tool round was open, as the journal stood when
+ * the call began, or asked for again once it was written. A call from a node that woke from a
+ * pause after its run had moved is expected, as `noRepeatedCalls` says.
+ */
+function summaryCallViolations(
+  runs: readonly JournaledRun[],
+  written: ReadonlyMap<string, number>,
+  history: History,
+): Violation[] {
+  const byId = new Map(runs.map((r) => [r.runId, r]));
+  const stale = staleCaller(history);
+  return notes(history, 'modelCall').flatMap((n): Violation[] => {
+    const { runId, step, compacting } = n.data as {
+      runId: string;
+      step: number;
+      compacting?: true;
+    };
+    const run = byId.get(runId);
+    if (compacting !== true || run === undefined) return [];
+    const problem = summaryCallProblem(run, step, n.time, written);
+    if (problem === undefined) return [];
+    const expected = stale(n, runId);
+    return [
+      {
+        invariant: 'compactsCleanly',
+        message: `run ${runId} asked for the summary before step ${String(step)} at ${ms(n.time)}, ${problem}`,
+        time: n.time,
+        nodes: [n.node],
+        ...(expected === undefined ? {} : { expected }),
+      },
+    ];
+  });
+}
+
+/** What was wrong with asking for `run`'s summary before `step` at `time`, if anything was. */
+function summaryCallProblem(
+  run: JournaledRun,
+  step: number,
+  time: number,
+  written: ReadonlyMap<string, number>,
+): string | undefined {
+  let state = initialState;
+  for (const e of run.events) {
+    const at = written.get(key(run.persistenceId, e.seq));
+    if (at === undefined || at > time) break;
+    const event = e.event as RunEvent;
+    if (event.type === 'transcriptCompacted' && event.step === step) {
+      return `after it was written at ${ms(at)}`;
+    }
+    try {
+      state = onEvent(state, event);
+    } catch {
+      return undefined;
+    }
+  }
+  // A finished run has nothing pending, so tools pending means it was running.
+  return state.pending.kind === 'tools' ? 'with a tool round open' : undefined;
 }
 
 /**
@@ -321,15 +476,22 @@ function expectedEnding(
           return `${tool}'s attempts ran out in run ${run.runId}, under the plan's faults`;
         }
       }
-      if (
-        event.type === 'runFinished' &&
-        event.text.startsWith('The model call failed ') &&
-        / times\. /.test(event.text)
-      ) {
-        return `a model call's attempts ran out in run ${run.runId}, under the plan's faults`;
+      if (event.type === 'runFinished') {
+        const ranOut = callRanOut(event.text);
+        if (ranOut !== undefined) {
+          return `${ranOut} attempts ran out in run ${run.runId}, under the plan's faults`;
+        }
       }
     }
   }
+  return undefined;
+}
+
+/** Whose attempts ran out, if a run that ended with `text` ended when a call's did. */
+function callRanOut(text: string): string | undefined {
+  if (text.startsWith('The model call failed ') && / times\. /.test(text)) return "a model call's";
+  // The summary's, before a step (decision 0031).
+  if (/^The compaction before step \d+ failed \d+ times\. /.test(text)) return "a summary's";
   return undefined;
 }
 
@@ -398,7 +560,8 @@ function tokensViolations(
   }
   let largest = 0;
   for (const event of events) {
-    if (event.type !== 'modelResponded') continue;
+    // A summary's tokens count as a step's do (decision 0031), so it may be the one past the budget.
+    if (event.type !== 'modelResponded' && event.type !== 'transcriptCompacted') continue;
     largest = Math.max(
       largest,
       event.response.usage.inputTokens + event.response.usage.outputTokens,

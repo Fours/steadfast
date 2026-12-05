@@ -18,8 +18,10 @@ export interface Ending {
 /**
  * What a replay may carry on past, as if the model would answer as it did (decision 0016). A
  * minor version can add assumptions, so a `switch` over one needs a `default` (decision 0028).
+ * `'compaction'` replays each agent with its recorded `context`, so the runs compact where the
+ * recording's did, whatever the agent's `compactAt` is now (decision 0034).
  */
-export type ReplayAssumption = 'system' | 'tools' | 'model';
+export type ReplayAssumption = 'system' | 'tools' | 'model' | 'compaction';
 
 /**
  * Why a replay left its recording: what was recorded, and what happened now. A minor version can
@@ -117,7 +119,22 @@ export type Divergence =
       readonly now?: Ending;
     }
   /** The transcript differs somewhere other than a call's result. */
-  | { readonly kind: 'transcript'; readonly message: string; readonly turn: number };
+  | { readonly kind: 'transcript'; readonly message: string; readonly turn: number }
+  /**
+   * The run compacts its transcript where its recording didn't, or doesn't where it did
+   * (decision 0034): its agent's `context` has changed.
+   */
+  | {
+      readonly kind: 'compaction';
+      readonly message: string;
+      /**
+       * The step the recording compacted before, from the step the run left at on. Missing when it
+       * didn't compact again.
+       */
+      readonly recorded?: number;
+      /** The step the run now compacts before. Missing when it now doesn't compact there. */
+      readonly now?: number;
+    };
 
 /** Whether two JSON values are the same value, whatever their keys' order. */
 export function sameJson(a: unknown, b: unknown): boolean {
@@ -243,4 +260,36 @@ export function endingChange(
         ? `the run still ends ${now.outcome}, but with other text`
         : `the run now ends ${now.outcome}, not ${recorded.outcome}`;
   return { kind: 'ending', message, ...was, now };
+}
+
+/**
+ * How a run's compaction before `step` departs from its recording's: it compacts now and the
+ * recording didn't, or the other way round. `recordedSteps` are the steps the recording compacted
+ * before, in order. Undefined when they agree.
+ */
+export function compactionChange(
+  step: number,
+  recordedSteps: readonly number[],
+  compactsNow: boolean,
+): Divergence | undefined {
+  const recordedHere = recordedSteps.includes(step);
+  if (recordedHere === compactsNow) return undefined;
+  const at = (n: number) => `before step ${String(n)}`;
+  if (!compactsNow) {
+    return {
+      kind: 'compaction',
+      message: `the recording compacted ${at(step)}, and the run now doesn't`,
+      recorded: step,
+    };
+  }
+  const next = recordedSteps.find((s) => s > step);
+  return {
+    kind: 'compaction',
+    message:
+      next === undefined
+        ? `the run now compacts ${at(step)}, and the recording didn't compact there`
+        : `the run now compacts ${at(step)}, and the recording compacted ${at(next)}`,
+    ...(next === undefined ? {} : { recorded: next }),
+    now: step,
+  };
 }

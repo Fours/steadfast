@@ -12,7 +12,7 @@ import {
   type RehearseRunOptions,
 } from '../../src/evals/rehearse-run.ts';
 import type { Plant } from '../../src/internal/plants.ts';
-import type { RunEvent } from '../../src/index.ts';
+import type { Agent, RunEvent } from '../../src/index.ts';
 
 /** A committed recording of the example's, as the evals read it. */
 export function loadCase(name: CaseName): Recording {
@@ -28,10 +28,12 @@ export function caseScenario(
   options: Omit<RehearseRunOptions, 'recording' | 'agents'> & {
     readonly plant?: Plant;
     readonly deadlineMs?: number;
+    /** The agents to rehearse, in place of the example's. */
+    readonly agents?: readonly Agent[];
   } = {},
 ) {
-  const { plant, deadlineMs, ...rest } = options;
-  const agents = caseAgents(deadlineMs === undefined ? {} : { deadlineMs });
+  const { plant, deadlineMs, agents: given, ...rest } = options;
+  const agents = given ?? caseAgents(deadlineMs === undefined ? {} : { deadlineMs });
   const opts = { recording, agents, ...rest };
   return plant === undefined ? rehearseRun(opts) : rehearseRunWith(opts, { plant });
 }

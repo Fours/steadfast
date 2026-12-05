@@ -3,13 +3,21 @@
 // it is now would treat a recorded response, and waiting on a clock that isn't the host's.
 
 import type { Scheduler } from '@kylewillett/troupe';
-import type { Agent } from '../agent.js';
-import type { ModelRequest, ModelResponse } from '../model.js';
-import type { RunTimeline, TimelineStep } from '../read-run.js';
+import type { Agent, ContextOptions } from '../agent.js';
+import type { Model, ModelRequest, ModelResponse, Turn } from '../model.js';
+import type { RunTimeline, TimelineCompaction, TimelineStep } from '../read-run.js';
 import { checkApprovals } from '../run/approvals.js';
+import { COMPACTION_PROMPT, transcriptDue } from '../run/compaction.js';
 import { wantsTools } from '../run/state.js';
 import { checkInput } from '../steps/tool-call.js';
-import { toolsChange, type Divergence, type Ending, type ReplayAssumption } from './compare.js';
+import {
+  compactionChange,
+  toolsChange,
+  type Divergence,
+  type Ending,
+  type ReplayAssumption,
+} from './compare.js';
+import { contextFor } from './fold-recording.js';
 import type { AgentSpec } from './recording.js';
 
 /** A recorded run, folded once. */
@@ -30,6 +38,7 @@ export function requestChanges(
   request: ModelRequest,
   now: Agent,
   spec: AgentSpec | undefined,
+  summarizing = false,
 ): readonly (readonly [ReplayAssumption, Divergence])[] {
   const changes: (readonly [ReplayAssumption, Divergence])[] = [];
   if (recorded.system !== request.system) {
@@ -45,18 +54,60 @@ export function requestChanges(
   }
   const tools = toolsChange(recorded.tools, request.tools);
   if (tools !== undefined) changes.push(['tools', tools]);
-  if (spec !== undefined && spec.model !== now.model.name) {
-    changes.push([
-      'model',
-      {
-        kind: 'model',
-        message: `the model is now ${now.model.name}, not ${spec.model}`,
-        recorded: spec.model,
-        now: now.model.name,
-      },
-    ]);
+  if (spec !== undefined) {
+    // A summary is asked of the summarizer, when the agent has one (decision 0031).
+    const was = summarizing ? (spec.context?.summarizer ?? spec.model) : spec.model;
+    const is = summarizing ? (now.context?.summarizer?.name ?? now.model.name) : now.model.name;
+    if (was !== is) {
+      const which = summarizing ? 'summarizer' : 'model';
+      changes.push([
+        'model',
+        {
+          kind: 'model',
+          message: `the ${which} is now ${is}, not ${was}`,
+          recorded: was,
+          now: is,
+        },
+      ]);
+    }
   }
   return changes;
+}
+
+/**
+ * The compactions a recorded run made, from its timeline: the journaled ones, and the one it ended
+ * during, before anything about it was journaled, such as a summarizing call that failed outright.
+ */
+export function recordedCompactions(
+  timeline: RunTimeline,
+  spec: AgentSpec | undefined,
+): readonly TimelineCompaction[] {
+  const ended = endedCompacting(timeline, spec);
+  return ended === undefined ? timeline.compactions : [...timeline.compactions, ended];
+}
+
+/**
+ * Where a call departs from its recording's compactions (decision 0034): whether the agent as it
+ * is now, with its own `context`, would compact before `step`, against whether the recorded run
+ * did. `compacting` says the call is a summary's, whose transcript ends with the turn asking for
+ * it. A step's call whose transcript has no response in it decides nothing: it's the first step,
+ * or the first after a compaction.
+ */
+export function compactionDeparture(
+  step: number,
+  request: ModelRequest,
+  compacting: boolean,
+  recorded: readonly TimelineCompaction[],
+  own: ContextOptions | undefined,
+): Divergence | undefined {
+  const transcript = compacting ? request.transcript.slice(0, -1) : request.transcript;
+  if (!compacting && !transcript.some((turn) => turn.role === 'assistant')) return undefined;
+  const now = own !== undefined && transcriptDue(transcript, own.compactAt);
+  return compactionChange(
+    step,
+    recorded.map((c) => c.step),
+    now,
+  );
 }
 
 /**
@@ -195,17 +246,52 @@ export function endedAsking(
   if (state.phase !== 'finished' || step !== state.step + 1 || !asking || spec === undefined) {
     return undefined;
   }
+  // A run that ended while it compacted never asked for the step.
+  if (wasCompacting(state.transcript, spec)) return undefined;
+  return { step, request: requestFrom(spec, state.transcript), attempts: [], tools: [] };
+}
+
+/**
+ * The compaction a recorded run ended during, before anything about it was journaled: what it
+ * asked, and nothing more. Undefined when it wasn't compacting when it finished.
+ */
+function endedCompacting(
+  timeline: RunTimeline,
+  spec: AgentSpec | undefined,
+): TimelineCompaction | undefined {
+  const { state } = timeline;
+  const step = state.step + 1;
+  if (
+    state.phase !== 'finished' ||
+    spec === undefined ||
+    !wasCompacting(state.transcript, spec) ||
+    timeline.compactions.some((c) => c.step === step)
+  ) {
+    return undefined;
+  }
+  const asked: Turn = { role: 'user', text: COMPACTION_PROMPT };
+  return { step, request: requestFrom(spec, [...state.transcript, asked]), attempts: [] };
+}
+
+/** Whether a run of `spec` that stopped with `transcript` was compacting before its next step. */
+function wasCompacting(transcript: readonly Turn[], spec: AgentSpec): boolean {
+  // A run waits on the model only after its input or a step's results: one that stopped with a
+  // response last was running its tools, or had finished.
+  return (
+    transcript.at(-1)?.role !== 'assistant' &&
+    spec.context !== undefined &&
+    transcriptDue(transcript, spec.context.compactAt)
+  );
+}
+
+/** A request as `spec`'s agent made it, with `transcript`. */
+function requestFrom(spec: AgentSpec, transcript: readonly Turn[]): ModelRequest {
   const tools = spec.tools.map((t) => ({
     name: t.name,
     description: t.description,
     input: t.input,
   }));
-  return {
-    step,
-    request: { system: spec.system, transcript: state.transcript, tools },
-    attempts: [],
-    tools: [],
-  };
+  return { system: spec.system, transcript, tools };
 }
 
 export function endingOf(timeline: RunTimeline): Ending | undefined {
@@ -250,4 +336,27 @@ export function hang(signal: AbortSignal): Promise<never> {
       );
     }
   });
+}
+
+/**
+ * The `context` an agent is replayed with, its summarizer a replay model: its own, or with
+ * `'compaction'` assumed, the recorded `compactAt`, so it compacts where the recording did
+ * (decision 0034). The summarizer's name is the agent's own where it has a `context`, so a changed
+ * summarizer still leaves as a changed model.
+ */
+export function replayContext(
+  a: Agent,
+  spec: AgentSpec | undefined,
+  assume: ReadonlySet<ReplayAssumption>,
+  replayModel: (name: string) => Model,
+): ContextOptions | undefined {
+  const own = a.context;
+  const recorded = spec?.context;
+  const compactAt = assume.has('compaction') ? recorded?.compactAt : own?.compactAt;
+  if (compactAt === undefined) return undefined;
+  const summarizer = own === undefined ? recorded?.summarizer : own.summarizer?.name;
+  return contextFor(
+    { compactAt, ...(summarizer === undefined ? {} : { summarizer }) },
+    replayModel,
+  );
 }

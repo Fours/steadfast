@@ -119,6 +119,13 @@ export interface ModelCallOptions {
   readonly runId?: string;
   /** The step the call is for, from 1. A run always sets it, with `runId`. */
   readonly step?: number;
+  /**
+   * Set when the call is the compaction before `step`, not that step's own call (decision 0031):
+   * the request's last turn asks for a summary of the work so far, and the answer must be text
+   * that calls no tool. A replay model answers it from the recording's `transcriptCompacted` by
+   * it (decision 0034). Missing on every other call.
+   */
+  readonly compacting?: true;
 }
 
 /** A model, behind a provider adapter or scripted for tests. */

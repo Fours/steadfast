@@ -15,6 +15,8 @@ export const INVARIANT_WORDS: Readonly<Record<AgentRunInvariant, string>> = {
   budgetsHold: 'It keeps to its budget of steps, tokens and time.',
   finishes: 'It finishes once the faults are over.',
   approvalsSurvive: 'A tool that needs a person’s say-so never runs without it.',
+  compactsCleanly:
+    'It summarizes its conversation only between steps, and carries on from the summary.',
 };
 
 /** Every invariant, in the order they're checked, with its words. */

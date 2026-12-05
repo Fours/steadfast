@@ -16,7 +16,9 @@ export type OneNodePlant =
   /** A wait for approval isn't rebuilt after a restart, so the tool runs undecided. */
   | 'forget-approval'
   /** A recovered run measures its deadline from the new incarnation's start. */
-  | 'ignore-deadline';
+  | 'ignore-deadline'
+  /** A run compacts as soon as a response reaches `compactAt`, with its tool round still open. */
+  | 'compact-mid-round';
 
 /** A bug a test can plant in an agent's runs on a cluster (milestone 5, T5). */
 export type ClusterPlant =
@@ -39,6 +41,7 @@ export const PLANTS: Readonly<Record<OneNodePlant, string>> = Object.freeze({
   'forget-response': 'noRepeatedCalls',
   'forget-approval': 'approvalsSurvive',
   'ignore-deadline': 'budgetsHold',
+  'compact-mid-round': 'compactsCleanly',
 });
 
 /**

@@ -4,11 +4,15 @@
 import { PLANTS, type OneNodePlant } from '../../../../src/internal/plants.ts';
 
 /**
- * The bugs the page can plant. `ignore-deadline` needs a case with a deadline that fires, and
+ * The bugs the page can plant. `ignore-deadline` needs a case with a deadline that fires,
  * `key-per-attempt` changes how nearly every seed's run ends, since the tools' results carry their
- * keys, so its strip would say only that, before the key itself is caught.
+ * keys, so its strip would say only that, before the key itself is caught, and
+ * `compact-mid-round` needs a case that compacts, which the page's cases don't.
  */
-export type PagePlant = Exclude<OneNodePlant, 'ignore-deadline' | 'key-per-attempt'>;
+export type PagePlant = Exclude<
+  OneNodePlant,
+  'ignore-deadline' | 'key-per-attempt' | 'compact-mid-round'
+>;
 
 /** The page's plants, in the order it offers them. */
 export const PAGE_PLANTS: readonly PagePlant[] = [

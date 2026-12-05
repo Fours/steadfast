@@ -70,6 +70,7 @@ export {
   type RunTimeline,
   type TimelineApproval,
   type TimelineAttempt,
+  type TimelineCompaction,
   type TimelineEvent,
   type TimelineStep,
   type TimelineSubRun,

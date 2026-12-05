@@ -18,6 +18,7 @@ import {
   type RunState,
 } from '../src/index.ts';
 import { INTERRUPTED, SNAPSHOTS } from '../src/run/actor.ts';
+import { COMPACTION_PROMPT } from '../src/run/compaction.ts';
 import * as testkit from '../src/testkit/index.ts';
 import { say, scriptedModel, type ScriptEntry } from '../src/testkit/index.ts';
 import { VERSION } from '../src/version.ts';
@@ -80,16 +81,17 @@ async function load(kit: TestKit, fixture: Fixture): Promise<InMemoryPersistence
 interface Scripts {
   readonly triage?: readonly ScriptEntry[];
   readonly researcher?: readonly ScriptEntry[];
+  readonly investigator?: readonly ScriptEntry[];
 }
+
+/** Each agent's model requests, by the agent's name. */
+type Requests = Readonly<Record<'triage' | 'researcher' | 'investigator', readonly ModelRequest[]>>;
 
 interface Setup {
   readonly kit: TestKit;
   readonly memory: InMemoryPersistence;
   readonly agents: Agents;
-  readonly requests: {
-    readonly triage: readonly ModelRequest[];
-    readonly researcher: readonly ModelRequest[];
-  };
+  readonly requests: Requests;
   /** Every tool that ran, in order. */
   readonly ran: { readonly tool: string; readonly input: JsonValue }[];
 }
@@ -99,11 +101,12 @@ async function setUp(fixture: Fixture, scripts: Scripts = {}): Promise<Setup> {
   const memory = await load(kit, fixture);
   const triage = scriptedModel(scripts.triage ?? []);
   const researcher = scriptedModel(scripts.researcher ?? []);
+  const investigator = scriptedModel(scripts.investigator ?? []);
   const ran: { tool: string; input: JsonValue }[] = [];
   const agents = agentsOf(build, {
     persistence: memory,
     clock: () => kit.scheduler.now(),
-    models: { triage, researcher },
+    models: { triage, researcher, investigator },
     run: (tool, input) => {
       ran.push({ tool, input });
       return Promise.resolve({ tool, input });
@@ -113,7 +116,11 @@ async function setUp(fixture: Fixture, scripts: Scripts = {}): Promise<Setup> {
     kit,
     memory,
     agents,
-    requests: { triage: triage.requests, researcher: researcher.requests },
+    requests: {
+      triage: triage.requests,
+      researcher: researcher.requests,
+      investigator: investigator.requests,
+    },
     ran,
   };
 }
@@ -143,6 +150,8 @@ const RESUMES: Record<
     readonly ran: readonly string[];
     /** A tool that isn't idempotent was in flight, so the model is told it may have run. */
     readonly interrupted?: true;
+    /** It stopped while its summary was being written, so it asks for the summary again first. */
+    readonly compacting?: true;
   }
 > = {
   'mid-model': { scripts: { triage: [say('A bad deploy of checkout.')] }, ran: [] },
@@ -167,6 +176,17 @@ const RESUMES: Record<
   },
   snapshot: { scripts: { triage: [say('Nothing in a hundred pages.')] }, ran: [] },
   'snapshot-older': { scripts: { triage: [say('Nothing in a hundred pages.')] }, ran: [] },
+  // Its step's tools had finished, so the summary is asked for again before the next step.
+  'mid-compaction': {
+    scripts: {
+      investigator: [
+        say('Checkout 502s since the 14:02 deploy.'),
+        say('A bad deploy of checkout.'),
+      ],
+    },
+    ran: [],
+    compacting: true,
+  },
 };
 
 describe('the fixtures', () => {
@@ -203,8 +223,8 @@ describe.each(fixtures)('%s/%s', (_, name, fixture) => {
       const { kit, memory, agents, requests, ran } = await setUp(fixture, resume.scripts);
       const root = rootOf(fixture);
       const before = fixture.states[root] as RunState;
-      const { runId } = streamOf(agents, root);
-      const ref = kit.system.spawn(agents.triage.run(runId, { input: INPUT }), runId);
+      const { agent, runId } = streamOf(agents, root);
+      const ref = kit.system.spawn(agent.run(runId, { input: INPUT }), runId);
       await kit.settle();
       if (resume.decide === true) {
         const [callId] = Object.keys(before.approvals);
@@ -222,11 +242,23 @@ describe.each(fixtures)('%s/%s', (_, name, fixture) => {
 
       // At the step it was on: its next model call starts from the transcript it had, with the
       // step's tool results if it was waiting on tools, and is the next step.
-      const [first] = requests.triage;
+      const [first] = requests[agent.name as keyof Requests];
       const waitingOnModel = before.pending.kind === 'model';
       expect(first?.transcript.slice(0, before.transcript.length)).toEqual(before.transcript);
-      expect(first?.transcript).toHaveLength(before.transcript.length + (waitingOnModel ? 0 : 1));
       const added = (await eventsOf(memory, root)).slice(fixture.streams[root]?.length ?? 0);
+      if (resume.compacting === true) {
+        // Its summary first, of the transcript it had, then the step from the summary (0031).
+        expect(first?.transcript).toEqual([
+          ...before.transcript,
+          { role: 'user', text: COMPACTION_PROMPT },
+        ]);
+        expect(added.slice(0, 2)).toMatchObject([
+          { type: 'transcriptCompacted', step: before.step + 1 },
+          { type: 'modelResponded', step: before.step + 1 },
+        ]);
+      } else {
+        expect(first?.transcript).toHaveLength(before.transcript.length + (waitingOnModel ? 0 : 1));
+      }
       expect(added.find((e) => e.type === 'modelResponded')).toMatchObject({
         step: before.step + 1,
       });
@@ -252,8 +284,8 @@ describe.each(fixtures)('%s/%s', (_, name, fixture) => {
     async () => {
       const { kit, agents } = await setUp(fixture, RESUMES[name]?.scripts);
       const root = rootOf(fixture);
-      const { runId } = streamOf(agents, root);
-      kit.system.spawn(agents.triage.run(runId, { input: INPUT }), runId);
+      const { agent, runId } = streamOf(agents, root);
+      kit.system.spawn(agent.run(runId, { input: INPUT }), runId);
       await kit.settle();
       const snapshot = fixture.snapshots[root];
       const recovered = kit.events.find((e) => e.type === 'recovered' && e.persistenceId === root);

@@ -32,6 +32,7 @@ export type AgentRunInvariant = (typeof INVARIANTS)[number];
 // @public
 export interface AgentSpec {
     readonly budget: CheckedBudget;
+    readonly context?: RecordedContext;
     readonly hash: string;
     readonly model: string;
     readonly name: string;
@@ -217,6 +218,16 @@ export type Divergence =
     readonly kind: 'transcript';
     readonly message: string;
     readonly turn: number;
+}
+/**
+* The run compacts its transcript where its recording didn't, or doesn't where it did
+* (decision 0034): its agent's `context` has changed.
+*/
+| {
+    readonly kind: 'compaction';
+    readonly message: string;
+    readonly recorded?: number;
+    readonly now?: number;
 };
 
 // @public
@@ -282,7 +293,7 @@ export function foldRecording(recording: Recording, runId: string, upTo?: number
 export type Interval = readonly [low: number, high: number];
 
 // @public
-export const INVARIANTS: readonly ["endsAsRecorded", "noRepeatedCalls", "atMostOnceEffects", "stableIdempotencyKeys", "journalFolds", "budgetsHold", "finishes", "approvalsSurvive"];
+export const INVARIANTS: readonly ["endsAsRecorded", "noRepeatedCalls", "atMostOnceEffects", "stableIdempotencyKeys", "journalFolds", "budgetsHold", "finishes", "approvalsSurvive", "compactsCleanly"];
 
 // @public
 export interface LiveEvalOptions {
@@ -312,6 +323,12 @@ export function record(agents: readonly Agent[], runId: string, options?: Record
 
 // @public
 export function recordedAgents(recording: Recording): readonly Agent[];
+
+// @public
+export interface RecordedContext {
+    readonly compactAt: number;
+    readonly summarizer?: string;
+}
 
 // @public
 export interface RecordedRun {
@@ -396,7 +413,7 @@ export interface RehearseRunOptions {
 export function replay(recording: Recording, agents: readonly Agent[], options?: ReplayOptions): Promise<ReplayResult>;
 
 // @public
-export type ReplayAssumption = 'system' | 'tools' | 'model';
+export type ReplayAssumption = 'system' | 'tools' | 'model' | 'compaction';
 
 // @public
 export interface ReplayEvalOptions {

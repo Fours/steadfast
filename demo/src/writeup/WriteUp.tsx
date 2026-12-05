@@ -273,6 +273,13 @@ export function WriteUp() {
               replays it exactly.
             </p>
             <p>
+              A run that compacts is replayed and rehearsed the same way. Its summary is a model
+              call of its own, answered from the summary it journaled, and faults and kills land on
+              it as on any call. An agent that would now compact at another step stops the replay
+              there, unless the replay is told to assume it, and an invariant checks that a run only
+              ever compacts between steps <Record id="0034" />.
+            </p>
+            <p>
               An eval runs a set of recorded cases that way and scores each finished run in code,
               with no model judging it, so two results differ only because the agent did. It
               compares two sets of results case by case, with intervals from a seeded random, so a

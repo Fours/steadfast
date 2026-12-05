@@ -8,7 +8,8 @@ import type { Agent } from './agent.js';
 import type { JsonValue } from './json.js';
 import type { ModelRequest, ModelResponse, ToolResult, Turn } from './model.js';
 import { depthLeftOf } from './run/budget.js';
-import { requestOf, toolSpecsOf } from './run/request.js';
+import { compactionDue } from './run/compaction.js';
+import { compactionRequestOf, requestOf, toolSpecsOf } from './run/request.js';
 import { initialState, onEvent } from './run/state.js';
 import { isDelegation, planSubRun } from './run/sub-run.js';
 import type { RunEvent, RunState, StepError } from './run/types.js';
@@ -116,12 +117,45 @@ export interface TimelineStep {
   readonly tools: readonly TimelineToolCall[];
 }
 
+/**
+ * A compaction of the run's transcript (decision 0031): the summarizing call before `step`, its
+ * failed attempts, and the summary once it's journaled. A compaction the run is waiting on is one
+ * too, before anything about it is journaled.
+ */
+export interface TimelineCompaction {
+  /** The step the compaction came before: the run had taken `step - 1` steps. */
+  readonly step: number;
+  /**
+   * What the summarizing call was asked: the agent's system prompt and tools, the transcript as it
+   * was, and the turn asking for the summary. Derived, never journaled, as a step's request is.
+   */
+  readonly request: ModelRequest;
+  /** Failed attempts at the summarizing call, in order. */
+  readonly attempts: readonly TimelineAttempt[];
+  /** The summarizing call's response, verbatim. Missing until it's journaled. */
+  readonly response?: ModelResponse;
+  /** The `seq` of the `transcriptCompacted` event. Missing until it's journaled. */
+  readonly responseSeq?: number;
+  /** The summary's text, which the run carries on from. Missing until it's journaled. */
+  readonly summary?: string;
+  /** How many turns of the transcript the summary replaced. Missing until it's journaled. */
+  readonly replaced?: number;
+}
+
 /** A run's events folded, from {@link foldRun}. */
 export interface RunFold {
   /** The run's state after the last event: the same fold a recovering run makes. */
   readonly state: RunState;
-  /** The events grouped by step, in step order, ending with the step in flight if there is one. */
+  /**
+   * The events grouped by step, in step order, ending with the step in flight if there is one. A
+   * step whose model call waits on a compaction isn't in flight yet: the compaction is.
+   */
   readonly steps: readonly TimelineStep[];
+  /**
+   * The run's compactions, in order, ending with the one in flight if there is one. Empty for a
+   * run whose agent has no `context` (decision 0031).
+   */
+  readonly compactions: readonly TimelineCompaction[];
 }
 
 /** A run as its journal tells it, from {@link readRun}. */
@@ -248,17 +282,82 @@ function fold(agent: Agent, runId: string, events: readonly RunEvent[]): RunFold
   // The transcript each step's model call started with: the state's, whenever it's waiting on the
   // model, since nothing but that call's own response changes it until then.
   const transcripts = new Map<number, readonly Turn[]>();
+  // The transcript each compaction summarized: the state's as its first event was folded.
+  const summarized = new Map<number, readonly Turn[]>();
   for (const event of events) {
+    if (isCompactionEvent(event) && !summarized.has(event.step)) {
+      summarized.set(event.step, state.transcript);
+    }
     state = onEvent(state, event);
     if (state.phase === 'running' && state.pending.kind === 'model') {
       transcripts.set(state.step + 1, state.transcript);
     }
   }
-  const inFlight = state.phase === 'running' && state.pending.kind === 'model';
+  const waiting = state.phase === 'running' && state.pending.kind === 'model';
+  const { context } = agent;
+  const compacting = waiting && context !== undefined && compactionDue(state, context.compactAt);
+  if (compacting) summarized.set(state.step + 1, state.transcript);
   return {
     state,
-    steps: stepsOf(events, agent, runId, transcripts, inFlight ? state.step + 1 : 0),
+    steps: stepsOf(events, agent, runId, transcripts, waiting && !compacting ? state.step + 1 : 0),
+    compactions: compactionsOf(events, agent, summarized),
   };
+}
+
+/** Whether `event` is about a compaction: its summary, or a failed attempt at it. */
+function isCompactionEvent(
+  event: RunEvent,
+): event is Extract<RunEvent, { readonly type: 'transcriptCompacted' | 'attemptFailed' }> {
+  return (
+    event.type === 'transcriptCompacted' ||
+    (event.type === 'attemptFailed' && event.compacting === true)
+  );
+}
+
+interface DraftCompaction {
+  step: number;
+  request: ModelRequest;
+  attempts: TimelineAttempt[];
+  response?: ModelResponse;
+  responseSeq?: number;
+  summary?: string;
+  replaced?: number;
+}
+
+/**
+ * The compactions, from their events, and the one in flight. `summarized` holds the transcript
+ * each one was asked with, by the step it came before.
+ */
+function compactionsOf(
+  events: readonly RunEvent[],
+  agent: Agent,
+  summarized: ReadonlyMap<number, readonly Turn[]>,
+): TimelineCompaction[] {
+  const specs = toolSpecsOf(agent);
+  const drafts = new Map<number, DraftCompaction>();
+  for (const [step, transcript] of summarized) {
+    const request = compactionRequestOf(agent, specs, transcript);
+    drafts.set(step, { step, request, attempts: [] });
+  }
+  events.forEach((event, index) => {
+    if (!isCompactionEvent(event)) return;
+    // Every compaction event's step has its transcript, set as the event was folded.
+    const draft = drafts.get(event.step) as DraftCompaction;
+    const seq = index + 1;
+    if (event.type === 'attemptFailed') {
+      draft.attempts.push({
+        seq,
+        error: event.error,
+        ...(event.failedAt === undefined ? {} : { failedAt: event.failedAt }),
+      });
+      return;
+    }
+    draft.response = event.response;
+    draft.responseSeq = seq;
+    draft.summary = event.summary;
+    draft.replaced = event.replaced;
+  });
+  return [...drafts.values()].sort((a, b) => a.step - b.step);
 }
 
 interface DraftTool {

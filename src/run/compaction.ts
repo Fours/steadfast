@@ -27,7 +27,16 @@ export const COMPACTION_PROMPT =
 export function compactionDue(state: RunState, compactAt: number): boolean {
   // Only a running run waits on the model: the fold sets `none` when it finishes.
   if (state.pending.kind !== 'model') return false;
-  const last = state.transcript.findLast((turn) => turn.role === 'assistant');
+  return transcriptDue(state.transcript, compactAt);
+}
+
+/**
+ * Whether a run about to ask the model with `transcript` compacts first, as
+ * {@link compactionDue} says: what a replay checks a call's transcript with, against the agent as
+ * it is now (decision 0034).
+ */
+export function transcriptDue(transcript: readonly Turn[], compactAt: number): boolean {
+  const last = transcript.findLast((turn) => turn.role === 'assistant');
   if (last?.role !== 'assistant' || last.response.stop === 'paused') return false;
   const { usage } = last.response;
   return usage.inputTokens + usage.outputTokens >= compactAt;

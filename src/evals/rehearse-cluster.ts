@@ -32,6 +32,8 @@ export const DISPATCHER = 'dispatcher';
 export const HANDOFF_MS = 30_000;
 /** How long the dispatcher waits to send again what got no answer. */
 const RESEND_MS = 1_000;
+/** How often the dispatcher decides again the approvals of a copy it hasn't heard report. */
+const UNHEARD_RETRY_MS = 10_000;
 
 /** What {@link clusterScenario} is made from, checked by `rehearseRun`. */
 export interface ClusterScenarioOptions {
@@ -76,7 +78,10 @@ export function clusterScenario(options: ClusterScenarioOptions): Scenario {
     setup: (ctx) => {
       const { root } = rebuildTree(ctx, world, plant);
       const sharded = shardRuns(ctx.cluster, root, { host: !ctx.client, handoffMs: HANDOFF_MS });
-      if (ctx.client) dispatch(ctx, sharded, world, roots, options.spreadMs);
+      if (ctx.client) {
+        // A span past the faults, any copy still going has had time to ask for its approvals.
+        dispatch(ctx, sharded, world, roots, options.spreadMs, quietFrom + options.spreadMs);
+      }
       return undefined;
     },
     faults,
@@ -104,6 +109,7 @@ function dispatch(
   world: RecordedWorld,
   roots: readonly string[],
   spreadMs: number,
+  lostFrom: number,
 ): void {
   const { scheduler, note } = ctx;
   const clock = () => scheduler.now();
@@ -112,7 +118,12 @@ function dispatch(
   /** Copies whose handle has heard their report: nothing sent to them matters any more. */
   const reported = new Set<string>();
 
-  const decide = (runId: string, callId: string, requestedAt: number): void => {
+  /**
+   * Decides a call as the recording did, once, after the recorded wait from `requestedAt`. A
+   * decision sent without hearing of its request, `unheard`, is forgotten if the call wasn't
+   * waiting, so it's decided again when its request is heard of.
+   */
+  const decide = (runId: string, callId: string, requestedAt: number, unheard = false): void => {
     const key = `${runId} ${callId}`;
     const decision = recordedDecision(world, world.recordedIdOf(runId), callId);
     if (scheduled.has(key) || decision === undefined) return;
@@ -134,10 +145,34 @@ function dispatch(
         .then((reply) => {
           // Decided, or past deciding. A sub-run that isn't running yet is asked again.
           if (!reply.ok && reply.reason === 'unknownRun') again();
+          if (unheard && !reply.ok && reply.reason === 'notWaiting') scheduled.delete(key);
         }, again);
     };
     scheduler.setTimer(send, Math.max(0, requestedAt + decision.waitMs - clock()));
   };
+
+  /**
+   * Decides each of a copy's recorded approvals it hasn't heard the request for, until the copy
+   * reports. Progress is told at most once, so a partition can lose the `approvalRequested` that
+   * would have decided one, and the run would wait for good, as it would for a person who never
+   * looked (decision 0034).
+   */
+  const unheard = recordedApprovals(world);
+  const decideUnheard = (root: string): void => {
+    if (reported.has(root)) return;
+    for (const { below, callId } of unheard) decide(`${root}${below}`, callId, -Infinity, true);
+    scheduler.setTimer(() => {
+      decideUnheard(root);
+    }, UNHEARD_RETRY_MS);
+  };
+  if (unheard.length > 0) {
+    scheduler.setTimer(
+      () => {
+        for (const root of roots) decideUnheard(root);
+      },
+      Math.max(0, lostFrom - clock()),
+    );
+  }
 
   const begin = (runId: string): void => {
     const handle = sharded.start(runId, {
@@ -178,4 +213,21 @@ function dispatch(
       Math.max(0, at - clock()),
     );
   }
+}
+
+/**
+ * Every call the recording decided, by where its run sits under the root, `''` for the root's own,
+ * so a copy's are the copy's id followed by it.
+ */
+function recordedApprovals(
+  world: RecordedWorld,
+): readonly { readonly below: string; readonly callId: string }[] {
+  const rootId = world.recording.root.runId;
+  return [...world.folds].flatMap(([runId, { timeline }]) =>
+    timeline.steps.flatMap((step) =>
+      step.tools
+        .filter((t) => recordedDecision(world, runId, t.callId) !== undefined)
+        .map((t) => ({ below: runId.slice(rootId.length), callId: t.callId })),
+    ),
+  );
 }

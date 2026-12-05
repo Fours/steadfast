@@ -254,6 +254,7 @@ describe('readRun', () => {
       state: initialState,
       events: [],
       steps: [],
+      compactions: [],
     });
   });
 
@@ -448,8 +449,8 @@ describe('foldRun', () => {
     const reader = makeAgent(kit, persistence, untouchable());
     const events = await journalOf(persistence, reader);
     for (let seq = 0; seq <= events.length; seq++) {
-      const { state, steps } = await readRun(reader, RUN_ID, { upTo: seq });
-      expect(foldRun(reader, RUN_ID, events.slice(0, seq))).toEqual({ state, steps });
+      const { state, steps, compactions } = await readRun(reader, RUN_ID, { upTo: seq });
+      expect(foldRun(reader, RUN_ID, events.slice(0, seq))).toEqual({ state, steps, compactions });
     }
   });
 

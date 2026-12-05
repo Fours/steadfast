@@ -174,7 +174,7 @@ const FAULT_KEYS = new Set([
   'concurrent',
   'lastingMs',
 ]);
-const ASSUMPTIONS: ReadonlySet<string> = new Set(['system', 'tools', 'model']);
+const ASSUMPTIONS: ReadonlySet<string> = new Set(['system', 'tools', 'model', 'compaction']);
 /** How a sub-run cancelled by its parent's end words it. */
 const BY_PARENT = 'Cancelled: The parent run finished:';
 /** How long the approvals driver waits to send a decision again that got no answer. */
@@ -355,7 +355,9 @@ function checkAssume(assume: unknown): unknown {
     assume !== undefined &&
     (!Array.isArray(assume) || !assume.every((a) => ASSUMPTIONS.has(a as string)))
   ) {
-    throw new TypeError("rehearseRun: assume must be an array of 'system', 'tools' and 'model'");
+    throw new TypeError(
+      "rehearseRun: assume must be an array of 'system', 'tools', 'model' and 'compaction'",
+    );
   }
   return assume;
 }

@@ -268,6 +268,10 @@ function journaledResults(
       if (event.type === 'modelResponded' && at !== undefined) {
         results.set(`${run.runId} step ${String(event.step)}`, at);
       }
+      // A summary is a call of its own, before its step's (decision 0031).
+      if (event.type === 'transcriptCompacted' && at !== undefined) {
+        results.set(`${run.runId} summary ${String(event.step)}`, at);
+      }
       if (event.type === 'toolFinished') {
         if (at !== undefined) results.set(`${run.runId} call ${event.callId}`, at);
         if (!event.result.ok && event.result.interrupted === true) {
@@ -283,12 +287,19 @@ function journaledResults(
 function callsMade(history: History): MadeCall[] {
   return [
     ...notes(history, 'modelCall').map((n) => {
-      const d = n.data as { runId: string; step: number };
-      return {
-        n,
-        call: `${d.runId} step ${String(d.step)}`,
-        what: `the model call for step ${String(d.step)} of run ${d.runId}`,
-      };
+      const d = n.data as { runId: string; step: number; compacting?: true };
+      const step = String(d.step);
+      return d.compacting === true
+        ? {
+            n,
+            call: `${d.runId} summary ${step}`,
+            what: `the summary before step ${step} of run ${d.runId}`,
+          }
+        : {
+            n,
+            call: `${d.runId} step ${step}`,
+            what: `the model call for step ${step} of run ${d.runId}`,
+          };
     }),
     ...notes(history, 'toolCall').map((n) => {
       const d = n.data as { runId: string; callId: string; tool: string };

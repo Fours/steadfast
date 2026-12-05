@@ -3,12 +3,18 @@
 // request and sub-run exactly as it would from the live ones, but their models, tools and journals
 // refuse to be used: a recording is for reading.
 
-import { agent, type Agent } from '../agent.js';
+import { agent, type Agent, type ContextOptions } from '../agent.js';
 import { delegate } from '../delegate.js';
 import type { Model } from '../model.js';
 import { foldRun, type RunTimeline } from '../read-run.js';
 import { tool, type Tool } from '../tool.js';
-import { FORMAT, type AgentSpec, type RecordedRun, type Recording } from './recording.js';
+import {
+  FORMAT,
+  type AgentSpec,
+  type RecordedContext,
+  type RecordedRun,
+  type Recording,
+} from './recording.js';
 
 /** Stand-ins by name, once per recording, since a recording is never changed once it's made. */
 const standIns = new WeakMap<Recording, ReadonlyMap<string, Agent>>();
@@ -152,6 +158,7 @@ function buildAgents(specs: readonly AgentSpec[], where: string): ReadonlyMap<st
       system: spec.system,
       tools,
       budget: spec.budget,
+      ...(spec.context === undefined ? {} : { context: contextFor(spec.context) }),
       persistence: { journal: emptyJournal },
       clock: () => 0,
     });
@@ -161,6 +168,17 @@ function buildAgents(specs: readonly AgentSpec[], where: string): ReadonlyMap<st
   };
   for (const spec of specs) build(spec);
   return built;
+}
+
+/** A recorded `context`, with a stand-in summarizer of the recorded name. */
+export function contextFor(
+  context: RecordedContext,
+  summarizer: (name: string) => Model = refusingModel,
+): ContextOptions {
+  return {
+    compactAt: context.compactAt,
+    ...(context.summarizer === undefined ? {} : { summarizer: summarizer(context.summarizer) }),
+  };
 }
 
 function refusingModel(name: string): Model {

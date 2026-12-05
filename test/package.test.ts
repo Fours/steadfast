@@ -63,6 +63,7 @@ const MAIN_TYPES = [
   'SubRun',
   'TimelineApproval',
   'TimelineAttempt',
+  'TimelineCompaction',
   'TimelineEvent',
   'TimelineStep',
   'TimelineSubRun',
@@ -172,6 +173,7 @@ const EVALS_TYPES = [
   'LiveEvalOptions',
   'MetricDifference',
   'RecordOptions',
+  'RecordedContext',
   'RecordedRun',
   'RecordedTool',
   'Recording',
@@ -275,8 +277,9 @@ describe('the export lists', () => {
  * version only adds names (decision 0028), so 1.0's lists are today's without these.
  */
 const ADDED_SINCE_1_0: Readonly<Partial<Record<string, readonly string[]>>> = {
-  // 1.1: compaction (decision 0031).
-  '.': ['ContextOptions'],
+  // 1.1: compaction (decision 0031), and its replay (0034).
+  '.': ['ContextOptions', 'TimelineCompaction'],
+  './evals': ['RecordedContext'],
 };
 
 describe('the record of what 1.0 promises', () => {

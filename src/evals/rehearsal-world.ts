@@ -6,11 +6,11 @@
 
 import type { JsonValue } from '@kylewillett/troupe';
 import type { OwnFault, SetupContext } from '@kylewillett/troupe/rehearsal';
-import { agent, type Agent } from '../agent.js';
+import { agent, type Agent, type ContextOptions } from '../agent.js';
 import { delegate } from '../delegate.js';
 import { plantIn, type Plant } from '../internal/plants.js';
 import { ModelError, type Model, type ModelRequest, type ModelResponse } from '../model.js';
-import type { RunTimeline } from '../read-run.js';
+import type { RunTimeline, TimelineCompaction, TimelineStep } from '../read-run.js';
 import { finalText } from '../run/state.js';
 import type { RunLimits } from '../run/types.js';
 import { badRequest, overloaded, rateLimited, timedOut } from '../testkit/errors.js';
@@ -18,11 +18,14 @@ import { RetryableToolError, type Tool, type ToolContext } from '../tool.js';
 import { departureDivergence, transcriptDeparture, type ReplayAssumption } from './compare.js';
 import type { Recording } from './recording.js';
 import {
+  compactionDeparture,
   endedAsking,
   endingOf,
   eventAt,
   hang,
   pastRecording,
+  recordedCompactions,
+  replayContext,
   requestChanges,
   responseDeparture,
   waitUntil,
@@ -79,6 +82,8 @@ export function rebuildTree(
   const persistence = ctx.db.persistence();
   const specs = new Map(recording.agents.map((s) => [s.name, s]));
   const rebuilt = new Map<string, Agent>();
+  /** Each agent's own `context`, as it was given, before it's replayed with another. */
+  const owns = new Map<string, ContextOptions>();
   /** The first of the scenario's own faults under way now, of one of `kinds`. */
   const active = (kinds: ReadonlySet<string>): OwnFault | undefined =>
     ctx.faults.active().find((f) => kinds.has(f.own));
@@ -90,25 +95,25 @@ export function rebuildTree(
     runId: string,
     step: number,
     onText: ((text: string) => void) | undefined,
+    compacting: boolean,
   ): Promise<ModelResponse> => {
-    note(MODEL_CALL, { runId, step });
+    // Only a summary's note says so, so a run that never compacts notes what it always did.
+    note(MODEL_CALL, compacting ? { runId, step, compacting } : { runId, step });
     const fault = active(MODEL_FAULTS);
     if (fault !== undefined) await modelFault(fault, signal, onText);
     const request = asRecorded(asked, runId, recordedIdOf);
     const now = rebuilt.get(name) as Agent;
     const recorded = folds.get(recordedIdOf(runId));
     const spec = specs.get(name);
-    const was =
-      recorded?.agent === name
-        ? (recorded.timeline.steps.find((s) => s.step === step) ??
-          endedAsking(recorded.timeline, step, spec))
-        : undefined;
     const leave = (message: string): never => {
       throw new ModelError(`${LEFT}${String(step)}: ${message}`, { retryable: false });
     };
-    if (recorded === undefined || was === undefined) {
-      return leave(pastRecording(recorded, name, runId, step).message);
+    const found = recordedCall(name, runId, recorded, step, request, compacting, leave);
+    if (found.kind === 'summary') {
+      return summary(name, request, signal, found.timeline, found.summarized, step, leave);
     }
+    // No more awaits than before compaction, so a run that never compacts has the history it had.
+    const { timeline, was } = found;
     const departure = transcriptDeparture(was.request.transcript, request.transcript);
     if (departure !== undefined) return leave(departureDivergence(departure).message);
     for (const [part, divergence] of requestChanges(was.request, request, now, spec)) {
@@ -118,13 +123,91 @@ export function rebuildTree(
     if (response === undefined) {
       // The recorded run ended during this call: on the model's failure, which happens again, or
       // while the call waited, as it does here until the run stops it.
-      const ending = endingOf(recorded.timeline);
+      const ending = endingOf(timeline);
       if (ending?.outcome === 'failed') throw badRequest(ending.text);
       return hang(signal);
     }
     const treated = await responseDeparture(was, response, now, spec);
     if (treated !== undefined) return leave(treated.message);
-    await stream(response, latencyOf(recorded.timeline, was.responseSeq ?? 0), signal, onText);
+    await stream(response, latencyOf(timeline, was.responseSeq ?? 0), signal, onText);
+    return response;
+  };
+
+  /**
+   * What the recording has for a call of `name`'s run at `step`: the step, or for a summary, the
+   * compaction before it. Leaves when it has neither, or when the agent as it is now would
+   * compact where the recording didn't, or not where it did, unless that's assumed (decision 0034).
+   */
+  const recordedCall = (
+    name: string,
+    runId: string,
+    recorded: RecordedRunFold | undefined,
+    step: number,
+    request: ModelRequest,
+    compacting: boolean,
+    leave: (message: string) => never,
+  ):
+    | { readonly kind: 'step'; readonly timeline: RunTimeline; readonly was: TimelineStep }
+    | {
+        readonly kind: 'summary';
+        readonly timeline: RunTimeline;
+        readonly summarized: TimelineCompaction;
+      } => {
+    const spec = specs.get(name);
+    const mine = recorded?.agent === name ? recorded : undefined;
+    const was =
+      mine === undefined
+        ? undefined
+        : (mine.timeline.steps.find((s) => s.step === step) ??
+          endedAsking(mine.timeline, step, spec));
+    const compactions = mine === undefined ? [] : recordedCompactions(mine.timeline, spec);
+    const summarized = compactions.find((c) => c.step === step);
+    if (mine === undefined || (compacting ? (summarized ?? was) : was) === undefined) {
+      return leave(pastRecording(recorded, name, runId, step).message);
+    }
+    const moved = compactionDeparture(step, request, compacting, compactions, owns.get(name));
+    if (moved !== undefined && !assume.has('compaction')) return leave(moved.message);
+    if (!compacting) return { kind: 'step', timeline: mine.timeline, was: was as TimelineStep };
+    // Missing only where the run compacts and the recording didn't, which `assume` allowed.
+    if (summarized === undefined) return leave('the recording has no compaction here');
+    return { kind: 'summary', timeline: mine.timeline, summarized };
+  };
+
+  /**
+   * A summarizing call, answered from the recorded compaction before `step` (decision 0034): its
+   * recorded failures are the plan's to draw, so only its outright failure happens again.
+   */
+  const summary = async (
+    name: string,
+    request: ModelRequest,
+    signal: AbortSignal,
+    timeline: RunTimeline,
+    summarized: TimelineCompaction,
+    step: number,
+    leave: (message: string) => never,
+  ): Promise<ModelResponse> => {
+    const now = rebuilt.get(name) as Agent;
+    const departure = transcriptDeparture(summarized.request.transcript, request.transcript);
+    if (departure !== undefined) return leave(departureDivergence(departure).message);
+    for (const [part, divergence] of requestChanges(
+      summarized.request,
+      request,
+      now,
+      specs.get(name),
+      true,
+    )) {
+      if (!assume.has(part)) return leave(divergence.message);
+    }
+    const { response } = summarized;
+    if (response === undefined) {
+      const ending = endingOf(timeline);
+      const failed = `The compaction before step ${String(step)} failed: `;
+      if (ending?.outcome === 'failed' && ending.text.startsWith(failed)) {
+        throw badRequest(ending.text.slice(failed.length));
+      }
+      return hang(signal);
+    }
+    await stream(response, latencyOf(timeline, summarized.responseSeq ?? 0), signal, undefined);
     return response;
   };
 
@@ -204,9 +287,9 @@ export function rebuildTree(
         ...(t.approvalTimeoutMs === undefined ? {} : { approvalTimeoutMs: t.approvalTimeoutMs }),
       });
     });
-    const model: Model = {
-      name: a.model.name,
-      call: (request, { signal, runId, step, onText }) => {
+    const replayModel = (name: string): Model => ({
+      name,
+      call: (request, { signal, runId, step, onText, compacting }) => {
         if (runId === undefined || step === undefined) {
           return Promise.reject(
             new ModelError('A replay model is only called by a run, which names its run and step', {
@@ -214,17 +297,20 @@ export function rebuildTree(
             }),
           );
         }
-        return answer(a.name, request, signal, runId, step, onText);
+        return answer(a.name, request, signal, runId, step, onText, compacting === true);
       },
-    };
+    });
+    if (a.context !== undefined) owns.set(a.name, a.context);
+    const context = replayContext(a, specs.get(a.name), assume, replayModel);
     const made = agent({
       name: a.name,
-      model,
+      model: replayModel(a.model.name),
       system: a.system,
       tools,
       budget: a.budget,
       persistence,
       clock,
+      ...(context === undefined ? {} : { context }),
     });
     rebuilt.set(a.name, made);
     if (plant !== undefined) plantIn(made, plant);

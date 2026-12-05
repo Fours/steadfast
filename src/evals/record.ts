@@ -2,13 +2,14 @@
 // agents that wrote them. It's runtime-agnostic and writes nothing: the caller puts the JSON where
 // it likes.
 
-import { isAgent, type Agent } from '../agent.js';
+import { isAgent, type Agent, type ContextOptions } from '../agent.js';
 import { readRun } from '../read-run.js';
 import { agentHash } from '../run/fingerprint.js';
 import type { Tool } from '../tool.js';
 import {
   FORMAT,
   type AgentSpec,
+  type RecordedContext,
   type RecordedRun,
   type RecordedTool,
   type Recording,
@@ -127,7 +128,13 @@ function specOf(agent: Agent, unchecked: boolean): AgentSpec {
     system: agent.system,
     tools: agent.tools.map(toolSpecOf),
     budget: { ...agent.budget },
+    ...(agent.context === undefined ? {} : { context: contextOf(agent.context) }),
   };
+}
+
+function contextOf(context: ContextOptions): RecordedContext {
+  const { compactAt, summarizer } = context;
+  return { compactAt, ...(summarizer === undefined ? {} : { summarizer: summarizer.name }) };
 }
 
 function toolSpecOf(t: Tool): RecordedTool {

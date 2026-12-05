@@ -25,6 +25,11 @@ export interface JournalRun {
   readonly about: string;
   /** Whether the journal ends with `runFinished`. One that doesn't stopped as a kill leaves it. */
   readonly finished: boolean;
+  /**
+   * Set for a run of `investigator`, which compacts (decision 0031). A build whose `agent()`
+   * refuses `context`, before 1.1.0, can't record it.
+   */
+  readonly compacts?: true;
 }
 
 /** Every run "Journals across versions" lists, in the order the script records them. */
@@ -92,6 +97,19 @@ export const JOURNAL_RUNS: readonly JournalRun[] = [
       "Ten steps of ten tool calls, a snapshot at event 100, and stopped at the model's step 11.",
     finished: false,
   },
+  {
+    name: 'compacted',
+    about:
+      'A tool call whose response reached compactAt, the transcript compacted to a summary, then an answer.',
+    finished: true,
+    compacts: true,
+  },
+  {
+    name: 'mid-compaction',
+    about: 'Stopped while the summary was asked for, after a tool call that reached compactAt.',
+    finished: false,
+    compacts: true,
+  },
 ];
 
 /**
@@ -111,16 +129,29 @@ export const INPUT = 'Checkout is returning 502s.';
 export interface Env {
   readonly persistence: Persistence;
   readonly clock: () => number;
-  readonly models: { readonly triage: Model; readonly researcher: Model };
+  readonly models: {
+    readonly triage: Model;
+    readonly researcher: Model;
+    /** Missing for a build that can't make `investigator`, or a run that never asks it. */
+    readonly investigator?: Model;
+  };
   /** What each tool does when it runs. */
   readonly run: (tool: string, input: JsonValue) => Promise<JsonValue>;
 }
 
-/** The two agents: `triage`, the root, and `researcher`, which `triage` delegates to. */
+/**
+ * The agents: `triage`, the root, `researcher`, which `triage` delegates to, and `investigator`,
+ * the root of the runs that compact.
+ */
 export interface Agents {
   readonly triage: Agent;
   readonly researcher: Agent;
+  /** Missing on a build whose `agent()` refuses `context`, before 1.1.0. */
+  readonly investigator?: Agent;
 }
+
+/** The tokens at which `investigator` compacts. */
+export const COMPACT_AT = 1_000;
 
 /**
  * The agents every run is on. `triage` has an idempotent tool, `read_log`, one that isn't,
@@ -169,7 +200,33 @@ export function agentsOf({ steadfast }: Build, env: Env): Agents {
     persistence,
     clock,
   });
-  return { triage, researcher };
+  return { triage, researcher, ...investigatorOf(agent, env, readLog) };
+}
+
+/**
+ * `investigator`, with `read_log` and a `context`, unless the build's `agent()` refuses `context`
+ * as an unknown option, as every build before 1.1.0 does. Agents are added here, never changed.
+ */
+function investigatorOf(
+  agent: Build['steadfast']['agent'],
+  env: Env,
+  readLog: Agent['tools'][number],
+): { readonly investigator?: Agent } {
+  try {
+    const investigator = agent({
+      name: 'investigator',
+      model: env.models.investigator ?? env.models.triage,
+      system: 'You investigate an incident until you find its cause.',
+      tools: [readLog],
+      persistence: env.persistence,
+      clock: env.clock,
+      context: { compactAt: COMPACT_AT },
+    });
+    return { investigator };
+  } catch (error) {
+    if (error instanceof TypeError && error.message.includes('unknown option "context"')) return {};
+    throw error;
+  }
 }
 
 /** One stored event, as a fixture keeps it: what Troupe's journal stored, less where it put it. */
@@ -200,7 +257,8 @@ export interface Fixture {
 
 /** The agent and run id a run's stream belongs to, from its persistence id. */
 export function streamOf(agents: Agents, persistenceId: string): { agent: Agent; runId: string } {
-  for (const agent of [agents.triage, agents.researcher]) {
+  const all = [agents.triage, agents.researcher, agents.investigator];
+  for (const agent of all.filter((a): a is Agent => a !== undefined)) {
     const prefix = `run-${agent.name}-`;
     if (persistenceId.startsWith(prefix)) {
       return { agent, runId: persistenceId.slice(prefix.length) };
