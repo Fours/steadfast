@@ -2,7 +2,8 @@
 // the shapes are tested without a client. A response's output items go back as input items exactly
 // as they came: the Responses API takes its own output as input, reasoning included, so long as
 // it was asked for encrypted reasoning, and it documents no rule for resending them otherwise
-// (decision 0010).
+// (decision 0010). A `compaction` item goes back the same way: the compaction guide says to append
+// output items as usual, and only suggests leaving out what came before it (decision 0032).
 
 import { jsonProblem, type JsonValue } from '../json.js';
 import {
@@ -21,6 +22,8 @@ export interface RequestSettings {
   readonly model: string;
   readonly maxTokens?: number;
   readonly effort?: string;
+  /** Server-side compaction's `context_management` entry, as it's sent. */
+  readonly compaction?: JsonValue;
 }
 
 /** What every request includes, so reasoning items come back in a form that can be sent again. */
@@ -103,6 +106,7 @@ export function toParams(request: ModelRequest, settings: RequestSettings): Open
     include: [...INCLUDE],
     ...(settings.maxTokens === undefined ? {} : { max_output_tokens: settings.maxTokens }),
     ...(settings.effort === undefined ? {} : { reasoning: { effort: settings.effort } }),
+    ...(settings.compaction === undefined ? {} : { context_management: [settings.compaction] }),
   };
 }
 

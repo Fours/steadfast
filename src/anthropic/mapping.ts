@@ -25,10 +25,26 @@ export interface RequestSettings {
   readonly cache: boolean;
   /** Server tools, sent after the agent's own tools exactly as they were given. */
   readonly serverTools: readonly JsonValue[];
+  /** Server-side context management's edits, as they're sent. */
+  readonly context: ContextEdits;
+}
+
+/** The `context_management` edits an {@link anthropicModel} sends, each as the API takes it. */
+export interface ContextEdits {
+  /** A `clear_tool_uses_20250919` edit. */
+  readonly clearToolResults?: JsonValue;
+  /** A `compact_20260112` edit. */
+  readonly compact?: JsonValue;
 }
 
 /** The beta that lets a declined request be retried on a fallback model in the same call. */
 export const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+
+/** The beta of server-side compaction at a threshold, the `compact_20260112` edit. */
+export const COMPACTION_BETA = 'compact-2026-01-12';
+
+/** The beta of context editing, such as the `clear_tool_uses_20250919` edit. */
+export const CONTEXT_EDITING_BETA = 'context-management-2025-06-27';
 
 const STOP_REASONS: Readonly<Record<string, StopReason>> = {
   end_turn: 'endTurn',
@@ -37,6 +53,9 @@ const STOP_REASONS: Readonly<Record<string, StopReason>> = {
   refusal: 'refusal',
   // A server tool's long turn, stopped to be resumed. The paused content goes back as it is.
   pause_turn: 'paused',
+  // Server-side compaction paused after its summary. The adapter never asks it to, but a response
+  // that stops so carries on as a paused turn does: its compaction block goes back as it came.
+  compaction: 'paused',
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -103,6 +122,8 @@ function toMessage(turn: Turn): AnthropicMessageParam {
       const { raw } = turn.response;
       // Only a response this adapter made can go back. Anything else would be rewritten to fit.
       if (!Array.isArray(raw)) fail("an assistant turn's raw isn't a list of content blocks");
+      // A `compaction` block goes back where it came, unchanged: the compaction docs say to send
+      // the response's whole content, signature included, and the API ignores what's before it.
       return { role: 'assistant', content: resendable(raw) };
     }
     case 'toolResults':
@@ -151,9 +172,29 @@ export function toParams(request: ModelRequest, settings: RequestSettings): Anth
     // reads the transcript the call before it wrote.
     ...(settings.cache ? { cache_control: { type: 'ephemeral' } } : {}),
     ...(settings.thinking === undefined ? {} : { thinking: settings.thinking }),
-    ...(settings.fallbacks === false
-      ? {}
-      : { betas: [FALLBACK_BETA], fallbacks: settings.fallbacks }),
+    ...betasAndContext(settings),
+  };
+}
+
+/**
+ * The betas, the fallbacks and `context_management`, each only when it's on. Each feature sends
+ * its own beta. Tool result clearing goes before compaction, so a request clears what it can before
+ * it would summarize.
+ */
+function betasAndContext(
+  settings: RequestSettings,
+): Pick<AnthropicCreateParams, 'betas' | 'fallbacks' | 'context_management'> {
+  const { clearToolResults, compact } = settings.context;
+  const edits = [clearToolResults, compact].filter((edit) => edit !== undefined);
+  const betas = [
+    ...(settings.fallbacks === false ? [] : [FALLBACK_BETA]),
+    ...(clearToolResults === undefined ? [] : [CONTEXT_EDITING_BETA]),
+    ...(compact === undefined ? [] : [COMPACTION_BETA]),
+  ];
+  return {
+    ...(betas.length === 0 ? {} : { betas }),
+    ...(settings.fallbacks === false ? {} : { fallbacks: settings.fallbacks }),
+    ...(edits.length === 0 ? {} : { context_management: { edits } }),
   };
 }
 
@@ -200,28 +241,69 @@ export function fromMessage(message: AnthropicMessage): ModelResponse {
     if (block.type === 'tool_use') toolCalls.push(toolCallOf(block));
   }
 
-  const { usage } = message;
-  // Cached input is input the model read, so a token budget counts it too.
-  const inputTokens =
-    tokens(usage.input_tokens, 'input_tokens') +
-    tokens(usage.cache_creation_input_tokens, 'cache_creation_input_tokens') +
-    tokens(usage.cache_read_input_tokens, 'cache_read_input_tokens');
-  const outputTokens = tokens(usage.output_tokens, 'output_tokens');
-  // Reported apart only when the API reports them, so a cost can price them as it does.
-  const cached = {
-    ...(typeof usage.cache_read_input_tokens === 'number'
-      ? { cacheReadTokens: usage.cache_read_input_tokens }
-      : {}),
-    ...(typeof usage.cache_creation_input_tokens === 'number'
-      ? { cacheWriteTokens: usage.cache_creation_input_tokens }
-      : {}),
-  };
+  return { stop, text, toolCalls, usage: usageOf(message.usage), model: message.model, raw };
+}
+
+type AnthropicUsage = AnthropicMessage['usage'];
+
+/** One usage's counts, the cache counts `undefined` when the API leaves them out. */
+interface Counts {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number | undefined;
+  readonly cacheWrite: number | undefined;
+}
+
+function countsOf(usage: Partial<AnthropicUsage>, where: string): Counts {
+  const read = usage.cache_read_input_tokens;
+  const write = usage.cache_creation_input_tokens;
   return {
-    stop,
-    text,
-    toolCalls,
-    usage: { inputTokens, outputTokens, ...cached },
-    model: message.model,
-    raw,
+    input: tokens(usage.input_tokens, `${where}input_tokens`),
+    output: tokens(usage.output_tokens, `${where}output_tokens`),
+    cacheRead:
+      read === undefined || read === null
+        ? undefined
+        : tokens(read, `${where}cache_read_input_tokens`),
+    cacheWrite:
+      write === undefined || write === null
+        ? undefined
+        : tokens(write, `${where}cache_creation_input_tokens`),
+  };
+}
+
+/** Two counts, either of which may be missing, added. */
+function plus(a: number | undefined, b: number | undefined): number | undefined {
+  return a === undefined ? b : a + (b ?? 0);
+}
+
+/**
+ * The call's usage, server-side compaction's own call included. The top-level fields leave out a
+ * `compaction` iteration's tokens, and the compaction docs say a request's total is the sum over
+ * its iterations, so a token budget counts what was billed.
+ */
+function usageOf(usage: AnthropicUsage): ModelResponse['usage'] {
+  const { iterations } = usage;
+  if (iterations !== undefined && iterations !== null && !Array.isArray(iterations)) {
+    fail("usage.iterations isn't a list");
+  }
+  let total = countsOf(usage, '');
+  for (const [i, entry] of (iterations ?? []).entries()) {
+    // The other entries, such as `message`, are what the top-level fields already sum.
+    if (!isObject(entry) || entry.type !== 'compaction') continue;
+    const counts = countsOf(entry, `iterations[${String(i)}].`);
+    total = {
+      input: total.input + counts.input,
+      output: total.output + counts.output,
+      cacheRead: plus(total.cacheRead, counts.cacheRead),
+      cacheWrite: plus(total.cacheWrite, counts.cacheWrite),
+    };
+  }
+  // Cached input is input the model read, so a token budget counts it too. The cache counts are
+  // reported apart only when the API reports them, so a cost can price them as it does.
+  return {
+    inputTokens: total.input + (total.cacheRead ?? 0) + (total.cacheWrite ?? 0),
+    outputTokens: total.output,
+    ...(total.cacheRead === undefined ? {} : { cacheReadTokens: total.cacheRead }),
+    ...(total.cacheWrite === undefined ? {} : { cacheWriteTokens: total.cacheWrite }),
   };
 }

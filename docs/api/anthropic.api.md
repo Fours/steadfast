@@ -17,10 +17,25 @@ export interface AnthropicClient {
 }
 
 // @public
+export interface AnthropicCompaction {
+    readonly instructions?: string;
+    readonly trigger?: number;
+}
+
+// @public
+export interface AnthropicContextManagement {
+    readonly clearToolResults?: true | AnthropicToolResultClearing;
+    readonly compact?: true | AnthropicCompaction;
+}
+
+// @public
 export interface AnthropicCreateParams {
     readonly betas?: readonly string[];
     readonly cache_control?: {
         readonly type: 'ephemeral';
+    } | null;
+    readonly context_management?: {
+        readonly edits?: readonly unknown[];
     } | null;
     readonly fallbacks?: unknown;
     readonly max_tokens: number;
@@ -47,6 +62,7 @@ export interface AnthropicMessage {
         readonly output_tokens: number;
         readonly cache_creation_input_tokens?: number | null;
         readonly cache_read_input_tokens?: number | null;
+        readonly iterations?: readonly unknown[] | null;
     };
 }
 
@@ -70,6 +86,7 @@ export function anthropicModel(options: AnthropicModelOptions): Model;
 export interface AnthropicModelOptions {
     readonly cache?: boolean;
     readonly client: AnthropicClient;
+    readonly contextManagement?: AnthropicContextManagement;
     readonly effort?: AnthropicEffort;
     readonly fallbacks?: 'default' | false;
     readonly maxTokens?: number;
@@ -95,6 +112,13 @@ export type AnthropicServerTool = {
 // @public
 export type AnthropicThinking = {
     readonly type: string;
+} & {
+    readonly [key: string]: JsonValue;
+};
+
+// @public
+export type AnthropicToolResultClearing = {
+    readonly type?: never;
 } & {
     readonly [key: string]: JsonValue;
 };

@@ -6,7 +6,7 @@ import { jsonProblem, type JsonValue } from '../json.js';
 import type { Model, ModelCallOptions } from '../model.js';
 import type { AnthropicClient, AnthropicCreateParams, AnthropicRequestOptions } from './client.js';
 import { toModelError } from '../adapter-errors.js';
-import { fromMessage, toParams, type RequestSettings } from './mapping.js';
+import { fromMessage, toParams, type ContextEdits, type RequestSettings } from './mapping.js';
 
 /** How hard the model thinks and how many tokens it spends, from least to most. */
 export type AnthropicEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -54,10 +54,59 @@ export interface AnthropicModelOptions {
    * unchanged. Each is a JSON object with a string `type`.
    */
   readonly serverTools?: readonly AnthropicServerTool[];
+  /**
+   * The API's own context management, in beta: it changes what the model reads, not what's sent,
+   * so the run's transcript, its journal and replay stay whole. Left out by default. A run can use
+   * it, its agent's own `context.compactAt`, both or neither.
+   */
+  readonly contextManagement?: AnthropicContextManagement;
 }
 
 /** A server tool's definition, sent as it is. */
 export type AnthropicServerTool = { readonly type: string } & { readonly [key: string]: JsonValue };
+
+/** Server-side context management: what {@link AnthropicModelOptions.contextManagement} takes. */
+export interface AnthropicContextManagement {
+  /**
+   * Server-side compaction, the `compact_20260112` edit under the `compact-2026-01-12` beta. Once a
+   * request's input reaches the trigger, the API summarizes it and answers with a `compaction`
+   * block first in the response's content. The block is journaled in `raw` and goes back as it
+   * came, and the API reads nothing from before it. `true` takes the API's defaults.
+   *
+   * On a response that compacted, `usage` includes the summarizing call's tokens, since it was
+   * billed, so its `inputTokens` is more than the context the model read.
+   */
+  readonly compact?: true | AnthropicCompaction;
+  /**
+   * Context editing's tool result clearing, the `clear_tool_uses_20250919` edit under the
+   * `context-management-2025-06-27` beta. Once a request's input reaches the trigger, the API
+   * clears the oldest tool results from what the model reads, without invalidating later
+   * thinking. `true` takes the API's defaults. An object sets the edit's fields in the API's own
+   * names, such as `{ trigger: { type: 'input_tokens', value: 60_000 }, keep: { type: 'tool_uses',
+   * value: 5 } }`, sent as written.
+   */
+  readonly clearToolResults?: true | AnthropicToolResultClearing;
+}
+
+/** Server-side compaction's settings. */
+export interface AnthropicCompaction {
+  /**
+   * The input tokens at which a request compacts, an integer of at least 50,000, the API's
+   * minimum. Left out, the API's default applies: 150,000.
+   */
+  readonly trigger?: number;
+  /** A summary prompt that replaces the API's own entirely. A non-blank string. */
+  readonly instructions?: string;
+}
+
+/**
+ * Tool result clearing's fields in the API's own names, such as `trigger`, `keep`,
+ * `clear_at_least`, `exclude_tools` and `clear_tool_inputs`, sent as written. The adapter sets
+ * `type`.
+ */
+export type AnthropicToolResultClearing = { readonly type?: never } & {
+  readonly [key: string]: JsonValue;
+};
 
 const KEYS = new Set([
   'client',
@@ -69,7 +118,12 @@ const KEYS = new Set([
   'fallbacks',
   'cache',
   'serverTools',
+  'contextManagement',
 ]);
+const CONTEXT_KEYS: ReadonlySet<string> = new Set(['compact', 'clearToolResults']);
+const COMPACT_KEYS: ReadonlySet<string> = new Set(['trigger', 'instructions']);
+/** The least `trigger` the compaction docs allow. */
+const MIN_COMPACT_TRIGGER = 50_000;
 const EFFORTS: ReadonlySet<string> = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const WHERE = 'anthropicModel';
 
@@ -106,7 +160,15 @@ function settingsOf(raw: unknown): Checked {
   if (typeof stream !== 'boolean') {
     throw new TypeError(`${WHERE}: stream must be a boolean, got ${describe(stream)}`);
   }
-  return { client, stream, settings: { ...sizing(raw, stream), ...extras(raw) } };
+  return {
+    client,
+    stream,
+    settings: {
+      ...sizing(raw, stream),
+      ...extras(raw),
+      context: contextOf(raw.contextManagement),
+    },
+  };
 }
 
 /** The client, which must have what the adapter calls. */
@@ -177,6 +239,69 @@ function extras(
     // Copied, so a caller changing their array later can't change what's sent.
     serverTools: [...(serverTools as JsonValue[])],
   };
+}
+
+/** The `context_management` edits that `contextManagement` asks for, checked. */
+function contextOf(raw: unknown): ContextEdits {
+  if (raw === undefined) return {};
+  const where = `${WHERE}: contextManagement`;
+  if (!isObject(raw) || Array.isArray(raw)) throw new TypeError(`${where} must be an object`);
+  for (const key of Object.keys(raw)) {
+    if (!CONTEXT_KEYS.has(key)) throw new TypeError(`${where}: unknown option "${key}"`);
+  }
+  const { compact, clearToolResults } = raw;
+  if (compact === undefined && clearToolResults === undefined) {
+    throw new TypeError(`${where} must set compact, clearToolResults or both`);
+  }
+  return {
+    ...(clearToolResults === undefined ? {} : { clearToolResults: clearingOf(clearToolResults) }),
+    ...(compact === undefined ? {} : { compact: compactionOf(compact) }),
+  };
+}
+
+/** The `compact_20260112` edit. */
+function compactionOf(raw: unknown): JsonValue {
+  const where = `${WHERE}: contextManagement.compact`;
+  if (raw === true) return { type: 'compact_20260112' };
+  if (!isObject(raw) || Array.isArray(raw)) {
+    throw new TypeError(`${where} must be true or an object, got ${describe(raw)}`);
+  }
+  for (const key of Object.keys(raw)) {
+    if (!COMPACT_KEYS.has(key)) throw new TypeError(`${where}: unknown option "${key}"`);
+  }
+  const { trigger, instructions } = raw;
+  if (
+    trigger !== undefined &&
+    (typeof trigger !== 'number' || !Number.isInteger(trigger) || trigger < MIN_COMPACT_TRIGGER)
+  ) {
+    throw new RangeError(
+      `${where}.trigger must be an integer of at least 50,000, got ${describe(trigger)}`,
+    );
+  }
+  if (
+    instructions !== undefined &&
+    (typeof instructions !== 'string' || instructions.trim() === '')
+  ) {
+    throw new TypeError(`${where}.instructions must be a non-blank string`);
+  }
+  return {
+    type: 'compact_20260112',
+    ...(trigger === undefined ? {} : { trigger: { type: 'input_tokens', value: trigger } }),
+    ...(instructions === undefined ? {} : { instructions }),
+  };
+}
+
+/** The `clear_tool_uses_20250919` edit, its fields as the caller wrote them. */
+function clearingOf(raw: unknown): JsonValue {
+  const where = `${WHERE}: contextManagement.clearToolResults`;
+  if (raw === true) return { type: 'clear_tool_uses_20250919' };
+  if (!isObject(raw) || Array.isArray(raw) || jsonProblem(raw) !== undefined) {
+    throw new TypeError(`${where} must be true or a JSON object`);
+  }
+  if ('type' in raw) throw new TypeError(`${where}: leave out type, which the adapter sets`);
+  // Copied, so a caller changing their object later can't change what's sent.
+  const fields = JSON.parse(JSON.stringify(raw)) as Record<string, JsonValue>;
+  return { type: 'clear_tool_uses_20250919', ...fields };
 }
 
 /**

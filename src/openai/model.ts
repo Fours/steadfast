@@ -34,9 +34,38 @@ export interface OpenAIModelOptions {
   readonly maxTokens?: number;
   /** Sent as `reasoning.effort`. Left out by default, so the model's own default applies. */
   readonly effort?: OpenAIEffort;
+  /**
+   * The API's own context management: it changes what the model reads, not what's sent, so the
+   * run's transcript, its journal and replay stay whole. Left out by default. A run can use it,
+   * its agent's own `context.compactAt`, both or neither.
+   */
+  readonly contextManagement?: OpenAIContextManagement;
 }
 
-const KEYS = new Set(['client', 'model', 'stream', 'maxTokens', 'effort']);
+/** Server-side context management: what {@link OpenAIModelOptions.contextManagement} takes. */
+export interface OpenAIContextManagement {
+  /**
+   * Server-side compaction, sent as `context_management: [{ type: 'compaction' }]`. Once a
+   * request's input reaches the threshold, the response carries a `compaction` item with the
+   * earlier context encrypted. The item is journaled in `raw` and goes back as it came, with
+   * everything before it: the request stays the run's whole transcript. `true` takes the API's
+   * default threshold.
+   */
+  readonly compact: true | OpenAICompaction;
+}
+
+/** Server-side compaction's settings. */
+export interface OpenAICompaction {
+  /**
+   * The input tokens at which a request compacts, sent as `compact_threshold`: an integer of at
+   * least 1,000, the API's minimum.
+   */
+  readonly trigger?: number;
+}
+
+const KEYS = new Set(['client', 'model', 'stream', 'maxTokens', 'effort', 'contextManagement']);
+/** The least `compact_threshold` the Responses API takes. */
+const MIN_COMPACT_TRIGGER = 1_000;
 const EFFORTS: ReadonlySet<string> = new Set([
   'none',
   'minimal',
@@ -94,8 +123,34 @@ function settingsOf(raw: unknown): Checked {
   return {
     client: client as unknown as OpenAIClient,
     stream,
-    settings: { model, ...optionalSettings(raw) },
+    settings: { model, ...optionalSettings(raw), ...compactionOf(raw.contextManagement) },
   };
+}
+
+/** The `context_management` entry that `contextManagement` asks for, checked. */
+function compactionOf(raw: unknown): Pick<RequestSettings, 'compaction'> {
+  if (raw === undefined) return {};
+  const where = `${WHERE}: contextManagement`;
+  if (!isObject(raw) || Array.isArray(raw)) throw new TypeError(`${where} must be an object`);
+  for (const key of Object.keys(raw)) {
+    if (key !== 'compact') throw new TypeError(`${where}: unknown option "${key}"`);
+  }
+  const { compact } = raw;
+  if (compact === true) return { compaction: { type: 'compaction' } };
+  if (!isObject(compact) || Array.isArray(compact)) {
+    throw new TypeError(`${where}.compact must be true or an object, got ${describe(compact)}`);
+  }
+  for (const key of Object.keys(compact)) {
+    if (key !== 'trigger') throw new TypeError(`${where}.compact: unknown option "${key}"`);
+  }
+  const { trigger } = compact;
+  if (trigger === undefined) return { compaction: { type: 'compaction' } };
+  if (typeof trigger !== 'number' || !Number.isInteger(trigger) || trigger < MIN_COMPACT_TRIGGER) {
+    throw new RangeError(
+      `${where}.compact.trigger must be an integer of at least 1,000, got ${describe(trigger)}`,
+    );
+  }
+  return { compaction: { type: 'compaction', compact_threshold: trigger } };
 }
 
 /** The settings left out by default: `maxTokens` and `effort`, each only if it's given. */

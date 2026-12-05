@@ -19,7 +19,18 @@ export interface OpenAIClient {
 }
 
 // @public
+export interface OpenAICompaction {
+    readonly trigger?: number;
+}
+
+// @public
+export interface OpenAIContextManagement {
+    readonly compact: true | OpenAICompaction;
+}
+
+// @public
 export interface OpenAICreateParams {
+    readonly context_management?: readonly unknown[] | null;
     readonly include?: readonly string[] | null;
     readonly input?: string | readonly unknown[];
     readonly instructions?: string | null;
@@ -48,6 +59,7 @@ export function openaiModel(options: OpenAIModelOptions): Model;
 // @public
 export interface OpenAIModelOptions {
     readonly client: OpenAIClient;
+    readonly contextManagement?: OpenAIContextManagement;
     readonly effort?: OpenAIEffort;
     readonly maxTokens?: number;
     readonly model: string;

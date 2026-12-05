@@ -8,4 +8,10 @@ export type {
   OpenAIResponse,
   OpenAIStreamEvent,
 } from './client.js';
-export { openaiModel, type OpenAIEffort, type OpenAIModelOptions } from './model.js';
+export {
+  openaiModel,
+  type OpenAICompaction,
+  type OpenAIContextManagement,
+  type OpenAIEffort,
+  type OpenAIModelOptions,
+} from './model.js';

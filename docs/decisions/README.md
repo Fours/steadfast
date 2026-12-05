@@ -51,4 +51,5 @@ Troupe's records are in `../troupe/docs/decisions/`. Cite them as "Troupe's 0011
 | [0029](0029-mutation-testing-on-demand.md) | Mutation testing covers the run's fold and the invariants, and runs on demand, not on every push | Accepted | 6 |
 | [0030](0030-audition.md) | Audition: agents with only the npm package try real tasks, checked by tests they never see, and what they get wrong is fixed where they went wrong | Accepted | 6 |
 | [0031](0031-a-run-compacts-its-own-transcript.md) | A run compacts its own transcript in a supervised step, journals the summary, and sends nothing from before it | Accepted | 7 |
+| [0032](0032-provider-side-context-management-is-an-adapter-option.md) | Provider-side context management is an adapter option, and its blocks are journaled and resent as they came | Accepted | 7 |
 | [0034](0034-replay-and-the-rehearsal-treat-a-compaction-as-a-model-call-of-its-own.md) | Replay and the rehearsal treat a compaction as a model call of its own | Accepted | 7 |

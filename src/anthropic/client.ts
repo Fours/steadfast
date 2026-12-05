@@ -30,10 +30,12 @@ export interface AnthropicCreateParams {
   readonly thinking?: unknown;
   /** Automatic prompt caching, when the adapter's `cache` option is on. */
   readonly cache_control?: { readonly type: 'ephemeral' } | null;
-  /** The refusal fallback's beta, when the fallback is on. */
+  /** The betas of the refusal fallback and of context management, for those that are on. */
   readonly betas?: readonly string[];
   /** The refusal fallback, when it's on: Anthropic's default models to fall back to. */
   readonly fallbacks?: unknown;
+  /** Server-side compaction and context editing, when the adapter's `contextManagement` sets them. */
+  readonly context_management?: { readonly edits?: readonly unknown[] } | null;
 }
 
 /** Per-request options. The adapter always sends both. */
@@ -58,6 +60,11 @@ export interface AnthropicMessage {
     readonly output_tokens: number;
     readonly cache_creation_input_tokens?: number | null;
     readonly cache_read_input_tokens?: number | null;
+    /**
+     * Each sampling iteration's usage. A `compaction` entry, from server-side compaction, isn't in
+     * the fields above, so the adapter adds it to them.
+     */
+    readonly iterations?: readonly unknown[] | null;
   };
 }
 

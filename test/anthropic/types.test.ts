@@ -4,9 +4,12 @@ import { describe, expectTypeOf, it } from 'vitest';
 import {
   anthropicModel,
   type AnthropicClient,
+  type AnthropicCompaction,
+  type AnthropicContextManagement,
   type AnthropicMessageStream,
   type AnthropicModelOptions,
   type AnthropicServerTool,
+  type AnthropicToolResultClearing,
 } from '../../src/anthropic/index.ts';
 import type { Model } from '../../src/index.ts';
 
@@ -48,5 +51,39 @@ describe('anthropic types', () => {
       // @ts-expect-error: a server tool needs a type.
       anthropicModel({ client: new Anthropic({ apiKey: 'unused' }), serverTools: [{ name: 'x' }] });
     expectTypeOf(untyped).toBeFunction();
+  });
+
+  it('context management is typed', () => {
+    expectTypeOf<AnthropicModelOptions['contextManagement']>().toEqualTypeOf<
+      AnthropicContextManagement | undefined
+    >();
+    expectTypeOf<AnthropicContextManagement['compact']>().toEqualTypeOf<
+      true | AnthropicCompaction | undefined
+    >();
+    expectTypeOf<AnthropicContextManagement['clearToolResults']>().toEqualTypeOf<
+      true | AnthropicToolResultClearing | undefined
+    >();
+    const client = new Anthropic({ apiKey: 'unused' });
+    const fine = () =>
+      anthropicModel({
+        client,
+        contextManagement: {
+          compact: { trigger: 100_000, instructions: 'Keep the quotes.' },
+          clearToolResults: { keep: { type: 'tool_uses', value: 5 } },
+        },
+      });
+    expectTypeOf(fine).returns.toEqualTypeOf<Model>();
+    const off = () =>
+      // @ts-expect-error: compact is true or settings, never false.
+      anthropicModel({ client, contextManagement: { compact: false } });
+    expectTypeOf(off).toBeFunction();
+    const typed = () =>
+      // @ts-expect-error: the adapter sets clearing's type.
+      anthropicModel({ client, contextManagement: { clearToolResults: { type: 'x' } } });
+    expectTypeOf(typed).toBeFunction();
+    const stringTrigger = () =>
+      // @ts-expect-error: a trigger is a number of tokens.
+      anthropicModel({ client, contextManagement: { compact: { trigger: '100000' } } });
+    expectTypeOf(stringTrigger).toBeFunction();
   });
 });

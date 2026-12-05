@@ -111,6 +111,8 @@ const TESTKIT_TYPES = [
 const ANTHROPIC_VALUES = ['anthropicModel'];
 const ANTHROPIC_TYPES = [
   'AnthropicClient',
+  'AnthropicCompaction',
+  'AnthropicContextManagement',
   'AnthropicCreateParams',
   'AnthropicEffort',
   'AnthropicMessage',
@@ -120,10 +122,13 @@ const ANTHROPIC_TYPES = [
   'AnthropicRequestOptions',
   'AnthropicServerTool',
   'AnthropicThinking',
+  'AnthropicToolResultClearing',
 ];
 const OPENAI_VALUES = ['openaiModel'];
 const OPENAI_TYPES = [
   'OpenAIClient',
+  'OpenAICompaction',
+  'OpenAIContextManagement',
   'OpenAICreateParams',
   'OpenAIEffort',
   'OpenAIEventStream',
@@ -277,9 +282,15 @@ describe('the export lists', () => {
  * version only adds names (decision 0028), so 1.0's lists are today's without these.
  */
 const ADDED_SINCE_1_0: Readonly<Partial<Record<string, readonly string[]>>> = {
-  // 1.1: compaction (decision 0031), and its replay (0034).
+  // 1.1: compaction (decision 0031), its replay (0034), and the adapters' own (0032).
   '.': ['ContextOptions', 'TimelineCompaction'],
   './evals': ['RecordedContext'],
+  './anthropic': [
+    'AnthropicCompaction',
+    'AnthropicContextManagement',
+    'AnthropicToolResultClearing',
+  ],
+  './openai': ['OpenAICompaction', 'OpenAIContextManagement'],
 };
 
 describe('the record of what 1.0 promises', () => {

@@ -31,6 +31,7 @@ Out of scope:
 | --- | --- |
 | Clearing old tool results in Steadfast's own transcript, provider-neutral | Not planned (open question 5). On current Claude models an edit to earlier turns invalidates every later thinking block, and Steadfast never rewrites a response's blocks (0010). The Anthropic adapter's context editing does it server-side, where it isn't an edit |
 | Keep-tail compaction: a summary of older turns plus recent turns verbatim | Not planned (open question 5), for the same reason: the kept turns' thinking was made with the full history before it |
+| Anthropic's compaction on demand (`compact-2026-09-04`), which T3 found: a request that returns only a summary block, sent first in later requests in place of what it summarized | Not planned unless T4's numbers give a reason ([0032](decisions/0032-provider-side-context-management-is-an-adapter-option.md)). Its block replaces turns, which isn't 0031's transcript, but it could write 0031's summary on Claude |
 | Memory across runs, retrieval, a scratchpad tool | After this milestone, if anyone needs it. A tool can do it today |
 | Approving with changes, who may decide, a tool that finishes a run, nudges and a last turn, retrying a tool's failure, a streamed preview of declined text, telling watchers a run is moving | After 1.0, each a minor version of its own (open question 8) |
 | Two versions in one cluster, Audition in CI, mutation testing on the adapters | Milestone 6's stretch goals, still open |
@@ -131,8 +132,8 @@ Do these in order, except T3, which can run any time after T1. Each one ends wit
 | Task | Status | Commit |
 | --- | --- | --- |
 | T1. Compaction in the run | Done | 118655d |
-| T2. Replay, the rehearsal and journals | Done | |
-| T3. Context management in the Anthropic adapter | Not started | |
+| T2. Replay, the rehearsal and journals | Done | e87c373 |
+| T3. Context management in the Anthropic adapter | Done | |
 | T4. The long case, and what compaction costs | Not started | |
 | T5. The run view and the docs | Not started | |
 | T6. 1.1.0 | Not started | |
@@ -183,10 +184,10 @@ Write [0032](#decision-records).
 
 **Done when:**
 
-- [ ] A request with each option carries the betas and `context_management` the docs give, on recorded responses
-- [ ] A response with a `compaction` block is journaled verbatim, and the next request sends it back unchanged
-- [ ] A transcript with a compaction block maps the same on every later call, so the cached prefix holds
-- [ ] The OpenAI adapter has the equivalent, or 0032 says why it doesn't
+- [x] A request with each option carries the betas and `context_management` the docs give, on recorded responses
+- [x] A response with a `compaction` block is journaled verbatim, and the next request sends it back unchanged
+- [x] A transcript with a compaction block maps the same on every later call, so the cached prefix holds
+- [x] The OpenAI adapter has the equivalent, or 0032 says why it doesn't
 
 ### T4. The long case, and what compaction costs
 
@@ -251,7 +252,7 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
 | # | Decision | Task |
 | --- | --- | --- |
 | [0031](decisions/0031-a-run-compacts-its-own-transcript.md) | A run compacts its own transcript in a supervised step, journals the summary, and sends nothing from before it | T1 |
-| 0032 | Provider-side context management is an adapter option, and its blocks are journaled and resent as they came | T3 |
+| [0032](decisions/0032-provider-side-context-management-is-an-adapter-option.md) | Provider-side context management is an adapter option, and its blocks are journaled and resent as they came | T3 |
 | 0033 | What compaction costs and keeps, measured on a recorded long case and a live one | T4 |
 | [0034](decisions/0034-replay-and-the-rehearsal-treat-a-compaction-as-a-model-call-of-its-own.md) | Replay and the rehearsal treat a compaction as a model call of its own | T2 |
 

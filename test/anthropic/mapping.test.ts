@@ -17,6 +17,7 @@ const settings: RequestSettings = {
   fallbacks: 'default',
   cache: false,
   serverTools: [],
+  context: {},
 };
 
 // Content as Claude sends it, with blocks Steadfast doesn't read: they must go back unchanged.
@@ -277,7 +278,7 @@ describe('fromMessage', () => {
     expect(params.messages.at(-1)).toEqual({ role: 'assistant', content: paused });
   });
 
-  it.each(['stop_sequence', 'compaction', 'model_context_window_exceeded', null])(
+  it.each(['stop_sequence', 'model_context_window_exceeded', null])(
     'makes stop reason %s a ModelError that is not retryable',
     (stop) => {
       const read = () => fromMessage(message([], stop));

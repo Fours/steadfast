@@ -5,6 +5,8 @@ import { describe, expectTypeOf, it } from 'vitest';
 import {
   openaiModel,
   type OpenAIClient,
+  type OpenAICompaction,
+  type OpenAIContextManagement,
   type OpenAIEffort,
   type OpenAIEventStream,
   type OpenAIModelOptions,
@@ -39,5 +41,24 @@ describe('openai types', () => {
       // @ts-expect-error: a client without responses.create doesn't fit.
       openaiModel({ client: { chat: { completions: {} } }, model: 'gpt-5.6' });
     expectTypeOf(bad).toBeFunction();
+  });
+
+  it('context management is typed', () => {
+    expectTypeOf<OpenAIModelOptions['contextManagement']>().toEqualTypeOf<
+      OpenAIContextManagement | undefined
+    >();
+    expectTypeOf<OpenAIContextManagement['compact']>().toEqualTypeOf<true | OpenAICompaction>();
+    // What the adapter sends is a `context_management` entry the SDK takes.
+    expectTypeOf<{ type: 'compaction'; compact_threshold: number }>().toExtend<
+      NonNullable<OpenAI.Responses.ResponseCreateParams['context_management']>[number]
+    >();
+    const client = new OpenAI({ apiKey: 'unused' });
+    const fine = () =>
+      openaiModel({ client, model: 'gpt-5.6', contextManagement: { compact: { trigger: 2_000 } } });
+    expectTypeOf(fine).returns.toEqualTypeOf<Model>();
+    const empty = () =>
+      // @ts-expect-error: compact is the one option, and it's required.
+      openaiModel({ client, model: 'gpt-5.6', contextManagement: {} });
+    expectTypeOf(empty).toBeFunction();
   });
 });

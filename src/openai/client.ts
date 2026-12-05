@@ -27,6 +27,8 @@ export interface OpenAICreateParams {
   readonly max_output_tokens?: number | null;
   /** The reasoning effort, when the adapter's options set one. */
   readonly reasoning?: { readonly effort?: string | null } | null;
+  /** Server-side compaction, when the adapter's `contextManagement` sets it. */
+  readonly context_management?: readonly unknown[] | null;
 }
 
 /** Per-request options. The adapter always sends both. */

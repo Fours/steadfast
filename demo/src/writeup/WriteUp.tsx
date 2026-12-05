@@ -180,6 +180,13 @@ export function WriteUp() {
               far, in a supervised step like any call, journals it, and carries on from the input
               and the summary alone, with nothing from before sent again <Record id="0031" />.
             </p>
+            <p>
+              The providers can manage context too, on their side. Anthropic’s API can compact a
+              conversation or clear old tool results from what the model reads, and OpenAI’s can
+              compact one. Each adapter takes it as an option. The request is still the whole
+              transcript, and what comes back, such as a compaction block, is journaled and sent
+              back as it came, so the run, its journal and replay don’t change <Record id="0032" />.
+            </p>
           </section>
 
           <section id="trees" aria-labelledby="trees-h">
