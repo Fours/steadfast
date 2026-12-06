@@ -43,6 +43,8 @@ export function statusOf(run: RunView): string {
       return 'Thinking';
     case 'retrying':
       return 'Backing off, to ask the model again';
+    case 'compacting':
+      return 'Summarizing its work so far';
     case 'waitingForPerson':
       return 'Waiting for a person';
     case 'callingTools': {
@@ -88,6 +90,8 @@ export function eventTime(event: RunEvent): number | undefined {
 export interface Change {
   readonly step?: number;
   readonly callId?: string;
+  /** Set when it's about the compaction before `step`, not the step's own model call. */
+  readonly compaction?: true;
   readonly words: string;
 }
 
@@ -128,7 +132,20 @@ export function changeOf(event: RunEvent, steps: readonly TimelineStep[]): Chang
         callId: event.callId,
         words: `${callName(steps, event.step, event.callId)} ${resultWords(event.result)}`,
       };
+    case 'transcriptCompacted':
+      return {
+        step: event.step,
+        compaction: true,
+        words: `The transcript was compacted before step ${String(event.step)}: a summary replaced ${String(event.replaced)} ${event.replaced === 1 ? 'turn' : 'turns'}`,
+      };
     case 'attemptFailed':
+      if (event.compacting === true) {
+        return {
+          step: event.step,
+          compaction: true,
+          words: 'The summary failed, and will be asked for again',
+        };
+      }
       return event.target.kind === 'model'
         ? { step: event.step, words: `The model call failed, and will be tried again` }
         : {

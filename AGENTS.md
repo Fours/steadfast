@@ -43,7 +43,7 @@ npm run check:package   # the tarball's files, the API reports, publint and attw
 npm run api         # builds, then rewrites the API reports in docs/api/ (0026)
 npm run journals:record   # builds, then records dist/'s journals into test/fixtures/journals/unreleased/ (0027)
 npm run journals:record -- <version>   # a version from npm, into its own folder, once it's published
-npm run smoke -- <version or .tgz>   # the README's quick start, on Node 22, 24 and 26, in Docker
+npm run smoke -- <version or .tgz>   # the README's quick starts, on Node 22, 24 and 26, in Docker
 npm run audition -- --round 1   # agents with only the package try audition/tasks/; spends tokens, never in CI (0030)
 npm run mutate      # Stryker on the fold and the invariants, a score per file; on demand, not on every push (0029)
 npm run demo:dev    # the demo site on Vite

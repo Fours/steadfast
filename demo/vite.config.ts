@@ -57,12 +57,18 @@ export default defineConfig({
       // the page is idle (demo/src/site/browser-analytics.ts), what every page shares (React and
       // the site bar), Backstage's UI, which carries a React of its own (Troupe's 0045), and what
       // the demo and the evals page share: the package, the run view and the incident, with the
-      // demo's stylesheet. The write-up loads none of that. The evals page's worker is a bundle of
-      // its own, with the package and Rehearsal (decision 0019).
+      // demo's stylesheet. The write-up loads none of that. The long case's recording, which the
+      // evals page loads only when it's asked for, is a chunk of its own. The evals page's worker is
+      // a bundle of its own, with the package and Rehearsal (decision 0019).
       output: {
         codeSplitting: {
           groups: [
             { name: 'posthog', test: /node_modules[\\/]posthog-js[\\/]/ },
+            {
+              name: 'long-run',
+              test: /recordings[\\/]long-investigation\.json/,
+              priority: 1,
+            },
             {
               name: 'site',
               test: /node_modules[\\/](react|react-dom|scheduler)[\\/]|demo[\\/]src[\\/]site[\\/]|modulepreload-polyfill/,

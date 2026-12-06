@@ -1,7 +1,8 @@
 // The evals page in Chromium (milestone 4, T6): incident 4211 rehearsed seed after seed in a
 // worker, a planted bug found, shrunk and shown with its replay line, the failing seed's run opened
-// at the moment it broke, and the recording replayed against a changed tool. Nothing leaves the
-// site, and nothing fails.
+// at the moment it broke, the recording replayed against a changed tool, and a long run whose
+// compactions the run view marks and opens (milestone 7, T5). Nothing leaves the site, and nothing
+// fails.
 
 import { expect, test as base, type Page } from '@playwright/test';
 import { SITE_HOST } from './site.ts';
@@ -154,6 +155,43 @@ test('the changed tool shows where the replay leaves the recording', async ({ ev
   );
   await expect(change).toContainText('[0.001,0.002,0.001,0.31,0.44,0.47]');
   await expect(change).toContainText('[0,0,0,0.31,0.44,0.47]');
+});
+
+test('marks each compaction of a long run on its timeline, and opens its summary', async ({
+  evals: page,
+}) => {
+  await page
+    .getByRole('tablist', { name: 'Panels' })
+    .getByRole('tab', { name: 'A long run' })
+    .click();
+  const long = pane(page, 'A long run');
+  await long.getByRole('button', { name: 'Open incident 4318’s run' }).click();
+  // The analyst, which compacts, is the run shown.
+  await expect(long.getByRole('list', { name: 'Runs' }).getByText('The log analyst')).toBeVisible();
+  const steps = long.getByRole('list', { name: 'Steps' });
+  await expect(steps.getByRole('listitem', { name: /^Compaction before step / })).toHaveCount(2);
+  const events = long.getByRole('list', { name: 'Events' });
+  // Marked: a tag on each compaction's event, which no other event has.
+  const marked = events
+    .getByRole('listitem')
+    .filter({ has: page.getByText('Compacted', { exact: true }) });
+  await expect(marked).toHaveCount(2);
+  await expect(marked.first()).toContainText('The transcript was compacted before step 8');
+
+  // Picking the second compaction on the timeline shows the run as it was then, its summary open.
+  await marked.nth(1).getByRole('button').click();
+  await expect(long.getByRole('note')).toContainText('The transcript was compacted before step 15');
+  const second = steps.getByRole('listitem', { name: 'Compaction before step 15' });
+  const summary = second.locator('details').filter({
+    has: page.getByText('The summary', { exact: true }),
+  });
+  await expect(summary).toHaveJSProperty('open', true);
+  await expect(second.locator('.rv-summary')).toBeVisible();
+  await expect(second.locator('.rv-summary')).toContainText('rates-cache');
+  // Nothing after it has happened yet.
+  await expect(steps.getByRole('listitem', { name: 'Step 15', exact: true })).toContainText(
+    'The model never answered.',
+  );
 });
 
 test('lists what every seed is checked for', async ({ evals: page }) => {

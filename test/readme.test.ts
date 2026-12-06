@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -96,32 +96,85 @@ describe('the README', () => {
   }, 30_000);
 });
 
+/** Where the package's entry points are in src/, for code that runs on src/ as a reader's would. */
+const ENTRIES: Readonly<Record<string, string>> = {
+  '@kylewillett/steadfast': 'src/index.ts',
+  '@kylewillett/steadfast/testkit': 'src/testkit/index.ts',
+  '@kylewillett/steadfast/evals': 'src/evals/index.ts',
+  '@kylewillett/steadfast/cluster': 'src/cluster/index.ts',
+};
+
+/** `code` with the package's imports pointed at src/. */
+function onSource(code: string, from: string): string {
+  return code.replace(/from '(@kylewillett\/steadfast[^']*)'/g, (_whole, name: string) => {
+    const path = ENTRIES[name];
+    if (path === undefined) throw new Error(`${from} imports ${name}, which has no source here`);
+    return `from '${join(ROOT, path)}'`;
+  });
+}
+
+/** The README's first ts block under `## heading`, as the smoke test takes it. */
+function firstBlockUnder(markdown: string, heading: string): string {
+  const start = markdown.indexOf(`\n## ${heading}\n`);
+  if (start === -1) throw new Error(`The README has no "## ${heading}"`);
+  const block = blocks(markdown.slice(start))[0];
+  if (block === undefined) throw new Error(`No ts block under "## ${heading}"`);
+  return block;
+}
+
+// Milestone 7, T5: the quick starts run as written, on src/, and print what the README says. The
+// smoke test runs them again on the packed package, in Docker.
+describe("the README's quick starts", () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  // Inside node_modules, so Troupe resolves as it would in a user's project, and ignored by git.
+  const dir = join(ROOT, 'node_modules', '.cache', 'steadfast-readme');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Runs the block under `heading`, and returns what it printed. */
+  async function run(heading: string, file: string): Promise<string[]> {
+    const path = join(dir, file);
+    writeFileSync(path, `${onSource(firstBlockUnder(readme, heading), 'README.md')}\nexport {};\n`);
+    const printed: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      printed.push(args.map(String).join(' '));
+    });
+    try {
+      await import(path);
+    } finally {
+      log.mockRestore();
+    }
+    return printed;
+  }
+
+  it('runs "Quick start", which prints the run\'s report', async () => {
+    expect(await run('Quick start', 'quick-start.ts')).toEqual([
+      'completed Payments is timing out. Roll back its last deploy.',
+    ]);
+  }, 30_000);
+
+  it('runs "Long runs", which compacts twice, crashes in the second, and finishes', async () => {
+    expect(await run('Long runs', 'long-runs.ts')).toEqual([
+      'completed: 100 pages read, 2 compactions',
+    ]);
+  }, 30_000);
+});
+
 // Milestone 6, T7: llms.txt, the guide for agents (decision 0030), as written. Its ts blocks, in
 // order, are one program, which typechecks against the package's names and runs on src/, with
 // assertions of its own.
 describe('llms.txt', () => {
   const text = readFileSync(join(ROOT, 'llms.txt'), 'utf8');
   const code = [...text.matchAll(/^```ts\n([\s\S]*?)^```$/gm)].map((m) => m[1] ?? '').join('\n');
-  const ENTRIES: Readonly<Record<string, string>> = {
-    '@kylewillett/steadfast': 'src/index.ts',
-    '@kylewillett/steadfast/testkit': 'src/testkit/index.ts',
-    '@kylewillett/steadfast/evals': 'src/evals/index.ts',
-    '@kylewillett/steadfast/cluster': 'src/cluster/index.ts',
-  };
-  const onSource = code.replace(
-    /from '(@kylewillett\/steadfast[^']*)'/g,
-    (_whole, name: string) => {
-      const path = ENTRIES[name];
-      if (path === undefined) throw new Error(`llms.txt imports ${name}, which has no source here`);
-      return `from '${join(ROOT, path)}'`;
-    },
-  );
   // Inside node_modules, so Troupe resolves as it would in a user's project, and ignored by git.
   const dir = join(ROOT, 'node_modules', '.cache', 'steadfast-llms');
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'llms.ts');
-  writeFileSync(file, `${onSource}\nexport {};\n`);
+  writeFileSync(file, `${onSource(code, 'llms.txt')}\nexport {};\n`);
   afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
   });
@@ -131,7 +184,13 @@ describe('llms.txt', () => {
   it('is short enough to read in one go, and names README sections that exist', () => {
     expect(text.length).toBeLessThan(25_000);
     const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
-    for (const heading of ['Approvals', 'Evals on replay', 'Runs across nodes', 'Testing agents']) {
+    for (const heading of [
+      'Approvals',
+      'Evals on replay',
+      'Runs across nodes',
+      'Testing agents',
+      'Long runs',
+    ]) {
       expect(text).toContain(`"${heading}"`);
       expect(readme).toContain(`\n## ${heading}\n`);
     }

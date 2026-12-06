@@ -1,6 +1,6 @@
-// The selected run's timeline: its events in `seq` order, with their tags and the times they carry.
-// The scrubber, by mouse or arrow keys, picks an event, and the steps show the run as it was after
-// it. "Live" comes back to now.
+// The selected run's timeline: its events in `seq` order, with their tags and the times they carry,
+// and each compaction marked. The scrubber, by mouse or arrow keys, picks an event, and the steps
+// show the run as it was after it. "Live" comes back to now.
 
 import type { SelectedView } from './store/store.ts';
 import type { RunView } from './store/view.ts';
@@ -61,8 +61,13 @@ export function RunTimeline({ run, selected, onScrub, marks }: RunTimelineProps)
         {events.map(({ seq: s, event }) => {
           const time = eventTime(event);
           const mark = marks?.get(s);
+          const compacted = event.type === 'transcriptCompacted';
           return (
-            <li key={s} aria-current={s === seq ? 'step' : undefined}>
+            <li
+              key={s}
+              aria-current={s === seq ? 'step' : undefined}
+              data-compaction={compacted ? '' : undefined}
+            >
               {mark === undefined ? null : <p className="rv-mark">{mark}</p>}
               <button
                 type="button"
@@ -71,7 +76,8 @@ export function RunTimeline({ run, selected, onScrub, marks }: RunTimelineProps)
                   onScrub(s);
                 }}
               >
-                <span className="rv-seq">{s}</span> <code>{event.type}</code>
+                <span className="rv-seq">{s}</span>{' '}
+                {compacted && <span className="rv-tag">Compacted</span>} <code>{event.type}</code>
                 {time === undefined ? '' : <time> {timeOf(time)}</time>}{' '}
                 <span className="rv-event-words">{changeOf(event, run.steps).words}</span>
               </button>

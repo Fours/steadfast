@@ -14,7 +14,7 @@
 
 ## Entry points
 
-- `@kylewillett/steadfast`: `agent`, `tool`, `delegate`, `startRun`, `readRun`, `foldRun`, `RetryableToolError`, `ModelError`, `APPROVAL_TAG`, `RUN_TAG`, and the types `Agent`, `Tool`, `ToolDef`, `ToolContext`, `Budget`, `Model`, `RunHandle`, `RunReport`, `RunEvent`, `RunProgress`, `RunState`, `Decision`, `DecideReply`, `JsonValue`.
+- `@kylewillett/steadfast`: `agent` (with `context` for long runs), `tool`, `delegate`, `startRun`, `readRun`, `foldRun`, `RetryableToolError`, `ModelError`, `APPROVAL_TAG`, `RUN_TAG`, and the types `Agent`, `Tool`, `ToolDef`, `ToolContext`, `Budget`, `Model`, `RunHandle`, `RunReport`, `RunEvent`, `RunProgress`, `RunState`, `Decision`, `DecideReply`, `JsonValue`.
 - `@kylewillett/steadfast/testkit`: `scriptedModel`, `callTool`, `callTools`, `say`, `pause`, `faultyModel`, and the faults `rateLimited`, `overloaded`, `timedOut`, `badRequest`.
 - `@kylewillett/steadfast/anthropic` and `/openai`: `anthropicModel({ client })` and `openaiModel({ client })`, over the provider's own SDK, which you install.
 - `@kylewillett/steadfast/evals`: `record`, `replay`, `rehearseRun`, `evaluate`, `report`, `compare`, and `INVARIANTS`.
@@ -241,6 +241,39 @@ const sub = await readRun(analyst, 'ticket-5/1.0');
 assert.equal(sub.state.phase === 'finished' && sub.state.outcome, 'cancelled');
 ```
 
+## Long runs
+
+A run sends its whole transcript every step. `context: { compactAt }` on `agent` compacts it: before a model call, once the last response's `usage` (input and output tokens together) reaches `compactAt`, the run asks the model for a summary of the work so far, journals it as `transcriptCompacted`, and sends one user turn from then on, the input and then the summary. Nothing before it is sent again. It never compacts with a tool call or an approval open. The summary's tokens count toward `maxTokens`, but it isn't a step for `maxSteps`, and a crash during it asks again. There's no default, and each compaction is a call sent the whole transcript, so it pays only when many steps follow it: set `compactAt` well below the model's window, not low. A scripted model answers the summary with its next entry, so put a `say` where the run compacts. A `Model` of your own sees `compacting: true` in the call's options. On Claude, `anthropicModel`'s `contextManagement` is the API's own compaction instead. The README's "Long runs" section has a crash mid-compaction.
+
+```ts
+const used = (inputTokens: number) => ({ usage: { inputTokens, outputTokens: 100 } });
+const reader = scriptedModel([
+  callTool('look_up_order', { orderId: 'o-1' }, used(500)),
+  callTool('look_up_order', { orderId: 'o-2' }, used(2_000)), // with its output, past compactAt
+  say('Notes: o-1 is refunded, o-2 is not. Next: o-3.'), // the summary, before step 3
+  say('o-1 is refunded. o-2 and o-3 are not.', used(600)),
+]);
+const auditor = agent({
+  name: 'auditor',
+  model: reader,
+  system: 'You audit refunds.',
+  tools: [lookUp],
+  context: { compactAt: 2_000 },
+  budget: { maxSteps: 3 }, // three steps; the summary isn't one
+  persistence,
+  clock,
+});
+const audit = startRun(kit.system, auditor, 'audit-1', { input: 'Which orders are refunded?' });
+await kit.settle();
+assert.equal((await audit.done).outcome, 'completed');
+const { compactions } = await readRun(auditor, 'audit-1');
+assert.deepEqual(compactions.map((c) => [c.step, c.replaced]), [[3, 5]]);
+// Step 3 is sent one user turn, the input and then the summary, and nothing before it.
+const sent = reader.requests[3]?.transcript;
+assert.equal(sent?.length, 1);
+assert.match(JSON.stringify(sent), /Which orders are refunded\?[\s\S]*Next: o-3/);
+```
+
 ## Recordings and replay
 
 `record(agents, runId)` reads a finished run's tree from its journals into a `Recording`, plain JSON. `replay(recording, agents)` runs it again against the agents as they are now, with no model calls: each model call is answered from the recording while the request matches, and the result says where it first doesn't. Tools really run, with the recorded inputs, so point them at test doubles. Each agent's model is compared by name, so a stand-in must be named as the recorded model was, or the replay leaves at step 1 for `model`. A changed budget needs no `assume`: the replay leaves only where the run now stops on it.
@@ -281,8 +314,9 @@ await kit.shutdown();
 - **A `switch` over `RunEvent` or `RunProgress` with no `default`.** A minor version can add cases.
 - **Reading a run's end as its last event.** A cancelled tree's journal can end with `subRunClosed` after `runFinished`.
 - **`interface` types for a tool's input or output**, which TypeScript reports as `does not satisfy the constraint 'JsonValue'`. Use `type`, or spread the value.
+- **A low `compactAt`.** Each compaction is a model call sent the whole transcript, so on a run that ends soon after, it costs more than it saves.
 - **Real time in tests**: `Date.now`, sleeps, `vi.waitFor` or a real `createActorSystem`. Use the kit.
 
 ## The README's sections
 
-Tools, Agents and runs (Recovery, Errors and retries, Budgets), Sub-agents, Approvals, Cancellation, Progress, Awaiting a run, Reading a run back, Claude, OpenAI, Testing agents, Evals on replay, and Runs across nodes.
+Tools, Agents and runs (Recovery, Errors and retries, Budgets), Sub-agents, Approvals, Cancellation, Progress, Awaiting a run, Reading a run back, Long runs, Claude, OpenAI, Testing agents, Evals on replay, and Runs across nodes.

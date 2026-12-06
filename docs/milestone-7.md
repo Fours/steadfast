@@ -134,8 +134,8 @@ Do these in order, except T3, which can run any time after T1. Each one ends wit
 | T1. Compaction in the run | Done | 118655d |
 | T2. Replay, the rehearsal and journals | Done | e87c373 |
 | T3. Context management in the Anthropic adapter | Done | 4441c4e |
-| T4. The long case, and what compaction costs | Done | |
-| T5. The run view and the docs | Not started | |
+| T4. The long case, and what compaction costs | Done | c573c83 |
+| T5. The run view and the docs | Done | |
 | T6. 1.1.0 | Not started | |
 
 ### T1. Compaction in the run
@@ -211,9 +211,9 @@ Write [0033](#decision-records).
 
 **Done when:**
 
-- [ ] The run view shows a compacted run's timeline, and a Playwright test opens a summary
-- [ ] The README's quick start runs in `test/readme.test.ts` and in the smoke test
-- [ ] `llms.txt` covers compaction, and its code runs
+- [x] The run view shows a compacted run's timeline, and a Playwright test opens a summary
+- [x] The README's quick start runs in `test/readme.test.ts` and in the smoke test
+- [x] `llms.txt` covers compaction, and its code runs
 
 ### T6. 1.1.0
 

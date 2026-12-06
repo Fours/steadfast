@@ -57,12 +57,41 @@ export interface CheckedBudget {
  * The summarizing call's tokens count toward `maxTokens`. It isn't a step for `maxSteps`, and it
  * has `maxAttemptsPerStep` attempts: a response that calls a tool, stops other than by ending its
  * turn, or is empty is a failed attempt. A compaction that fails every attempt fails the run.
+ *
+ * **What it costs, and when it pays** (decision 0033). Each compaction is a model call sent the
+ * whole transcript, so it costs more than it saves unless many steps follow it. On a recorded long
+ * case, an analyst reading fourteen logs, two compactions saved 38% of the tree's tokens. On live
+ * runs on Claude Haiku 5.5 whose analysts read only a few logs after compacting, it cost 46% more
+ * tokens. So there's no recommended number: set `compactAt` from the model's context window, well
+ * below it, rather than low, and measure a change on your own runs. On Claude, the Anthropic
+ * adapter's `contextManagement` is the API's own compaction, and an alternative to this.
+ *
+ * @example
+ * ```ts
+ * import { agent, type Model, type Tool } from '@kylewillett/steadfast';
+ * import type { Persistence } from '@kylewillett/troupe/persistence';
+ *
+ * declare const model: Model;
+ * declare const readLog: Tool;
+ * declare const persistence: Persistence;
+ *
+ * const analyst = agent({
+ *   name: 'log-analyst',
+ *   model,
+ *   system: 'You read service logs and say what they show.',
+ *   tools: [readLog],
+ *   context: { compactAt: 120_000 }, // for a model with a 200,000-token window
+ *   persistence,
+ * });
+ * ```
  */
 export interface ContextOptions {
   /**
    * The tokens, input and output of the last response together, at which the run compacts before
-   * its next model call. A positive integer. Set it well below the model's context window, since
-   * the summarizing call is sent the whole transcript as well.
+   * its next model call. A positive integer, with no default. It's read from the journaled usage,
+   * so a resumed run or a replay compacts at the same step, and nothing is estimated from text. Set
+   * it well below the model's context window, since the summarizing call is sent the whole
+   * transcript as well, but not low: a compaction pays only when many steps follow it.
    */
   readonly compactAt: number;
   /**

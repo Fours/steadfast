@@ -1,6 +1,7 @@
 // The evals page (milestone 4, T6): incident 4211's recording rehearsed seed after seed in a
 // worker, a planted bug found and shrunk, the failing seed's run in the run view at the moment it
-// broke, and the recording replayed against a changed tool. Words first, as on the other pages.
+// broke, the recording replayed against a changed tool, and a long run that compacts (milestone 7,
+// T5). Words first, as on the other pages.
 // Wide, the seeds sit beside one pane at a time; on a phone, the seeds are a tab too.
 
 import {
@@ -29,12 +30,14 @@ import { invariantFor, PAGE_PLANTS, PLANT_WORDS, type PagePlant } from './domain
 import type { Happening } from './domain/happenings.ts';
 import type { Found, Opened, SeedResult, ToolChange } from './domain/rehearser.ts';
 import { CHECKS, invariantWords } from './domain/words.ts';
+import { LongRunPanel } from './LongRun.tsx';
 import { useEvals } from './useEvals.ts';
 
 const TABS = [
   { id: 'seeds', label: 'Seeds' },
   { id: 'run', label: 'Run' },
   { id: 'change', label: 'Change a tool' },
+  { id: 'long', label: 'A long run' },
   { id: 'checks', label: 'What’s checked' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -166,6 +169,9 @@ export function App() {
               changing={state.changing}
               onChange={evals.changeTool}
             />
+          </Panel>
+          <Panel id="long" shown={shown}>
+            <LongRunPanel />
           </Panel>
           <Panel id="checks" shown={shown}>
             <h2>What every seed is checked for</h2>

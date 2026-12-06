@@ -1,9 +1,17 @@
 // The selected run's steps, newest last: each model call with its failed attempts, its streamed
-// preview while it's live, and its answer, then each tool call it asked for. What the model was
-// asked, and the response as the provider sent it, are folded, one click away. When the run is
-// scrubbed back, the step and call the event changed are marked.
+// preview while it's live, and its answer, then each tool call it asked for. A compaction sits
+// before the step it came before, with its summary. What the model was asked, and the response as
+// the provider sent it, are folded, one click away. When the run is scrubbed back, the step, call
+// or compaction the event changed is marked, and a compaction's summary opens.
 
-import type { JsonValue, TimelineToolCall, ToolResult, Turn } from '@kylewillett/steadfast';
+import type {
+  JsonValue,
+  ModelRequest,
+  TimelineCompaction,
+  TimelineToolCall,
+  ToolResult,
+  Turn,
+} from '@kylewillett/steadfast';
 import type { SelectedView } from './store/store.ts';
 import type { RunView, StepView } from './store/view.ts';
 import { changeOf, STOP_WORDS, statusOf, timeOf, tokensOf, type Change } from './words.ts';
@@ -32,6 +40,7 @@ export function RunSteps({ selected, runs, onSelect, nameOf = (r) => r.agent }: 
   }
   const change = selected.at === undefined ? undefined : changeOf(selected.at.event, run.steps);
   const answered = run.steps.filter((s) => s.response !== undefined).length;
+  const live = run.activity !== 'finished' && selected.seq === undefined;
   return (
     <div className="rv-steps">
       <p className="rv-run-line">
@@ -48,21 +57,34 @@ export function RunSteps({ selected, runs, onSelect, nameOf = (r) => r.agent }: 
         <p className="rv-error">Reading the journal failed: {run.error}</p>
       )}
       {run.newer !== undefined && <p className="rv-error">{run.newer}</p>}
-      {run.steps.length === 0 ? (
+      {run.steps.length === 0 && run.compactions.length === 0 ? (
         <p className="rv-quiet">No steps yet.</p>
       ) : (
         <ol className="rv-step-list" aria-label="Steps">
-          {run.steps.map((step) => (
-            <Step
-              key={step.step}
-              step={step}
-              change={change?.step === step.step ? change : undefined}
-              live={run.activity !== 'finished' && selected.seq === undefined}
-              runs={runs}
-              onSelect={onSelect}
-              nameOf={nameOf}
-            />
-          ))}
+          {items(run).map((item) =>
+            item.kind === 'compaction' ? (
+              <Compaction
+                key={`compaction ${String(item.compaction.step)}`}
+                compaction={item.compaction}
+                changed={change?.compaction === true && change.step === item.compaction.step}
+                live={live}
+              />
+            ) : (
+              <Step
+                key={item.step.step}
+                step={item.step}
+                change={
+                  change?.compaction !== true && change?.step === item.step.step
+                    ? change
+                    : undefined
+                }
+                live={live}
+                runs={runs}
+                onSelect={onSelect}
+                nameOf={nameOf}
+              />
+            ),
+          )}
         </ol>
       )}
       {run.state.phase === 'finished' && run.state.text !== undefined && (
@@ -71,6 +93,84 @@ export function RunSteps({ selected, runs, onSelect, nameOf = (r) => r.agent }: 
         </p>
       )}
     </div>
+  );
+}
+
+type Item =
+  | { readonly kind: 'step'; readonly step: StepView }
+  | { readonly kind: 'compaction'; readonly compaction: TimelineCompaction };
+
+/** The run's steps, each compaction just before the step it came before. */
+function items(run: RunView): Item[] {
+  const out: Item[] = [];
+  const compactions = [...run.compactions];
+  for (const step of run.steps) {
+    while (compactions[0] !== undefined && compactions[0].step <= step.step) {
+      out.push({ kind: 'compaction', compaction: compactions[0] });
+      compactions.shift();
+    }
+    out.push({ kind: 'step', step });
+  }
+  // One in flight comes after every step: the step it's before hasn't started.
+  for (const compaction of compactions) out.push({ kind: 'compaction', compaction });
+  return out;
+}
+
+interface CompactionProps {
+  readonly compaction: TimelineCompaction;
+  /** Whether the scrubbed-to event is this compaction's. Its summary opens. */
+  readonly changed: boolean;
+  readonly live: boolean;
+}
+
+function Compaction({ compaction, changed, live }: CompactionProps) {
+  const { step, summary, replaced, response } = compaction;
+  const label = `Compaction before step ${String(step)}`;
+  return (
+    <li className="rv-step rv-compaction" aria-label={label}>
+      <h3 className="rv-step-title">Compacted before step {step}</h3>
+      <section className="rv-call" data-changed={changed ? '' : undefined}>
+        {compaction.attempts.map((attempt, i) => (
+          <p key={attempt.seq} className="rv-attempt">
+            Attempt {i + 1} at the summary failed: {attempt.error.message}. It waits, then asks
+            again.
+          </p>
+        ))}
+        {summary === undefined || response === undefined ? (
+          <p className="rv-quiet">
+            {live
+              ? 'Summarizing the work so far…'
+              : 'The run stopped before the summary was written down.'}
+          </p>
+        ) : (
+          <>
+            <p className="rv-text">
+              The transcript grew past the agent's <code>compactAt</code>, so the model summarized
+              it. The summary replaced {replaced} {replaced === 1 ? 'turn' : 'turns'}, and nothing
+              before it is sent again.
+            </p>
+            <p className="rv-meta">
+              Model {response.model}, {tokensOf(response.usage)}.
+            </p>
+            {/* Keyed by `changed`, so scrubbing to the compaction opens its summary afresh. */}
+            <details key={changed ? 'open' : 'shut'} className="rv-more" open={changed}>
+              <summary>The summary</summary>
+              <p className="rv-summary">{summary}</p>
+            </details>
+          </>
+        )}
+        <details className="rv-more">
+          <summary>What the model was asked</summary>
+          <RequestBody request={compaction.request} />
+        </details>
+        {response !== undefined && (
+          <details className="rv-more">
+            <summary>The response as the provider sent it</summary>
+            <pre>{json(response.raw)}</pre>
+          </details>
+        )}
+      </section>
+    </li>
   );
 }
 
@@ -151,7 +251,10 @@ function Step({ step, change, live, runs, onSelect, nameOf }: StepProps) {
 }
 
 function Request({ step }: { readonly step: StepView }) {
-  const { request } = step;
+  return <RequestBody request={step.request} />;
+}
+
+function RequestBody({ request }: { readonly request: ModelRequest }) {
   return (
     <div className="rv-request">
       <p className="rv-quiet">

@@ -369,6 +369,96 @@ Each step has its `request`: what its model call was asked, which is the agent's
 
 > **The journal is as sensitive as the conversation.** It holds the input, every model response verbatim (thinking included) and every tool result. Store and share it as you would the conversation itself.
 
+## Long runs
+
+A run sends the model its whole transcript every step, so a long one outgrows the model's context window. With `context: { compactAt }`, the run compacts instead. Once a response has used that many tokens, it asks the model for a summary of the work so far, journals the summary, and carries on from the summary alone ([0031](docs/decisions/0031-a-run-compacts-its-own-transcript.md)).
+
+This runs as it is, with no API key. A scripted model reads a log a page per step, a hundred pages in all, and counts 100 tokens for each turn it's sent. So the run compacts twice. The process crashes during the second compaction, and a new one resumes the run and finishes it:
+
+```ts
+import { inMemoryPersistence } from '@kylewillett/troupe/persistence';
+import { createTestKit } from '@kylewillett/troupe/testkit';
+import { agent, readRun, startRun, tool, type Model, type ModelResponse } from '@kylewillett/steadfast';
+import { callTool, say } from '@kylewillett/steadfast/testkit';
+
+let reads = 0;
+const readPage = tool({
+  name: 'read_page',
+  description: 'Reads one page of the incident log.',
+  input: { type: 'object', properties: { page: { type: 'integer' } }, required: ['page'] },
+  idempotent: true,
+  run: ({ page }: { page: number }) => {
+    reads += 1;
+    return Promise.resolve(`page ${String(page)}: nothing unusual`);
+  },
+});
+
+// Reads page `step` at each step, and answers after page 100. A call with `compacting` set is the
+// run asking for its summary. With `crashOnSummary`, that summary is still being written when the
+// process dies.
+function reader(crashOnSummary?: number): Model {
+  let summaries = 0;
+  return {
+    name: 'scripted:reader',
+    call(request, { step = 1, compacting }) {
+      const usage = { inputTokens: 100 * request.transcript.length, outputTokens: 50 };
+      if (compacting === true) {
+        summaries += 1;
+        if (summaries === crashOnSummary) return new Promise<ModelResponse>(() => undefined);
+        const summary = `Read pages 1 to ${String(step - 1)}: nothing yet. Next: page ${String(step)}.`;
+        return Promise.resolve(say(summary, { usage }));
+      }
+      return Promise.resolve(
+        step <= 100
+          ? callTool('read_page', { page: step }, { usage })
+          : say('Read all 100 pages: nothing unusual.', { usage }),
+      );
+    },
+  };
+}
+
+let kit = createTestKit();
+// The journal outlives the process. Its clock follows whichever kit is current.
+const persistence = inMemoryPersistence({ clock: () => kit.scheduler.now() });
+const investigator = (model: Model) =>
+  agent({
+    name: 'investigator',
+    model,
+    system: 'You read logs, and say what they show.',
+    tools: [readPage],
+    context: { compactAt: 9_000 },
+    budget: { maxSteps: 120 },
+    persistence,
+    clock: () => kit.scheduler.now(),
+  });
+
+startRun(kit.system, investigator(reader(2)), 'long-1', { input: 'Read the log.' });
+await kit.settle(); // 92 pages read, and the second summary being written
+await kit.shutdown(); // the crash
+
+kit = createTestKit(); // the next process asks for the summary again, and carries on
+const resumed = investigator(reader());
+const run = startRun(kit.system, resumed, 'long-1', { input: 'Read the log.' });
+await kit.settle();
+const report = await run.done;
+const { compactions } = await readRun(resumed, 'long-1');
+console.log(`${report.outcome}: ${String(reads)} pages read, ${String(compactions.length)} compactions`);
+// completed: 100 pages read, 2 compactions
+await kit.shutdown();
+```
+
+- **What `compactAt` counts:** the last response's `usage`, input and output tokens together. That's the size of the transcript that call saw, plus what it added. It's read from the journal, so a resumed run or a replay compacts at the same step. There's no default: an agent without `context` never compacts.
+- **When:** only before a model call, once every tool result of the step is in, never while a tool call or an approval is open.
+- **What isn't sent again:** anything before the summary. The next request is one user turn, the run's input and then the summary, with no earlier turns and none of their thinking. The run's own journal keeps everything.
+- **The summarizing call** is a supervised step of its own, sent the agent's system prompt, tools and transcript, and one more turn asking for the summary. That request starts with the previous call's, so a provider's cache reads the transcript. `context.summarizer` names another model. A summary that calls a tool, or comes back empty, is a failed attempt, retried within `maxAttemptsPerStep`. A crash during it asks again.
+- **Budgets:** its tokens count toward `maxTokens`, and it isn't a step for `maxSteps`. A compaction that fails every attempt finishes the run with `failed`.
+- **Progress:** `compacting` is told when the summarizing call starts, and the summary is journaled as `transcriptCompacted`. `readRun`'s `compactions` lists each one with its summary, and the run view on the [demo site](https://steadfast.kylewillett.com/evals/) marks each one on the timeline.
+- **Replay** answers a summary from the recording. An agent that would now compact at another step diverges with `compaction`, and `assume: ['compaction']` carries on past it ([0034](docs/decisions/0034-replay-and-the-rehearsal-treat-a-compaction-as-a-model-call-of-its-own.md)).
+
+> **A compaction costs more than it saves unless many steps follow it.** Each one is a model call sent the whole transcript. On the example's long case, an analyst reading fourteen logs, two compactions saved 38% of the tree's tokens. On three live runs on Claude Haiku 5.5, whose analysts read only a few logs after compacting, it cost 46% more tokens ([0033](docs/decisions/0033-what-compaction-costs-and-keeps.md)). Set `compactAt` from the model's context window, well below it, rather than low, and measure a change with `npm run example:eval -- --case long-investigation`.
+
+On Claude, the API can manage context itself instead: the Anthropic adapter's `contextManagement` turns on server-side compaction and the clearing of old tool results, which keep the transcript the run sends whole (see [Claude](#claude)).
+
 ## Claude
 
 ```ts
@@ -384,6 +474,7 @@ const model = anthropicModel({ client: new Anthropic(), effort: 'high' });
 - **Streaming:** text deltas reach the run's `progressTo` as `text` progress as they're written. Only the final message is journaled, and a stream that fails partway is a failed attempt like any other.
 - **Responses are journaled verbatim.** Each response's content is journaled as it came, and sent back as it came, thinking blocks included. The one exception is the API's own rule for a turn with a refusal fallback in it, which the adapter applies as it sends the turn back ([0010](docs/decisions/0010-adapters-apply-their-providers-resend-rules.md)).
 - **Caching is an option.** `cache: true` sends a top-level `cache_control: { type: 'ephemeral' }`, so each call in a run reads the transcript the call before it wrote, at the cache's price. Each response's `usage` has `cacheReadTokens` and `cacheWriteTokens` whenever the API reports them, counted inside `inputTokens`, so a budget still sees everything the model read.
+- **Context management is an option, in beta.** `contextManagement: { compact: { trigger: 150_000 }, clearToolResults: true }` adds Anthropic's server-side compaction and context editing to each request, with their betas. The API compacts or clears its own copy of the conversation, so later thinking stays valid. A `compaction` block comes back in the response, is journaled verbatim, and goes back as it came, and the run's transcript doesn't change. A run can use this, its own `context.compactAt` (see [Long runs](#long-runs)), or neither ([0032](docs/decisions/0032-provider-side-context-management-is-an-adapter-option.md)).
 - **A tool's output that's a string goes as its text**, and any other output as JSON, so log lines read as lines. OpenAI's adapter does the same.
 - **Retries belong to the run.** The SDK's own retries are off, so every attempt is supervised and journaled. Errors are retryable for a 408, 409, 429, 5xx or a lost connection, or as the API's `x-should-retry` says, and `retry-after` becomes `retryAfterMs`.
 

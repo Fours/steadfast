@@ -2,7 +2,14 @@
 // Everything here is a pure function of a run's events, its fold and its previews, so a run read
 // from the journal and one heard as progress give equal views.
 
-import type { Agent, RunEvent, RunFold, RunState, TimelineStep } from '@kylewillett/steadfast';
+import type {
+  Agent,
+  RunEvent,
+  RunFold,
+  RunState,
+  TimelineCompaction,
+  TimelineStep,
+} from '@kylewillett/steadfast';
 
 /** One event of a run, at its place in the run's stream. */
 export interface JournaledEvent {
@@ -19,6 +26,8 @@ export type Activity =
   | 'thinking'
   /** Waiting on the model after a failed attempt at this step. */
   | 'retrying'
+  /** Waiting on the model for a summary of the work so far, before the next step (decision 0031). */
+  | 'compacting'
   /** Waiting on tools, none of them for a person. */
   | 'callingTools'
   /** Waiting on at least one call a person must approve. */
@@ -62,6 +71,8 @@ export interface RunView {
   /** The fold of `events`: the same state a recovering run has. */
   readonly state: RunState;
   readonly steps: readonly StepView[];
+  /** Its compactions, in order, ending with the one in flight if there is one. */
+  readonly compactions: readonly TimelineCompaction[];
   readonly activity: Activity;
   /** Why the store last failed to read the run, if it did. */
   readonly error?: string;
@@ -72,12 +83,19 @@ export interface RunView {
   readonly newer?: string;
 }
 
-/** What the run is doing, from its state and steps. */
-export function activityOf(state: RunState, steps: readonly TimelineStep[]): Activity {
+/** What the run is doing, from its state, steps and compactions. */
+export function activityOf(
+  state: RunState,
+  steps: readonly TimelineStep[],
+  compactions: readonly TimelineCompaction[] = [],
+): Activity {
   if (state.phase === 'new') return 'starting';
   if (state.phase === 'finished') return 'finished';
   const { pending } = state;
   if (pending.kind === 'model') {
+    // The fold lists a compaction in flight last, with no summary yet.
+    const last = compactions.at(-1);
+    if (last !== undefined && last.summary === undefined) return 'compacting';
     const current = steps.find((s) => s.step === state.step + 1);
     return current !== undefined && current.attempts.length > 0 ? 'retrying' : 'thinking';
   }
@@ -129,7 +147,8 @@ export function runViewOf(
     events,
     state: fold.state,
     steps,
-    activity: activityOf(fold.state, fold.steps),
+    compactions: fold.compactions,
+    activity: activityOf(fold.state, fold.steps, fold.compactions),
     ...(error === undefined ? {} : { error }),
     ...(newer === undefined ? {} : { newer }),
   };
