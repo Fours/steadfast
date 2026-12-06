@@ -38,6 +38,7 @@ export const RECORDS = {
   '0030': '0030-audition',
   '0031': '0031-a-run-compacts-its-own-transcript',
   '0032': '0032-provider-side-context-management-is-an-adapter-option',
+  '0033': '0033-what-compaction-costs-and-keeps',
   '0034': '0034-replay-and-the-rehearsal-treat-a-compaction-as-a-model-call-of-its-own',
 } as const;
 

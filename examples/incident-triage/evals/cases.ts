@@ -112,7 +112,10 @@ export async function recordCase(
 }
 
 /** `model`, taking {@link modelMs} of virtual time to answer. */
-function paced(model: Model, wait: (ms: number, signal: AbortSignal) => Promise<void>): Model {
+export function paced(
+  model: Model,
+  wait: (ms: number, signal: AbortSignal) => Promise<void>,
+): Model {
   return {
     name: model.name,
     call: async (request, options) => {
@@ -124,7 +127,7 @@ function paced(model: Model, wait: (ms: number, signal: AbortSignal) => Promise<
 }
 
 /** Waits `ms` of the kit's virtual time, or rejects once `signal` aborts. */
-function delay(kit: TestKit, ms: number, signal: AbortSignal): Promise<void> {
+export function delay(kit: TestKit, ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const cancel = kit.scheduler.setTimer(() => {
       signal.removeEventListener('abort', aborted);

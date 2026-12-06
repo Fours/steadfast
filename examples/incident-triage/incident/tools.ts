@@ -4,6 +4,7 @@
 // the example and the demo, so it uses nothing from Node.
 
 import { tool, type Tool } from '@kylewillett/steadfast';
+import { LONG_LOGS, LONG_METRICS } from './long-world.ts';
 
 const LOGS: Record<string, readonly string[]> = {
   checkout: [
@@ -77,6 +78,11 @@ export interface ToolOptions {
    * evals' demo makes it, to show a replay finding where it takes a run off its recording.
    */
   readonly roundMetrics?: boolean;
+  /**
+   * Which incident the logs and metrics are from: 4211, the payments deploy, or 4318, the long
+   * one, whose cause is a config push three hours before its errors. Default `'4211'`.
+   */
+  readonly incident?: '4211' | '4318';
 }
 
 /** The incident's tools: the log analyst's `readLog`, and the triage agent's other two. */
@@ -88,6 +94,9 @@ export interface Tools {
 
 /** The incident's tools. */
 export function incidentTools(options: ToolOptions = {}): Tools {
+  const long = options.incident === '4318';
+  const logs = long ? LONG_LOGS : LOGS;
+  const metrics = long ? LONG_METRICS : METRICS;
   const before = async (name: ToolName, signal: AbortSignal, idempotencyKey: string) => {
     await options.before?.(name, signal, idempotencyKey);
   };
@@ -105,7 +114,7 @@ export function incidentTools(options: ToolOptions = {}): Tools {
     timeoutMs: 10_000,
     run: async ({ service, lines }: LogInput, { idempotencyKey, signal }) => {
       await before('read_log', signal, idempotencyKey);
-      return { service, lines: (LOGS[service] ?? []).slice(-lines) };
+      return { service, lines: (logs[service] ?? []).slice(-lines) };
     },
   });
 
@@ -122,7 +131,7 @@ export function incidentTools(options: ToolOptions = {}): Tools {
     timeoutMs: 10_000,
     run: async ({ service, metric }: MetricsInput, { idempotencyKey, signal }) => {
       await before('query_metrics', signal, idempotencyKey);
-      const values = METRICS[service]?.[metric];
+      const values = metrics[service]?.[metric];
       if (values === undefined) throw new Error(`No metric ${metric} for ${service}.`);
       const round = (v: number) => Math.round(v * 100) / 100;
       return {

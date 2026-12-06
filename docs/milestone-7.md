@@ -133,8 +133,8 @@ Do these in order, except T3, which can run any time after T1. Each one ends wit
 | --- | --- | --- |
 | T1. Compaction in the run | Done | 118655d |
 | T2. Replay, the rehearsal and journals | Done | e87c373 |
-| T3. Context management in the Anthropic adapter | Done | |
-| T4. The long case, and what compaction costs | Not started | |
+| T3. Context management in the Anthropic adapter | Done | 4441c4e |
+| T4. The long case, and what compaction costs | Done | |
 | T5. The run view and the docs | Not started | |
 | T6. 1.1.0 | Not started | |
 
@@ -199,15 +199,15 @@ Write [0033](#decision-records).
 
 **Done when:**
 
-- [ ] The case is recorded, and CI replays and rehearses it
-- [ ] The eval reports tokens, steps and outcome with and without compaction, with paired intervals
-- [ ] 0033 has the numbers, the summary prompt they settled, and whether compaction gets a default
+- [x] The case is recorded, and CI replays and rehearses it
+- [x] The eval reports tokens, steps and outcome with and without compaction, with paired intervals
+- [x] 0033 has the numbers, the summary prompt they settled, and whether compaction gets a default
 
 ### T5. The run view and the docs
 
 - The run view marks each compaction on the timeline and opens its summary
 - A "Long runs" section in the README, and `llms.txt`'s, with their code typechecked and run
-- TSDoc on every new export, with what `compactAt` counts and what isn't sent again
+- TSDoc on every new export, with what `compactAt` counts and what isn't sent again, and what a compaction costs and when it pays, as [0033](decisions/0033-what-compaction-costs-and-keeps.md) found
 
 **Done when:**
 
@@ -253,7 +253,7 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
 | --- | --- | --- |
 | [0031](decisions/0031-a-run-compacts-its-own-transcript.md) | A run compacts its own transcript in a supervised step, journals the summary, and sends nothing from before it | T1 |
 | [0032](decisions/0032-provider-side-context-management-is-an-adapter-option.md) | Provider-side context management is an adapter option, and its blocks are journaled and resent as they came | T3 |
-| 0033 | What compaction costs and keeps, measured on a recorded long case and a live one | T4 |
+| [0033](decisions/0033-what-compaction-costs-and-keeps.md) | What compaction costs and keeps, measured on a recorded long case and a live one | T4 |
 | [0034](decisions/0034-replay-and-the-rehearsal-treat-a-compaction-as-a-model-call-of-its-own.md) | Replay and the rehearsal treat a compaction as a model call of its own | T2 |
 
 ## Open questions

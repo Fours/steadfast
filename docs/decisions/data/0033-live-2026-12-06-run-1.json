@@ -1,0 +1,251 @@
+{
+  "about": "Milestone 7, T4, run 1: long-investigation live on claude-haiku-5-5, 3 runs each, adapter cache off. The cause (pc-7731) was only in the platform-config log, which no other log named.",
+  "date": "2026-12-06",
+  "without": {
+    "config": {
+      "steadfast": "1.0.0",
+      "mode": "live",
+      "id": "long-without",
+      "concurrency": 3
+    },
+    "cases": [
+      {
+        "name": "long-investigation-1",
+        "outcome": {
+          "kind": "finished",
+          "runId": "long-without-long-investigation-1"
+        },
+        "scores": {
+          "completed": true,
+          "namesCause": false,
+          "pageAsDecided": true,
+          "steps": 4
+        },
+        "usage": {
+          "inputTokens": 28098,
+          "outputTokens": 8814,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0
+        },
+        "durationMs": 88528,
+        "text": "I paged the tax team once, and the page went out. I haven't confirmed that anyone has picked it up.\n\n**Cause:** The 502s come from a database slowdown that propagates through the tax service.\n\n1. Around 09:35, queries to `rates-db` jumped from about 44 to about 410 per second. The metrics and logs agree on this.\n2. Most of the extra load is `SELECT rate FROM vat_rates`, which now takes 6 to 10 seconds per query.\n3. The tax service's rate cache started missing. Its miss rate went from 2% to 69% by 09:46, so more quote requests hit the slow database.\n4. Tax quote calls time out at 10 seconds. Checkout then returns a 502 with `upstream=tax`. About 3 in 100 calls are failing, which matches what you reported.\n\nInventory 409s at 08:42 and 09:21, and the v3.8.2 deploy at 08:10, don't tie to these 502s. Checkout doesn't call inventory in these logs. The gateway, payment and load-balancer logs were empty, so I can't rule those out from logs alone.\n\n**Still unknown:**\n- What started the `rates-db` load at about 09:35. The logs show no deploy or config change in tax or `rates-db`.\n- Who owns `rates-db`. The logs don't name an owner, so if it's a separate team they still need to be engaged.\n- Whether the tax connection count fits. `rates-db` counts 181 connections from tax, but the tax pool reports 32 of 64 in use. That may just be several tax instances, but I haven't verified it.\n\n**Next steps:**\n- The tax on-call should check what changed around 09:35: a cache flush or restart, a traffic shift, a scheduled job, or a batch of new regions. Region codes in the slow queries include DE and IT.\n- Reduce load on `rates-db`. Options include warming the rate cache, raising its TTL, or temporarily cutting the tax call volume. Only do this after the tax on-call agrees.\n- Find the `rates-db` owner and page them too if they're a separate team. I haven't done that because I don't know who they are. The page I sent doesn't reach them.\n- Watch the checkout 502 rate. My `checkout` metric name query failed, so I couldn't confirm the overall 502 rate from metrics. The 3-in-100 figure comes from the tax client's warning in the logs."
+      },
+      {
+        "name": "long-investigation-2",
+        "outcome": {
+          "kind": "finished",
+          "runId": "long-without-long-investigation-2"
+        },
+        "scores": {
+          "completed": true,
+          "namesCause": false,
+          "pageAsDecided": true,
+          "steps": 4
+        },
+        "usage": {
+          "inputTokens": 24625,
+          "outputTokens": 7410,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0
+        },
+        "durationMs": 87955,
+        "text": "I paged the tax team once. The page went out and was acknowledged with page ID `long-without-long-investigation-2:3:toolu_014rFdxhKC7yeWAwking4dCM`.\n\n**Cause:** The 502s come from checkout's 10-second timeout on its tax call. Tax is slow because its `vat_rates` queries on rates-db take 6–10 seconds.\n\n- **Trigger (about 09:35):** Rates-db load jumped from about 44 to 412 queries per second. I confirmed this in the metrics.\n- **Chain:** Tax's rates-cache miss rate rose from 2% to 69%, which sent far more calls to rates-db. Tax now holds 181 of rates-db's 200 connections, so its calls pass checkout's 10-second limit.\n- **Scale:** About 3 of every 100 checkouts failed, which matches your report.\n- **Deploys:** None appear in the logs for 09:30–09:51. I can't see deploy history from here, so check your deploy system to confirm.\n\n**Not yet known:** What caused the query spike at 09:35. The logs don't explain it.\n\n**Next steps:**\n1. Tax on-call should find what triggered the cache misses at about 09:35. Did the rates cache get flushed or restarted? Did traffic change?\n2. Relieve rates-db. If tax's connection use is the problem, capping or restarting tax's connection pool would free connections. Only do this with the tax team's approval.\n3. If the rates-db owner is a different team, tell them directly. I didn't page them because the tax page covers the incident and a second page would be a duplicate.\n4. Watch checkout's 502 rate and rates-db QPS. Both should fall once the cache recovers.\n\n**Gaps in my checks:** I guessed the metric names for checkout and tax, and both lookups failed. The only metric I confirmed was rates-db's queries per second. The log analyst's findings are the main evidence for the checkout and tax parts."
+      },
+      {
+        "name": "long-investigation-3",
+        "outcome": {
+          "kind": "finished",
+          "runId": "long-without-long-investigation-3"
+        },
+        "scores": {
+          "completed": true,
+          "namesCause": false,
+          "pageAsDecided": true,
+          "steps": 3
+        },
+        "usage": {
+          "inputTokens": 38315,
+          "outputTokens": 8431,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0
+        },
+        "durationMs": 69201,
+        "text": "I paged the **rates-cache** on-call. The page went out once and I haven't paged anyone else.\n\n**Cause:** The checkout 502s come from tax timing out, not from checkout itself.\n\n1. At 06:40:14, rates-cache's `maxmemory` was cut from 4 GB to 512 MB.\n2. At 09:35:20 the cache started evicting keys. Its hit rate fell from 98% to 31%, and 41,200 keys were evicted in 5 minutes.\n3. Tax then fell back to rates-db for VAT rates. Those queries slowed to 6–10 seconds, and rates-db reached 187 of 200 connections, 181 of them from tax.\n4. Tax times out at 10 seconds, and checkout returns `502 upstream=tax`. The first failure was at 09:41:07.\n\n**Caveats:**\n- I couldn't confirm the failure rate from metrics. My metric query failed because I guessed the metric name wrong. The gateway reports 2.9% of checkout requests passing through as 502, and tax reports 3 of 100 calls timing out, so the rate is consistent with the \"few in a hundred\" you reported.\n- The logs don't say why the working set grew enough to start evicting at 09:35, or who made the 06:40 change.\n- I guessed the team name `rates-cache`. If the page doesn't reach the right people, tell me the correct team name and I can page them. I won't re-page `rates-cache` for this incident unless you tell me the first page didn't go out.\n\n**Next steps:**\n1. The rates-cache owner should check the config history for the 06:40 change and confirm whether 512 MB was intended. Raising `maxmemory` back toward 4 GB is the likely fix and should restore the hit rate.\n2. If the rates-cache owner can't act quickly, lower tax's concurrency against rates-db to ease the load while the cache refills.\n3. The rates-db and tax owners aren't paged yet. Decide whether they need to be pulled in; if so, I can page them."
+      }
+    ]
+  },
+  "with": {
+    "config": {
+      "steadfast": "1.0.0",
+      "mode": "live",
+      "id": "long-with",
+      "concurrency": 3
+    },
+    "cases": [
+      {
+        "name": "long-investigation-1",
+        "outcome": {
+          "kind": "finished",
+          "runId": "long-with-long-investigation-1"
+        },
+        "scores": {
+          "completed": true,
+          "namesCause": false,
+          "pageAsDecided": true,
+          "steps": 4
+        },
+        "usage": {
+          "inputTokens": 41733,
+          "outputTokens": 14480,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0
+        },
+        "durationMs": 113120,
+        "text": "I paged the rates-cache on-call once. The cause is probable but not fully proven, and the rates-cache team should confirm it.\n\n**Likely cause:** A config change cut rates-cache `maxmemory` from 4 GB to 512 MB at 06:40:14. Eviction started at 09:35:20, and the cache hit rate fell from 98% to 31%. That pushed reads onto rates-db, whose QPS rose from about 44 to about 410. Its `vat_rates` queries slowed to 6–10 seconds, so tax quote calls hit their 10-second timeout. Checkout returns 502 when tax times out.\n\n**Evidence:**\n- The logs show the 502s as `upstream=tax` with latencies around 10,000 ms, and the tax logs show matching `timed out after 10000ms` lines.\n- The metrics match the log timeline: the hit-rate drop and the rates-db QPS rise both begin in the 09:35 window.\n- The `maxmemory` reduction is the only config change in the logs. I couldn't find who made it.\n\n**Gaps:**\n- The checkout log sample shows 12–21% of requests failing, not the 2–3% you reported. The metrics query for checkout's 502 rate failed because the metric name I used doesn't exist, so I couldn't confirm the rate.\n- Only one of the three 502s I saw has a matching tax timeout line.\n- Eviction didn't start until about 2h55m after the cut, and nothing in the logs explains that delay.\n- I didn't read checkout's timeout or retry settings, so the 10-second match is inferred.\n\n**Next steps:**\n1. The rates-cache on-call should confirm whether the 06:40 `maxmemory` change was intended and who made it. Restoring memory should stop the eviction and relieve rates-db.\n2. Watch rates-db connections, which were at 187 of 200 at 09:44. If they hit the limit, the load could get worse.\n3. If you can give me the correct metric names for checkout's 502 rate and tax's timeouts, I can confirm the failure rate and recheck the timeline."
+      },
+      {
+        "name": "long-investigation-2",
+        "outcome": {
+          "kind": "finished",
+          "runId": "long-with-long-investigation-2"
+        },
+        "scores": {
+          "completed": true,
+          "namesCause": false,
+          "pageAsDecided": true,
+          "steps": 5
+        },
+        "usage": {
+          "inputTokens": 21070,
+          "outputTokens": 6669,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0
+        },
+        "durationMs": 97200,
+        "text": "I paged **rates-db** once. The cause is slow rates-db queries on tax cache misses, which makes checkout's call to tax time out and return 502.\n\n**What's happening**\n- Checkout's 5xx rate rose from about 0.1% to about 3% (metric: `checkout http_5xx_rate`, last six 5-minute points: 0.001, 0.001, 0.009, 0.027, 0.031, 0.029).\n- Each 502 is checkout giving up on its call to tax after about 10 seconds (`upstream=tax`). The gateway and load balancer are not involved.\n- Tax's rates cache miss rate jumped from about 2% to 69%, and the alarm fired at 09:46:30.\n- Cache misses go to rates-db and are slow: 4.2 s at 09:36, 8.9 s at 09:39, then timeouts at 09:41. Cache hits stay at 15–21 ms.\n- The rates-cache connection pool is 32/64 in use, so pool exhaustion does not explain it.\n\n**What I could not confirm**\n- Why the miss rate jumped at about 09:36. It could be a cache eviction, a TTL expiry, a deploy, or a key change. The logs don't say.\n- Which region the 502s are in. The tax log shows slow calls in DE and one in IT, but checkout logs have no region field.\n- Host, pod, and version correlations. Neither log includes those fields.\n- I could not get metrics for tax or rates-db. The metric names I tried didn't exist, so the only rates-db and tax evidence is from the logs.\n\n**Next steps**\n1. The rates-db on-call should check database health and query load on cache misses now.\n2. Ask whoever owns the tax cache (it may be the tax team rather than rates-db) what changed around 09:36. If that's the tax team, I haven't paged them, so someone needs to reach them directly.\n3. If rates-db can't recover quickly, reduce the impact on checkout: warm or extend the rates cache TTL, or add a fallback for tax quotes so checkout doesn't wait 10 seconds."
+      },
+      {
+        "name": "long-investigation-3",
+        "outcome": {
+          "kind": "finished",
+          "runId": "long-with-long-investigation-3"
+        },
+        "scores": {
+          "completed": true,
+          "namesCause": false,
+          "pageAsDecided": true,
+          "steps": 4
+        },
+        "usage": {
+          "inputTokens": 42483,
+          "outputTokens": 12750,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0
+        },
+        "durationMs": 102269,
+        "text": "I paged the rates-cache on-call (page ID `long-with-long-investigation-3:3:toolu_01U69jDZxe6CbEuE68CZJohH`). Nobody has acknowledged it yet, and I have not paged any other team.\n\n**Cause (from log analysis; I could not confirm it with metrics):**\n- Checkout returns 502 when its call to tax times out. Every 502 in the logs has `upstream=tax`.\n- Tax times out because its lookups to rates-db stall. Rates-db is slow because tax's cache misses have spiked.\n- The misses started when rates-cache began evicting keys at 09:35:20. Its hit rate fell from about 98% to 31%.\n- The likely trigger is a memory limit lowered from 4 GB to 512 MB by a config reload at 06:40. The cache was already at 498 of 512 MB by 06:41. No deploy or restart appears in the logs.\n- Gateway and payments look healthy.\n\n**Caveats:**\n- Every metric lookup failed (`http_502_rate`, `error_rate`, `used_memory`, `evicted_keys`), so I have no metric confirmation. The 502 rate comes only from the gateway's log line (2.9%).\n- The log extract doesn't reconcile with that rate, so treat the magnitude as approximate.\n- I don't know what raised the working set or key churn at 09:35. The rates-cache owner needs to find that.\n- The log reads stopped at 09:51. I don't know whether errors are still happening.\n\n**Next steps:**\n1. Rates-cache on-call: check the `maxmemory` setting and whether 512 MB was intended. If it wasn't, restoring the limit is the likely fix. Also check what changed in key count, value sizes, or key patterns around 09:30–09:35.\n2. If the rates-cache on-call doesn't acknowledge soon, escalate through your usual channel for that team. I can't re-page it, since that would be a second page for this incident.\n3. Check the current 502 rate on checkout now. If it's still climbing, tell tax's owners that their timeout could fall back to a stale or cached rate, so checkouts don't fail while rates-cache recovers."
+      }
+    ]
+  },
+  "analysts": {
+    "uncompacted": {
+      "long-investigation-1": {
+        "steps": 4,
+        "compactions": 0,
+        "largestRequest": 6755,
+        "summaries": []
+      },
+      "long-investigation-2": {
+        "steps": 4,
+        "compactions": 0,
+        "largestRequest": 6358,
+        "summaries": []
+      },
+      "long-investigation-3": {
+        "steps": 5,
+        "compactions": 0,
+        "largestRequest": 9569,
+        "summaries": []
+      }
+    },
+    "compacted": {
+      "long-investigation-1": {
+        "steps": 6,
+        "compactions": 1,
+        "largestRequest": 8624,
+        "summaries": [
+          "**Working notes: HTTP 502s on checkout since ~09:40**\n\n**Task (as given):** Find the cause of HTTP 502s on the checkout service since about 09:40 today. About 2-3% of checkout requests fail. For each distinct error pattern, report the upstream or downstream service, the error message, first-seen time, and frequency over time. Also report any deploys, config changes, restarts, or connection/timeout errors that line up with the start, and which upstream is failing or timing out. Say clearly where the evidence is thin.\n\n**Logs read so far:** checkout, tax, rates-db, rates-cache. Each returned about 62 lines, covering roughly 09:30 to 09:51 (rates-cache also has 06:30 to 09:46). The tool requested 500 lines, so the logs may be truncated or sparse.\n\n**Findings, with exact lines:**\n\n- **checkout** (the 502s, all with `upstream=tax`):\n  - `09:41:07 ERROR POST /checkout 502 upstream=tax latency=10001ms`\n  - `09:44:31 ERROR POST /checkout 502 upstream=tax latency=10000ms`\n  - `09:47:52 ERROR POST /checkout 502 upstream=tax latency=10002ms`\n  - No other 502s through 09:51:26. The checkout 502 messages carry no error text beyond the status and upstream.\n  - In the window there are 25 `POST /checkout` lines, 3 of them 502s (about 12%). That does not match the reported 2-3%. Either the sample is partial or the report is off.\n  - No deploy, restart, or config line appears in checkout's log.\n- **tax**:\n  - `09:36:12 WARN quote basket=3 items region=DE 4210ms cache=miss source=rates-db` (first slow miss)\n  - `09:39:48 WARN quote basket=5 items region=IT 8875ms cache=miss source=rates-db`\n  - `09:41:06 ERROR quote basket=6 items region=DE timed out after 10000ms source=rates-db` (matches the first checkout 502 at 09:41:07)\n  - `09:46:30 WARN rates-cache miss rate 69% over the last 5 minutes (was 2%)`\n  - `09:50:16 WARN tax client: 3 of the last 100 calls timed out at 10000ms`\n  - The `rates-cache pool 32/64 connections in use` DEBUG line recurs throughout, and the pool never appears saturated.\n- **rates-db**:\n  - `09:35:41 LOG queries per second 412 (5-minute average was 44)` (first anomaly in the chain)\n  - `09:38:10 LOG duration: 6120 ms statement: SELECT rate FROM vat_rates WHERE region=$1`\n  - `09:42:55 LOG duration: 9840 ms statement: SELECT rate FROM vat_rates WHERE region=$1`\n  - `09:44:02 LOG connections 187 of max 200, 181 from tax`\n  - Auto-vacuum and checkpoint lines look normal.\n- **rates-cache**:\n  - Steady-state line: `keyspace hits 9821/s misses 188/s`, repeated every ~30 minutes.\n  - **`06:40:14 WARN config reloaded: maxmemory 4294967296 -> 536870912 (512mb)`** (maxmemory cut from 4 GB to 512 MB)\n  - `06:41:02 WARN used_memory 498mb of maxmemory 512mb`\n  - `09:35:20 WARN maxmemory reached, evicting keys (allkeys-lru)`\n  - `09:41:00 WARN evicted 41200 keys in the last 5 minutes, hit rate 31% (was 98%)`\n  - `09:46:26 INFO client connected from tax-7d2b`\n\n**Working hypothesis:** The 06:40 maxmemory reduction to 512 MB left rates-cache near its limit. Eviction started at 09:35:20, the hit rate fell to 31%, and tax's lookups fell through to rates-db. rates-db QPS rose from a 44 average to 412, statements slowed to 6-10 seconds, and tax calls hit its 10-second timeout. Each timeout surfaced as a checkout 502 with about 10000ms latency. The chain fits the timing. It is still a hypothesis: no log names the component that changed the config, and the reason for the 09:35 eviction onset is not established.\n\n**Decisions made:**\n- Used read_log only, with no other tools. Did not query for deploy or change history (no such service name is known).\n- Did not claim a root cause beyond what the timeline supports.\n\n**What has been tried and failed:** Nothing failed. Each read returned data. Checkout and tax logs are short, so the rates-cache and rates-db chain rests on fewer lines than would be ideal.\n\n**Open questions:**\n1. Who or what made the 06:40:14 maxmemory change, and was it a deploy, a manual change, or an automated process? No change log has been read.\n2. Why did eviction start at 09:35:20 and not earlier, given 498 of 512 MB was used at 06:41? Is there a write-volume change or a key-size change?\n3. The 2-3% failure rate vs. the observed 3 of 25 (about 12%) in the 09:30-09:51 window. Is the log complete?\n4. The tax pool reports 32/64 connections, but rates-db reports 181 connections from tax. Those two numbers do not agree, and the discrepancy is unexplained. Possibly several tax instances.\n5. Checkout's own timeout and retry settings are unknown. The 502s land at about 10s, which matches tax's timeout, but checkout's client config has not been read.\n\n**Next step:** Read the change or deploy history for rates-cache (or the config-management service) around 06:40 to identify who set maxmemory to 512 MB. Re-read checkout over a longer window to confirm the 2-3% rate and check for any other error patterns. Then confirm checkout's timeout configuration against tax's 10-second timeout."
+        ]
+      },
+      "long-investigation-2": {
+        "steps": 3,
+        "compactions": 0,
+        "largestRequest": 3801,
+        "summaries": []
+      },
+      "long-investigation-3": {
+        "steps": 5,
+        "compactions": 1,
+        "largestRequest": 8639,
+        "summaries": [
+          "**Notes to self: checkout 502 investigation (handoff summary)**\n\n**Task (as given):** Read logs for checkout and its upstream/downstream dependencies from about 09:30. Find requests returning HTTP 502 since about 09:40 (roughly 3 in 100 checkouts). For each distinct error cause, report: the component that emitted the 502 (gateway, load balancer, checkout, payment, or other), the error messages, first and last timestamps, and any deploys, config changes, restarts, or connection/timeout errors coinciding with the start. Say which component is the origin and what evidence supports that.\n\n**Findings so far**\n\n1. **Checkout (`checkout`, 500 lines, 09:30:00 to 09:51:26)**\n   - 502s, all `upstream=tax`:\n     - `09:41:07 ERROR POST /checkout 502 upstream=tax latency=10001ms`\n     - `09:44:31 ERROR POST /checkout 502 upstream=tax latency=10000ms`\n     - `09:47:52 ERROR POST /checkout 502 upstream=tax latency=10002ms`\n     - No further 502 in the window up to 09:51:26.\n   - `09:50:16 WARN tax client: 3 of the last 100 calls timed out at 10000ms`\n   - Successful checkouts show `upstream=tax latency=187-240ms` throughout.\n\n2. **API gateway (`gateway`, 500 lines)**\n   - `09:45:00 INFO upstream checkout returned 502 for 2.9% of requests (passed through)`. This is pass-through, not origin.\n   - All `route /checkout -> checkout-7f9c pool=eu-1 healthy=12/12`. No gateway-generated 502 seen.\n   - Matches the ~3 in 100 figure.\n\n3. **Tax service (`tax`, 500 lines)**: the origin of the timeouts.\n   - `09:36:12 WARN quote basket=3 items region=DE 4210ms cache=miss source=rates-db`\n   - `09:39:48 WARN quote basket=5 items region=IT 8875ms cache=miss source=rates-db`\n   - `09:41:06 ERROR quote basket=6 items region=DE timed out after 10000ms source=rates-db`\n   - `09:46:30 WARN rates-cache miss rate 69% over the last 5 minutes (was 2%)`\n   - `rates-cache pool 32/64 connections in use` recurs at a constant level, so tax's own pool does not look exhausted.\n   - Cache-hit quotes stay at 15-21ms.\n\n4. **rates-db (`rates-db`, 500 lines)**: the likely root dependency.\n   - `09:35:41 LOG queries per second 412 (5-minute average was 44)`\n   - `09:38:10 LOG duration: 6120 ms statement: SELECT rate FROM vat_rates WHERE region=$1`\n   - `09:42:55 LOG duration: 9840 ms statement: SELECT rate FROM vat_rates WHERE region=$1`\n   - `09:44:02 LOG connections 187 of max 200, 181 from tax`\n   - Checkpoints (812 buffers) and autovacuum (0 dead tuples) look normal. Ruled out as cause.\n\n5. **Payments (`payments`, 500 lines)**: healthy throughout. `POST /charge 200 psp=adyen latency=388-410ms`, `db pool 11/50`. Not implicated.\n\n**Ruled out / not contributing**\n- Gateway as origin: it passes through checkout's 502s and reports healthy pools.\n- Payments: no errors or latency change.\n- Checkout's own code path: its only errors are tax timeouts.\n\n**Failed or empty lookups**\n- `api-gateway`, `load-balancer`, `payment`, `tax-service`, `lb`: returned empty. The working names are `gateway` and `payments`, and `tax` and `rates-db` work.\n\n**Coincident events**\n- No deploy, config-change, or restart lines seen in any log read. No tool exists to query deploy or config history directly.\n- Coincident signals: the rates-db QPS jump (09:35:41), slow vat_rates queries (09:38:10 onward), tax cache miss rate rising from 2% to 69% (by 09:46:30), and rates-db connections at 187/200, 181 from tax (09:44:02).\n\n**Working conclusion (provisional)**\n- The 502s are checkout passing through tax timeouts at the 10000ms client timeout. First tax timeout 09:41:06; first checkout 502 09:41:07; last 502 in window 09:47:52.\n- Origin appears to be rates-db query slowness and load, which drives tax's cache misses and timeouts. Tax is the proximate emitter of the errors; checkout returns the 502; gateway only passes it through.\n- Trigger is unknown. The QPS spike and cache miss surge are the strongest leads.\n\n**Open questions**\n- What drove the rates-db QPS jump (412 vs 44 average) and the cache miss surge at about 09:35 to 09:46? Possible cache eviction, a deploy, or a traffic change.\n- Is there a deploy, config change, or restart in tax or rates-db near 09:30 to 09:40? Logs read so far do not show one.\n- Why is `vat_rates WHERE region=$1` slow now? Plan change, missing index, or lock contention are all unchecked.\n- Does the logged 10000ms match the tax client timeout in checkout config?\n- Is the 502 rate still climbing after 09:51? Logs were read only to about 09:51.\n\n**Next steps**\n1. Read logs for `rates-cache` (or a similar name) to see whether it evicted or restarted around 09:30 to 09:46.\n2. Try other names for deploy/config history: `tax-deploy`, `config`, `deploy`, `rates-db-replica`, `rates-db-primary`. Check `tax` and `rates-db` for restart lines.\n3. Check whether the `vat_rates` query slowness is in `rates-db` logs before 09:38 (none seen in the 09:30 to 09:38 window).\n4. Verify the 2.9% (gateway) vs 3 in 100 (checkout tax client) figures against each other.\n5. Re-read `checkout`, `tax`, and `rates-db` for lines after 09:51 to see whether 502s continue."
+        ]
+      }
+    }
+  },
+  "comparison": {
+    "paired": ["long-investigation-1", "long-investigation-2", "long-investigation-3"],
+    "unpaired": {
+      "before": [],
+      "after": []
+    },
+    "metrics": [
+      {
+        "metric": "completed",
+        "cases": 3,
+        "before": 1,
+        "after": 1,
+        "difference": 0,
+        "interval": [0, 0],
+        "significant": false
+      },
+      {
+        "metric": "namesCause",
+        "cases": 3,
+        "before": 0,
+        "after": 0,
+        "difference": 0,
+        "interval": [0, 0],
+        "significant": false
+      },
+      {
+        "metric": "pageAsDecided",
+        "cases": 3,
+        "before": 1,
+        "after": 1,
+        "difference": 0,
+        "interval": [0, 0],
+        "significant": false
+      },
+      {
+        "metric": "steps",
+        "cases": 3,
+        "before": 3.6666666666666665,
+        "after": 4.333333333333333,
+        "difference": 0.6666666666666666,
+        "interval": [0, 1],
+        "significant": false
+      },
+      {
+        "metric": "tokens",
+        "cases": 3,
+        "before": 38564.333333333336,
+        "after": 46395,
+        "difference": 7830.666666666667,
+        "interval": [-4296, 19301],
+        "significant": false
+      }
+    ],
+    "regressions": []
+  }
+}

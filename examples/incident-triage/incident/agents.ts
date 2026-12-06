@@ -2,7 +2,13 @@
 // example and the demo build the same tree, each on its own models, storage and clock.
 
 import type { Persistence } from '@kylewillett/troupe/persistence';
-import { agent, delegate, type Agent, type Model } from '@kylewillett/steadfast';
+import {
+  agent,
+  delegate,
+  type Agent,
+  type ContextOptions,
+  type Model,
+} from '@kylewillett/steadfast';
 import type { Tools } from './tools.ts';
 
 /** What the person reporting the incident says: every incident's input. */
@@ -27,6 +33,12 @@ export const ANALYST_AGENT = 'log-analyst';
 /** The run's deadline: fifteen minutes, so a page nobody answers in ten still gets reported. */
 export const DEADLINE_MS = 15 * 60_000;
 
+/** The triage agent's token budget, for its whole tree. */
+export const MAX_TOKENS = 200_000;
+
+/** The log analyst's step budget. */
+export const ANALYST_MAX_STEPS = 10;
+
 /** What {@link incidentAgents} builds the tree from. */
 export interface IncidentAgentsOptions {
   readonly models: { readonly triage: Model; readonly analyst: Model };
@@ -36,6 +48,12 @@ export interface IncidentAgentsOptions {
   readonly clock?: () => number;
   /** The triage agent's deadline, in ms. Default {@link DEADLINE_MS}. */
   readonly deadlineMs?: number;
+  /** The triage agent's token budget, its whole tree's. Default {@link MAX_TOKENS}. */
+  readonly maxTokens?: number;
+  /** The log analyst's step budget. Default {@link ANALYST_MAX_STEPS}. */
+  readonly analystMaxSteps?: number;
+  /** When the log analyst compacts its transcript. Default: it never does. */
+  readonly analystContext?: ContextOptions;
 }
 
 /** The two agents of the incident's tree. */
@@ -53,7 +71,8 @@ export function incidentAgents(options: IncidentAgentsOptions): IncidentAgents {
     model: models.analyst,
     system: ANALYST_SYSTEM,
     tools: [tools.readLog],
-    budget: { maxSteps: 10 },
+    budget: { maxSteps: options.analystMaxSteps ?? ANALYST_MAX_STEPS },
+    ...(options.analystContext === undefined ? {} : { context: options.analystContext }),
     persistence,
     ...clock,
   });
@@ -71,7 +90,11 @@ export function incidentAgents(options: IncidentAgentsOptions): IncidentAgents {
           'service logs and says what they show.',
       }),
     ],
-    budget: { maxSteps: 20, maxTokens: 200_000, deadlineMs: options.deadlineMs ?? DEADLINE_MS },
+    budget: {
+      maxSteps: 20,
+      maxTokens: options.maxTokens ?? MAX_TOKENS,
+      deadlineMs: options.deadlineMs ?? DEADLINE_MS,
+    },
     persistence,
     ...clock,
   });

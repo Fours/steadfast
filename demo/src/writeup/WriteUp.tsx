@@ -178,7 +178,10 @@ export function WriteUp() {
               Claude models, an edit to earlier turns invalidates the thinking after it. So a run
               that grows too big compacts instead. It asks the model for a summary of the work so
               far, in a supervised step like any call, journals it, and carries on from the input
-              and the summary alone, with nothing from before sent again <Record id="0031" />.
+              and the summary alone, with nothing from before sent again <Record id="0031" />. On a
+              real model the summaries kept every line that mattered, but each one is a call sent
+              the whole transcript, so it pays only when many steps follow it. A run compacts only
+              when its agent says at what size <Record id="0033" />.
             </p>
             <p>
               The providers can manage context too, on their side. Anthropic’s API can compact a
