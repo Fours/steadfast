@@ -4,7 +4,10 @@ import type { Model, ModelRequest, ModelResponse } from '../model.js';
 import { ModelError } from '../model.js';
 import { atStep } from './responses.js';
 
-/** One answer: a response, or a function of the request and the call's number, from 1. */
+/**
+ * One answer: a response, or a function of the request and the call's number, from 1. A function
+ * isn't given the call's options, so it can't tell a run's summarizing call from a step's.
+ */
 export type ScriptEntry =
   ModelResponse | ((request: ModelRequest, call: number) => ModelResponse | Promise<ModelResponse>);
 
@@ -48,6 +51,12 @@ function stepIds(response: ModelResponse, step: number): ModelResponse {
  * An entry can be a function, and one that never resolves is a call that never answers: a run
  * held mid-step, for a test that stops it there. Entries are used in the order of calls, not
  * steps, so a model made for after a restart starts at the step the run resumes at.
+ *
+ * A run that compacts (`context.compactAt`) asks for its summary with a call of its own, which
+ * takes the next entry. Where a test knows the step, put a `say` there. Where it doesn't, as in a
+ * run of hundreds of steps, write a `Model` whose `call` reads `compacting: true` from its options,
+ * as the README's "Long runs" does. Don't find the summarizing call by the wording of its prompt,
+ * which isn't part of the API.
  * @example A run stopped mid-step, and resumed with a new model
  * ```ts
  * import { callTool, say, scriptedModel } from '@kylewillett/steadfast/testkit';

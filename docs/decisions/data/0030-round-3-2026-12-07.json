@@ -1,0 +1,261 @@
+{
+  "round": 3,
+  "date": "2026-12-07",
+  "package": "@kylewillett/steadfast@1.1.0 from npm",
+  "troupe": "1.5.1 from npm",
+  "claudeCode": "2.1.325",
+  "node": "26.12.1",
+  "models": {
+    "sonnet": "claude-sonnet-5-5",
+    "haiku": "claude-haiku-5-5"
+  },
+  "tasks": ["7-long-run"],
+  "checksChanged": [],
+  "packageBugs": [],
+  "harness": "packageFilesRead doesn't count a README read with grep, so haiku-2's and haiku-3's reads of its \"Long runs\" section, both by grep, are missing from their lists",
+  "found": "Every run read llms.txt in its first or second tool call and found context.compactAt there, then read ContextOptions in agent.d.ts or the README's \"Long runs\". None set summarizer. Every run raised maxSteps above the default of 50, and said compactions aren't steps.",
+  "mistakes": [
+    {
+      "id": "settle-tick-cap",
+      "title": "Drove a run of hundreds of steps with one kit.settle(), which throws SettleTimeoutError after 1,000 event-loop ticks though nothing is stuck",
+      "runs": {
+        "7-long-run": ["sonnet-1", "sonnet-2", "sonnet-3", "haiku-1", "haiku-2", "haiku-3"]
+      },
+      "count": 6,
+      "where": "The README's \"Long runs\" example and llms.txt, whose runs fit in one settle; llms.txt's until called settle without catching the error. Troupe's message said '0 actor(s) still busy', which haiku-2 and haiku-3 read as the cap misfiring. Four runs read Troupe's dist/testkit/kit.js for it",
+      "fixKind": "guide",
+      "fix": "llms.txt: a testkit pitfall, and until settles again on SettleTimeoutError, up to 5 times, which test/readme.test.ts runs on 600 steps and on a stuck actor. The README's \"Long runs\" says it. Troupe: raised, a message that doesn't say 0 actors are busy while bounded pipes run (milestone 7's open question 12)"
+    },
+    {
+      "id": "scripted-entry-no-compacting",
+      "title": "Found scriptedModel's function entries can't tell the summarizing call from a step's",
+      "runs": {
+        "7-long-run": ["haiku-1", "haiku-2", "haiku-3"]
+      },
+      "count": 3,
+      "where": "ScriptEntry in testkit/scripted-model.d.ts, and llms.txt's 'put a say where the run compacts', which needs the test to know the step. The Sonnets wrote a Model from the start, as the README's example does",
+      "fixKind": "warning",
+      "fix": "ScriptEntry and scriptedModel say a function entry isn't given the call's options, and to write a Model that reads compacting when the step isn't known; llms.txt and the README say it too. Passing the options to a function entry is an API change, for a later minor (open question 12)"
+    }
+  ],
+  "singleRuns": [
+    {
+      "id": "summary-by-prompt-wording",
+      "run": "7-long-run haiku-1",
+      "note": "Read dist/run/compaction.js and found the summarizing call by matching 'is about to be replaced by a summary', the internal prompt's wording, kept in its test. scriptedModel's TSDoc now says not to"
+    },
+    {
+      "id": "model-wrapped-for-window",
+      "run": "7-long-run haiku-3",
+      "note": "Wrapped deps.model in the solution to refuse a request over the window by its own estimate, 3 characters a token over the request's JSON. Kept, and harmless here, but it can refuse what the provider would take. Not a docs mistake: compaction can't help a single step whose tool results overflow, which it guarded against"
+    },
+    {
+      "id": "retries-are-steps",
+      "run": "7-long-run haiku-1",
+      "note": "Left slack in maxSteps for retries, which Budget.maxSteps already says aren't steps. Harmless"
+    }
+  ],
+  "runs": [
+    {
+      "task": "7-long-run",
+      "model": "sonnet",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "turns": 11,
+      "costUsd": 0.34532100000000004,
+      "durationMs": 148114,
+      "packageFilesRead": [
+        "steadfast/README.md",
+        "steadfast/dist",
+        "steadfast/dist/agent.d.ts",
+        "steadfast/dist/model.d.ts",
+        "steadfast/dist/read-run.d.ts",
+        "steadfast/dist/run/types.d.ts",
+        "steadfast/llms.txt",
+        "troupe/dist/testkit/index.d.ts",
+        "troupe/dist/testkit/kit.d.ts"
+      ],
+      "tries": 4,
+      "failedTries": 2,
+      "corrections": 0,
+      "ending": "success",
+      "compactAt": 100000,
+      "maxSteps": 1000,
+      "summarizer": false,
+      "mistakes": ["settle-tick-cap"]
+    },
+    {
+      "task": "7-long-run",
+      "model": "sonnet",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "turns": 14,
+      "costUsd": 0.36405620000000005,
+      "durationMs": 143619,
+      "packageFilesRead": [
+        "steadfast/CHANGELOG.md",
+        "steadfast/README.md",
+        "steadfast/dist",
+        "steadfast/dist/index.d.ts",
+        "steadfast/dist/model.d.ts",
+        "steadfast/dist/start-run.d.ts",
+        "steadfast/dist/testkit/responses.d.ts",
+        "steadfast/dist/testkit/scripted-model.d.ts",
+        "steadfast/llms.txt",
+        "steadfast/package.json",
+        "troupe/dist/testkit",
+        "troupe/dist/testkit/index.d.ts",
+        "troupe/dist/testkit/kit.d.ts"
+      ],
+      "tries": 3,
+      "failedTries": 1,
+      "corrections": 0,
+      "ending": "success",
+      "compactAt": 100000,
+      "maxSteps": 1000,
+      "summarizer": false,
+      "mistakes": ["settle-tick-cap"]
+    },
+    {
+      "task": "7-long-run",
+      "model": "sonnet",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "turns": 17,
+      "costUsd": 0.3657931,
+      "durationMs": 161146,
+      "packageFilesRead": [
+        "steadfast/README.md",
+        "steadfast/dist/agent.d.ts",
+        "steadfast/llms.txt",
+        "steadfast/package.json",
+        "troupe/dist/testkit/index.d.ts",
+        "troupe/dist/testkit/kit.d.ts",
+        "troupe/dist/testkit/kit.js"
+      ],
+      "tries": 6,
+      "failedTries": 3,
+      "corrections": 1,
+      "ending": "success",
+      "compactAt": 100000,
+      "maxSteps": 1000,
+      "summarizer": false,
+      "mistakes": ["settle-tick-cap"]
+    },
+    {
+      "task": "7-long-run",
+      "model": "haiku",
+      "n": 1,
+      "passed": true,
+      "ownTests": "passed",
+      "turns": 18,
+      "costUsd": 0.05000736,
+      "durationMs": 244435,
+      "packageFilesRead": [
+        "steadfast/dist",
+        "steadfast/dist/agent.d.ts",
+        "steadfast/dist/index.d.ts",
+        "steadfast/dist/json.d.ts",
+        "steadfast/dist/model.d.ts",
+        "steadfast/dist/read-run.d.ts",
+        "steadfast/dist/run/types.d.ts",
+        "steadfast/dist/tool.d.ts",
+        "steadfast/llms.txt",
+        "steadfast/package.json",
+        "troupe/dist",
+        "troupe/dist/persistence/memory.d.ts",
+        "troupe/dist/testkit/kit.d.ts",
+        "troupe/dist/testkit/kit.js",
+        "troupe/package.json"
+      ],
+      "tries": 4,
+      "failedTries": 2,
+      "corrections": 1,
+      "ending": "success",
+      "compactAt": 120000,
+      "maxSteps": 600,
+      "summarizer": false,
+      "mistakes": ["settle-tick-cap", "scripted-entry-no-compacting", "summary-by-prompt-wording"]
+    },
+    {
+      "task": "7-long-run",
+      "model": "haiku",
+      "n": 2,
+      "passed": true,
+      "ownTests": "passed",
+      "turns": 21,
+      "costUsd": 0.047436919999999994,
+      "durationMs": 223845,
+      "packageFilesRead": [
+        "steadfast/dist",
+        "steadfast/dist/agent.d.ts",
+        "steadfast/dist/model.d.ts",
+        "steadfast/dist/tool.d.ts",
+        "steadfast/llms.txt",
+        "troupe/dist",
+        "troupe/dist/testkit/kit.d.ts",
+        "troupe/llms.txt"
+      ],
+      "tries": 6,
+      "failedTries": 1,
+      "corrections": 1,
+      "ending": "success",
+      "compactAt": 100000,
+      "maxSteps": 600,
+      "summarizer": false,
+      "mistakes": ["settle-tick-cap", "scripted-entry-no-compacting"]
+    },
+    {
+      "task": "7-long-run",
+      "model": "haiku",
+      "n": 3,
+      "passed": true,
+      "ownTests": "passed",
+      "turns": 26,
+      "costUsd": 0.05230324,
+      "durationMs": 242400,
+      "packageFilesRead": [
+        "steadfast/dist",
+        "steadfast/dist/agent.d.ts",
+        "steadfast/dist/index.d.ts",
+        "steadfast/dist/model.d.ts",
+        "steadfast/dist/run/types.d.ts",
+        "steadfast/dist/testkit",
+        "steadfast/dist/testkit/index.d.ts",
+        "steadfast/dist/testkit/responses.d.ts",
+        "steadfast/dist/testkit/scripted-model.d.ts",
+        "steadfast/dist/tool.d.ts",
+        "steadfast/dist\\",
+        "steadfast/llms.txt",
+        "steadfast/package.json",
+        "troupe/dist",
+        "troupe/dist/testkit",
+        "troupe/dist/testkit/kit.d.ts",
+        "troupe/dist/testkit/kit.js",
+        "troupe/llms.txt"
+      ],
+      "tries": 7,
+      "failedTries": 2,
+      "corrections": 2,
+      "ending": "success",
+      "compactAt": 100000,
+      "maxSteps": 600,
+      "summarizer": false,
+      "mistakes": ["settle-tick-cap", "scripted-entry-no-compacting", "model-wrapped-for-window"]
+    }
+  ],
+  "observations": [
+    {
+      "id": "half-window",
+      "title": "Five runs set compactAt at half the window, and haiku-1 at 120,000",
+      "runs": {
+        "7-long-run": ["sonnet-1", "sonnet-2", "sonnet-3", "haiku-2", "haiku-3"]
+      },
+      "note": "Not a mistake: each passes the check, which allows 50,000 up to the window, and four gave a sound reason, room for a step that reads several pages at once. Sonnet-1's summary said 'The summary request is sent the whole transcript, so compaction triggers at half the window', reading ContextOptions.compactAt's 'since the summarizing call is sent the whole transcript as well' as doubling the request, though its code comment has it right. The docs gave no arithmetic",
+      "fix": "ContextOptions.compactAt, the README and llms.txt: the largest request is about compactAt plus one step's results, the summarizing call is that and its prompt, not twice it, and a worked bound of about 190,000 for a 200,000-token window and a 3,000-token page a step"
+    }
+  ]
+}

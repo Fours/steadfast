@@ -2,6 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, a minor or patch version doesn't break what [0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md) promises: the names each entry point exports and their types, the journal, the closed `Outcome`, and a replay line within its version. A minor version can add a case to an open union, and its entry lists each one. Before 1.0.0, a minor version could break the API. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
+## Unreleased
+
+**Docs,** from Audition's round three, a long run ([0030](https://github.com/Fours/steadfast/blob/main/docs/decisions/0030-audition.md)):
+
+- **`llms.txt`'s `until` settles again on `SettleTimeoutError`,** up to 5 times, since one `kit.settle()` runs about 250 steps of a run and then throws though nothing is stuck. The guide and the README's "Long runs" say so.
+- **`ContextOptions.compactAt` says how much room to leave:** the largest request is about `compactAt` plus one step's tool results, and the summarizing call is that and its prompt, not twice it.
+- **`scriptedModel` and `ScriptEntry` say a function entry isn't given the call's options,** so it can't tell a summarizing call from a step's, and a test that doesn't know the step writes a `Model` that reads `compacting`.
+
 ## 1.1.0 (2026-12-07)
 
 Milestone 7: long runs. A run that would outgrow its model's context window keeps going: when the transcript nears a size the agent sets, the run summarizes it in a supervised step, journals the summary, and carries on from it. For Claude and OpenAI, the adapters can turn on the provider's own context management instead. The first minor version under [0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md), so everything is additive: a new event, a new progress type, a new divergence kind, a new invariant and new options, each in an open union or optional. A run whose agent doesn't set `context` journals and does what 1.0.0's did, apart from the version `runStarted` journals.

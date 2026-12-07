@@ -141,10 +141,40 @@ Single runs: an idempotency key built from the input, kept, since a call the mod
 
 **What didn't.** A rule an agent has read isn't one it applies to code shaped otherwise. The `settle` rule held everywhere but in task 3, where the promise was the test's own function's, and the interface rule held until a run wrote explicit type arguments. Four runs read the guide and copied its script's module-level kit into a test file, so a guide's code teaches more than its prose, gaps and all, as round one's README example did. A warning that reads as advice for an unusual case, `handoffMs`', didn't stop two runs keeping defaults it rules out. And where the API has a gap, reaching a hosted run, docs only stop agents hitting it: they still go to the code for a way round.
 
+### Round three: a long run, on 1.1.0
+
+Milestone 7's first stretch goal asked whether agents with only the package find `AgentOptions.context` and set it sensibly. Round three adds a seventh task for it, and runs only that one.
+
+- **Task 7,** `audition/tasks/7-long-run.md`: a contract reviewer with one tool, `read_page`, for contracts of up to 500 pages of about 3,000 tokens, on a model with a 200,000-token window. A review must get through the whole contract in one run and never send the model more than its window. The prompt doesn't mention compaction or summaries.
+- **Its check,** `audition/checks/7-long-run.ts`, runs a 150-page contract, about 450,000 tokens, on the testkit. Its model reads a page a step and counts a token for every 4 characters of what it's sent. It refuses a request over the window with a `ModelError` that can't be retried, as a provider does, and writes a summary when it's asked with `compacting`. The run must complete with no request over the window and every page read once. The agent must set `context.compactAt`, at no less than a quarter of the window, and leave the summary to `deps.model`. The upper bound is the window itself. It fails on `broken/7-long-run/review.ts`, with no `context` ("more than its 200,000-token window, after 67 pages"), on `low.ts`, at 5,000 ("compacted 50 times in 150 pages"), and on `steps.ts`, on the default 50 model calls, which `test/audition/checks.test.ts` shows. On 1.1.0 from npm, `--reference` passes and `--broken` fails.
+
+6 runs on 2026-12-07, on the same Mac, Node 26.12.1 and Claude Code 2.1.325, of `@kylewillett/steadfast@1.1.0` from npm with Troupe 1.5.1 from npm. They cost $1.22 in all ($1.08 on Sonnet, $0.15 on Haiku) and took 19 minutes. Every run ended by itself, and every agent's own tests passed. The data is in [data/0030-round-3-2026-12-07.json](data/0030-round-3-2026-12-07.json).
+
+| Task | Model | Passed | Turns | Tries | Failed tries | Corrections | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 7. Long run | Sonnet | 3 of 3 | 14 | 4 | 2 | 0 | $0.36 | 148 s |
+| | Haiku | 3 of 3 | 21 | 6 | 2 | 1 | $0.05 | 242 s |
+
+**Every run found `context`, and set it sensibly.** Each read `llms.txt` in its first or second tool call, found `compactAt` there, and read `ContextOptions` or the README's "Long runs" next. Five set `compactAt` to 100,000, half the window, and haiku-1 to 120,000. None set `summarizer`, so the summary was the agent's own model's, as the TSDoc recommends. Every run raised `maxSteps` above its default of 50, to 600 or 1,000, and said a compaction isn't a step. Every test exercised a compaction and asserted it happened, and two Sonnet runs also crashed a run mid-review and resumed it. The guide is what made this work: it names `context` in its list of exports and has a section of its own.
+
+Half the window isn't a mistake. Four of the five gave a sound reason, room for a step that reads several pages at once. Sonnet-1's summary said "The summary request is sent the whole transcript, so compaction triggers at half the window". It read `compactAt`'s "since the summarizing call is sent the whole transcript as well" as doubling the request, though its code comment had it right. The TSDoc gave no arithmetic, and now does: the largest request is about `compactAt` plus one step's results, the summarizing call is that and its prompt, not twice it, and a worked bound of about 190,000 for this task's numbers. The README and the guide say the same. This states the headroom, not a recommended value, which [0033](0033-what-compaction-costs-and-keeps.md) decided against.
+
+Mistakes made in more than one run, and their fixes, which are in the commit that adds this section and haven't had a round of their own:
+
+| Mistake | Runs | Where | Fix |
+| --- | --- | --- | --- |
+| Drove a run of hundreds of steps with one `kit.settle()`, which throws `SettleTimeoutError` after 1,000 event-loop ticks, about 250 steps, though nothing is stuck | All 6, each fixed with a loop of its own: five catch the error and settle again, and haiku-3 drove the scheduler itself | The README's "Long runs" and the guide, whose runs fit in one settle. The guide's `until` called `settle` without catching it. Troupe's message said "0 actor(s) still busy", which haiku-2 and haiku-3 read as the cap misfiring. Four runs read Troupe's `dist/testkit/kit.js` | The guide: a pitfall, and `until` settles again on the error, up to 5 times. `test/readme.test.ts` runs the guide's `until` on 600 steps, which one settle doesn't finish, and on a stuck actor, which it still fails. The README's "Long runs" says it. Troupe's message is raised (milestone 7's open question 12) |
+| Found that a `scriptedModel` function entry can't tell the summarizing call from a step's | 3: every Haiku run. The Sonnets wrote a `Model` of their own from the start, as the README's example does | `ScriptEntry`, and the guide's "put a `say` where the run compacts", which needs the test to know the step | `ScriptEntry` and `scriptedModel` say a function entry isn't given the call's options, so when the step isn't known, write a `Model` that reads `compacting`. The guide and the README say it too. Passing the options to a function entry would change the API, so it's left to a later minor (open question 12) |
+
+Single runs: haiku-1 read `dist/run/compaction.js` and found the summarizing call by the wording of its prompt, which it kept in its test; `scriptedModel` now says not to. Haiku-3 wrapped `deps.model` to refuse a request over the window by its own estimate, 3 characters a token. That's harmless here, but it can refuse a request the provider would take. It guarded against one step whose tool results overflow, which compaction can't help with. Haiku-1 left slack in `maxSteps` for retries, which aren't steps. The harness doesn't count a README read by `grep`, so two Haiku runs' reads of "Long runs" are missing from their lists of files read.
+
+**What it shows.** An agent with only the package finds `context` when the guide lists it, and sets it from the window rather than low. What it gets wrong is the testing around a long run, not the option: the kit's limits and the scripted model's, which no earlier task had reached. The fixes are again where the agents were: the guide's helper, which every run read, and the declaration each had open.
+
 ## Consequences
 
 - Audition costs tokens on the runner's login, so it never runs in CI. A round on a release is a person's choice.
 - The tasks and checks are fixed for both rounds, so round two measures the docs, not new tasks.
 - Round two's own fixes are unmeasured. A round on 1.0, or after a change to the guide, would show whether they helped; it's a person's choice, as above.
+- Round three's fixes are unmeasured too. A round of task 7 after a change to the guide would show whether they helped.
 - The guide is now what agents read first, so its code is held to what it teaches, not only to running: a test that copies its shape should be right.
 - A check that's wrong misleads as much as a missing one, which is why each is proven against a broken solution, on `src/` in CI and on the published package by `--broken`.

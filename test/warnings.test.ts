@@ -1,6 +1,6 @@
-// Milestone 6, T7: Audition's rounds one and two (0030) found agents reading dist/*.js, or getting a test
-// wrong, for what a declaration's TSDoc didn't say. Each fix is a warning on the declaration the
-// agent was reading when it went wrong, and this keeps each one there.
+// Milestone 6, T7, and milestone 7's stretch goal: Audition's rounds (0030) found agents reading
+// dist/*.js, or getting a test wrong, for what a declaration's TSDoc didn't say. Each fix is a
+// warning on the declaration the agent was reading when it went wrong, and this keeps each one there.
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { ENTRY_POINTS } from '../scripts/entry-points.ts';
@@ -21,8 +21,17 @@ const WARNINGS: Readonly<Record<string, readonly (readonly [string, RegExp])[]>>
     ['RunHandle.decide', /a decision sent as the run finishes/],
     ['readRun', /settle or advance the kit first/],
     ['readRun', /hasn't reached the run when `settle`\s+returns/],
+    [
+      'ContextOptions.compactAt',
+      /the summarizing call is that request and its prompt, not twice it/,
+    ],
+    ['ContextOptions.compactAt', /room for up to about 190,000/],
   ],
-  './testkit': [['scriptedModel', /never resolves is a call that never answers/]],
+  './testkit': [
+    ['scriptedModel', /never resolves is a call that never answers/],
+    ['scriptedModel', /reads `compacting: true` from its options/],
+    ['scriptedModel', /which isn't part of the API/],
+  ],
   './evals': [
     ['replay', /a model named otherwise leaves the replay at step 1/],
     ['replay', /not the persistence and clock it was built with/],
@@ -58,7 +67,7 @@ function docOf(subpath: string, path: string): string {
     .replace(/\s+/g, ' ');
 }
 
-describe('the warnings round one asked for', () => {
+describe('the warnings the rounds asked for', () => {
   const cases = Object.entries(WARNINGS).flatMap(([subpath, list]) =>
     list.map(([path, says]) => [subpath, path, says] as const),
   );

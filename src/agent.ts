@@ -89,9 +89,14 @@ export interface ContextOptions {
   /**
    * The tokens, input and output of the last response together, at which the run compacts before
    * its next model call. A positive integer, with no default. It's read from the journaled usage,
-   * so a resumed run or a replay compacts at the same step, and nothing is estimated from text. Set
-   * it well below the model's context window, since the summarizing call is sent the whole
-   * transcript as well, but not low: a compaction pays only when many steps follow it.
+   * so a resumed run or a replay compacts at the same step, and nothing is estimated from text.
+   *
+   * The largest request a run sends is about `compactAt` plus the tool results of one step, and
+   * the summarizing call is that request and its prompt, not twice it. So set it below the model's
+   * context window by more than one step's results and a summary, but not low: each compaction is
+   * a call sent the whole transcript, and pays only when many steps follow it. With a 200,000-token
+   * window and a step that reads one page of about 3,000 tokens, that's room for up to about
+   * 190,000. Half the window works too, at the cost of compacting twice as often.
    */
   readonly compactAt: number;
   /**

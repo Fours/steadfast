@@ -20,6 +20,7 @@ const BROKEN: Readonly<Record<string, string>> = {
   '4-sub-agent': 'the analyst stops after 3 model calls',
   '5-replay': 'a changed system prompt leaves the recording',
   '6-cluster': 'a graceful leave cut a log read off',
+  '7-long-run': 'more than its 200,000-token window',
 };
 
 const load = async (task: string): Promise<Check> =>
@@ -28,7 +29,7 @@ const solution = async (kind: 'reference' | 'broken', task: string, entry: strin
   (await import(new URL(`${kind}/${task}/${entry}`, AUDITION).href)) as Record<string, unknown>;
 
 describe('Audition checks', () => {
-  it('has six tasks, each with a check, a reference solution and a broken one', () => {
+  it('has seven tasks, each with a check, a reference solution and a broken one', () => {
     expect(TASKS).toEqual(Object.keys(BROKEN));
     for (const task of TASKS) {
       expect(readdirSync(new URL('checks/', AUDITION))).toContain(`${task}.ts`);
@@ -81,4 +82,18 @@ describe('Audition checks', () => {
       expect((failure as AssertionError).message).toContain('shutdown, which must stop every node');
     },
   );
+
+  // Task 7's other ways to get a long run wrong, each of which its check names.
+  it.each([
+    ['low.ts', 'is low for a 200,000-token window'],
+    ['steps.ts', 'ran out of model calls after'],
+  ])('7-long-run fails on broken/%s', { timeout: 60_000 }, async (file, reason) => {
+    const check = await load('7-long-run');
+    const failure = await check.check(await solution('broken', '7-long-run', file)).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(AssertionError);
+    expect((failure as AssertionError).message).toContain(reason);
+  });
 });

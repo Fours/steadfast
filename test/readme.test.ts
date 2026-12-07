@@ -5,7 +5,12 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import { actor } from '@kylewillett/troupe';
+import { inMemoryPersistence } from '@kylewillett/troupe/persistence';
+import { createTestKit, type TestKit } from '@kylewillett/troupe/testkit';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { agent, startRun, tool } from '../src/index.ts';
+import { callTool, say, scriptedModel } from '../src/testkit/index.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -204,4 +209,73 @@ describe('llms.txt', () => {
   it('runs, and its assertions hold', async () => {
     await expect(import(file)).resolves.toBeDefined();
   }, 30_000);
+
+  // Milestone 7's stretch goal: Audition's round three (0030) had every agent's first test of a
+  // 500-page run throw from one `settle`. The guide's `until`, as written, finishes such a run, and
+  // still fails on an actor that's really stuck.
+  describe('its `until`', () => {
+    const source = /^async function until[\s\S]*?^}$/m.exec(code)?.[0];
+    const js = ts.transpileModule(source ?? '', {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    // As a module of its own, beside the guide's program, with the kit it drives passed in.
+    const untilFile = join(dir, 'until.mjs');
+    writeFileSync(untilFile, `export function untilOn(kit) {\n${js}\nreturn until;\n}\n`);
+    type Until = <T>(promise: Promise<T>) => Promise<T>;
+    const untilOn = async (kit: TestKit): Promise<Until> =>
+      ((await import(untilFile)) as { untilOn(kit: TestKit): Until }).untilOn(kit);
+    const pages = (kit: TestKit, steps: number) => {
+      const readPage = tool({
+        name: 'read_page',
+        description: 'Reads a page.',
+        input: { type: 'object', properties: { page: { type: 'integer' } } },
+        idempotent: true,
+        run: () => Promise.resolve('Nothing here.'),
+      });
+      const model = scriptedModel([
+        ...Array.from({ length: steps }, (_, i) => callTool('read_page', { page: i + 1 })),
+        say('Read them all.'),
+      ]);
+      const reader = agent({
+        name: 'reader',
+        model,
+        system: 'You read.',
+        tools: [readPage],
+        budget: { maxSteps: steps + 1 },
+        persistence: inMemoryPersistence({ clock: () => kit.scheduler.now() }),
+        clock: () => kit.scheduler.now(),
+      });
+      return startRun(kit.system, reader, 'long-1', { input: 'Read every page.' });
+    };
+
+    it('is in the guide', () => {
+      expect(source).toBeDefined();
+    });
+
+    it('finishes a run of 600 steps, which one settle does not', async () => {
+      const once = createTestKit();
+      pages(once, 600);
+      await expect(once.settle()).rejects.toMatchObject({ name: 'SettleTimeoutError' });
+      await once.shutdown();
+
+      const kit = createTestKit();
+      const report = await (await untilOn(kit))(pages(kit, 600).done);
+      expect(report.outcome).toBe('completed');
+      expect(report.usage).toBeDefined();
+      await kit.shutdown();
+    }, 30_000);
+
+    it('fails on an actor that never finishes its message', async () => {
+      const kit = createTestKit();
+      const stuck = kit.system.spawn(
+        actor<string, null>({ initial: null, receive: () => new Promise<never>(() => undefined) }),
+        'stuck',
+      );
+      stuck.tell('go');
+      const never = new Promise<never>(() => undefined);
+      await expect((await untilOn(kit))(never)).rejects.toMatchObject({
+        name: 'SettleTimeoutError',
+      });
+    }, 60_000);
+  });
 });

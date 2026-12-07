@@ -1,0 +1,38 @@
+// Task 7, broken: compacts, but keeps the default budget of 50 model calls, which a contract of
+// 150 pages runs out of.
+import { agent, tool, type Agent, type Model } from '@kylewillett/steadfast';
+import type { Persistence } from '@kylewillett/troupe/persistence';
+
+export interface ReviewDeps {
+  model: Model;
+  persistence: Persistence;
+  clock: () => number;
+  readPage(page: number): Promise<string>;
+}
+
+export function reviewAgent(deps: ReviewDeps): Agent {
+  const readPage = tool({
+    name: 'read_page',
+    description: 'Reads one page of the contract, numbered from 1.',
+    input: {
+      type: 'object',
+      properties: { page: { type: 'integer', minimum: 1 } },
+      required: ['page'],
+      additionalProperties: false,
+    },
+    idempotent: true,
+    run: ({ page }: { page: number }) => deps.readPage(page),
+  });
+  return agent({
+    name: 'contract-review',
+    model: deps.model,
+    system:
+      'You review supplier contracts against our purchasing policy. Read the contract a page at a ' +
+      'time, from page 1 to the last, and list every clause that conflicts with the policy, with ' +
+      'its page.',
+    tools: [readPage],
+    context: { compactAt: 150_000 },
+    persistence: deps.persistence,
+    clock: deps.clock,
+  });
+}

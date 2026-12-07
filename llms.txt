@@ -108,6 +108,7 @@ assert.equal(events.filter((e) => e.event.type === 'toolFinished').length, 2);
 
 - **Neither waits for a promise your test holds**, such as `done`, a `decide` or a `readRun`. Settle or advance first, then await it. Awaiting `done` while the run waits on a backoff never returns: advance until it has settled.
 - **Code of yours that awaits before it reaches the run**, such as a function that reads the journal with `readRun` and then calls `startRun` or `decide`, hasn't reached it when `settle` returns. Drive the kit until your promise settles, as `until` below does.
+- **A run of hundreds of steps outlasts one `settle`**, which throws `SettleTimeoutError` after 1,000 event-loop ticks even though nothing is stuck, and may say 0 actors are busy. One settle runs about 250 steps. Settle again on that error until your promise settles, as `until` below does, up to a bound, so an actor that's really stuck still fails the test.
 - A kit per test: make it in `beforeEach`, and `await kit.shutdown()` in `afterEach`. One made at module level and replaced in `beforeEach` is never shut down, and one shared by tests is shut after the first. Give the agent and the persistence the kit's clock.
 - `scriptedModel(script)` answers each call with the next entry: a response from `callTool`, `callTools` or `say`, or a function of the request. A call past the end fails the run, so a test notices. `model.requests` has what each call was asked. Entries go by call, not by step: a model made after a restart answers the step the run resumed at.
 - An entry that never resolves, `() => new Promise<never>(() => undefined)`, holds a run mid-step.
@@ -129,17 +130,28 @@ assert.equal(answered, false); // waiting out the 429's backoff, which only adva
 await kit.advance(5_000);
 assert.equal((await asked.done).outcome, 'completed');
 
-// Settles the kit, then moves time on, until a promise of yours has settled.
+// Settles the kit, then moves time on, until a promise of yours has settled. One settle runs about
+// 250 steps of a run before it throws SettleTimeoutError, so it settles again, up to 5 times.
 async function until<T>(promise: Promise<T>, stepMs = 1_000): Promise<T> {
   let settled = false;
   const mark = () => {
     settled = true;
   };
   promise.then(mark, mark);
+  let timeouts = 0;
+  const drive = async (step: () => Promise<void>) => {
+    try {
+      await step();
+    } catch (error) {
+      const busy = error instanceof Error && error.name === 'SettleTimeoutError';
+      if (!busy || ++timeouts >= 5) throw error;
+    }
+  };
   for (let i = 0; i < 1_000 && !settled; i += 1) {
-    await kit.settle();
-    if (!settled) await kit.advance(stepMs);
+    await drive(() => kit.settle());
+    if (!settled) await drive(() => kit.advance(stepMs));
   }
+  if (!settled) throw new Error("until: the promise didn't settle");
   return promise;
 }
 ```
@@ -243,7 +255,7 @@ assert.equal(sub.state.phase === 'finished' && sub.state.outcome, 'cancelled');
 
 ## Long runs
 
-A run sends its whole transcript every step. `context: { compactAt }` on `agent` compacts it: before a model call, once the last response's `usage` (input and output tokens together) reaches `compactAt`, the run asks the model for a summary of the work so far, journals it as `transcriptCompacted`, and sends one user turn from then on, the input and then the summary. Nothing before it is sent again. It never compacts with a tool call or an approval open. The summary's tokens count toward `maxTokens`, but it isn't a step for `maxSteps`, and a crash during it asks again. There's no default, and each compaction is a call sent the whole transcript, so it pays only when many steps follow it: set `compactAt` well below the model's window, not low. A scripted model answers the summary with its next entry, so put a `say` where the run compacts. A `Model` of your own sees `compacting: true` in the call's options. On Claude, `anthropicModel`'s `contextManagement` is the API's own compaction instead. The README's "Long runs" section has a crash mid-compaction.
+A run sends its whole transcript every step. `context: { compactAt }` on `agent` compacts it: before a model call, once the last response's `usage` (input and output tokens together) reaches `compactAt`, the run asks the model for a summary of the work so far, journals it as `transcriptCompacted`, and sends one user turn from then on, the input and then the summary. Nothing before it is sent again. It never compacts with a tool call or an approval open. The summary's tokens count toward `maxTokens`, but it isn't a step for `maxSteps`, and a crash during it asks again. There's no default, and each compaction is a call sent the whole transcript, so it pays only when many steps follow it. The largest request is about `compactAt` plus one step's tool results, and the summarizing call adds only its prompt, so set `compactAt` below the window by more than one step's results and a summary, not low: with a 200,000-token window and a page of about 3,000 tokens a step, up to about 190,000. A scripted model answers the summary with its next entry, so put a `say` where the run compacts. A function entry isn't told which call is the summary, so where a test can't say which step compacts, write a `Model` of your own, which sees `compacting: true` in the call's options, as the README's "Long runs" does. Don't match the summary prompt's wording, which isn't part of the API. A run of hundreds of steps needs `until`, above, not one `settle`. On Claude, `anthropicModel`'s `contextManagement` is the API's own compaction instead. The README's "Long runs" section has a crash mid-compaction.
 
 ```ts
 const used = (inputTokens: number) => ({ usage: { inputTokens, outputTokens: 100 } });

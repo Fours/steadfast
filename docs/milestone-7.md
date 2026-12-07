@@ -231,7 +231,7 @@ Write [0033](#decision-records).
 
 Only after T6, and only if the milestone is otherwise done.
 
-- **An Audition task on a long run,** to see whether agents with only the package find `context` and set it sensibly.
+- **An Audition task on a long run,** to see whether agents with only the package find `context` and set it sensibly. Done: task 7, and round three in [0030](decisions/0030-audition.md). Every run found `context` and set it from the window. What they got wrong was testing a long run, which questions 12 and 13 take on.
 - **Compaction for a sub-run's report,** so a parent hears a summary of a long sub-run rather than its last text, if T4's case shows a parent needs it.
 
 ## Definition of done
@@ -301,3 +301,7 @@ This milestone adds these, as Proposed, and accepts them once their tests pass. 
 11. **A default.** Options: off unless `compactAt` is set; or on, at a size such as 150,000 tokens. Recommendation: off. Turning it on by default would change what runs do in a minor version, and a model's window and cost per token vary too much for one number to suit every agent. T4's numbers may make the case for a recommended value in the TSDoc.
 
    *Answer (spec review, 2026-12-04): off unless `compactAt` is set.*
+
+12. **Troupe's `settle` on a long run.** Audition's round three ([0030](decisions/0030-audition.md)) had every agent's first test of a 500-page run throw `SettleTimeoutError` from one `kit.settle()`. One settle runs about 250 steps before its cap of 1,000 event-loop ticks. The error says "0 actor(s) still busy … is one awaiting a promise that never settles?" while bounded pipes are still running and the run is making progress, so two agents took it for the cap misfiring. The guide's `until` now settles again on the error, which works around it in tests. But the message is Troupe's, so per AGENTS.md this is raised with Troupe, not fixed here. Recommendation: Troupe's message says when the work still running is bounded pipes and they're making progress, and either the cap counts ticks without progress, or `settle` takes a `maxTicks`.
+
+13. **A scripted model's function entry and `compacting`.** `ScriptEntry`'s function is given `(request, call)`, not the call's options, so it can't tell a run's summarizing call from a step's, and three of round three's six runs wrote a `Model` of their own for it. The TSDoc now says so. Recommendation: in a later minor, pass the options as a third argument. That's additive for existing entries, but it changes a line in the testkit's API report, so it needs its changelog reason and a release of its own.
