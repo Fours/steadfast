@@ -1,13 +1,13 @@
 {
-  "steadfast": "1.0.0",
-  "troupe": "1.5.0",
+  "steadfast": "1.1.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "tree",
-    "about": "A delegation to a sub-agent, which called a tool and answered.",
-    "finished": true
+    "name": "tree-mid-sub-run",
+    "about": "Stopped while the sub-run's model was asked for its step 2.",
+    "finished": false
   },
   "streams": {
-    "run-triage-tree": [
+    "run-triage-tree-mid-sub-run": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "1.0.0"
+          "version": "1.1.0"
         }
       },
       {
@@ -67,68 +67,9 @@
             }
           }
         }
-      },
-      {
-        "seq": 3,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [],
-        "event": {
-          "type": "toolFinished",
-          "step": 1,
-          "callId": "call_research",
-          "result": {
-            "ok": true,
-            "output": "A bad deploy of checkout."
-          },
-          "usage": {
-            "inputTokens": 0,
-            "outputTokens": 0
-          }
-        }
-      },
-      {
-        "seq": 4,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [],
-        "event": {
-          "type": "modelResponded",
-          "step": 2,
-          "response": {
-            "stop": "endTurn",
-            "text": "The researcher found a bad deploy.",
-            "toolCalls": [],
-            "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
-            },
-            "model": "scripted",
-            "raw": {
-              "scripted": {
-                "stop": "endTurn",
-                "text": "The researcher found a bad deploy.",
-                "toolCalls": []
-              }
-            }
-          }
-        }
-      },
-      {
-        "seq": 5,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [
-          "steadfast.run"
-        ],
-        "event": {
-          "type": "runFinished",
-          "outcome": "completed",
-          "text": "The researcher found a bad deploy."
-        }
       }
     ],
-    "run-researcher-tree/1.0": [
+    "run-researcher-tree-mid-sub-run/1.0": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -146,7 +87,7 @@
             "depthLeft": 2
           },
           "agentHash": "1e8b2590fc458409",
-          "version": "1.0.0"
+          "version": "1.1.0"
         }
       },
       {
@@ -211,53 +152,13 @@
             }
           }
         }
-      },
-      {
-        "seq": 4,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [],
-        "event": {
-          "type": "modelResponded",
-          "step": 2,
-          "response": {
-            "stop": "endTurn",
-            "text": "A bad deploy of checkout.",
-            "toolCalls": [],
-            "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
-            },
-            "model": "scripted",
-            "raw": {
-              "scripted": {
-                "stop": "endTurn",
-                "text": "A bad deploy of checkout.",
-                "toolCalls": []
-              }
-            }
-          }
-        }
-      },
-      {
-        "seq": 5,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [
-          "steadfast.run"
-        ],
-        "event": {
-          "type": "runFinished",
-          "outcome": "completed",
-          "text": "A bad deploy of checkout."
-        }
       }
     ]
   },
   "snapshots": {},
   "states": {
-    "run-triage-tree": {
-      "phase": "finished",
+    "run-triage-tree-mid-sub-run": {
+      "phase": "running",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
       "limits": {},
@@ -301,41 +202,9 @@
               }
             }
           }
-        },
-        {
-          "role": "toolResults",
-          "results": [
-            {
-              "callId": "call_research",
-              "result": {
-                "ok": true,
-                "output": "A bad deploy of checkout."
-              }
-            }
-          ]
-        },
-        {
-          "role": "assistant",
-          "response": {
-            "stop": "endTurn",
-            "text": "The researcher found a bad deploy.",
-            "toolCalls": [],
-            "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
-            },
-            "model": "scripted",
-            "raw": {
-              "scripted": {
-                "stop": "endTurn",
-                "text": "The researcher found a bad deploy.",
-                "toolCalls": []
-              }
-            }
-          }
         }
       ],
-      "step": 2,
+      "step": 1,
       "usage": {
         "inputTokens": 0,
         "outputTokens": 0
@@ -345,18 +214,19 @@
         "outputTokens": 0
       },
       "pending": {
-        "kind": "none"
+        "kind": "tools",
+        "callIds": [
+          "call_research"
+        ]
       },
       "stepResults": [],
       "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "1.0.0",
-      "outcome": "completed",
-      "text": "The researcher found a bad deploy."
+      "version": "1.1.0"
     },
-    "run-researcher-tree/1.0": {
-      "phase": "finished",
+    "run-researcher-tree-mid-sub-run/1.0": {
+      "phase": "running",
       "input": "Find why checkout fails.",
       "startedAt": 0,
       "limits": {
@@ -419,29 +289,9 @@
               }
             }
           ]
-        },
-        {
-          "role": "assistant",
-          "response": {
-            "stop": "endTurn",
-            "text": "A bad deploy of checkout.",
-            "toolCalls": [],
-            "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
-            },
-            "model": "scripted",
-            "raw": {
-              "scripted": {
-                "stop": "endTurn",
-                "text": "A bad deploy of checkout.",
-                "toolCalls": []
-              }
-            }
-          }
         }
       ],
-      "step": 2,
+      "step": 1,
       "usage": {
         "inputTokens": 0,
         "outputTokens": 0
@@ -451,15 +301,13 @@
         "outputTokens": 0
       },
       "pending": {
-        "kind": "none"
+        "kind": "model"
       },
       "stepResults": [],
       "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "1.0.0",
-      "outcome": "completed",
-      "text": "A bad deploy of checkout."
+      "version": "1.1.0"
     }
   }
 }

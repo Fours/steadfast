@@ -1,13 +1,14 @@
 {
-  "steadfast": "1.0.0",
-  "troupe": "1.5.0",
+  "steadfast": "1.1.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "finished",
-    "about": "A tool call, then an answer.",
-    "finished": true
+    "name": "compacted",
+    "about": "A tool call whose response reached compactAt, the transcript compacted to a summary, then an answer.",
+    "finished": true,
+    "compacts": true
   },
   "streams": {
-    "run-triage-finished": [
+    "run-investigator-compacted": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -17,12 +18,12 @@
         ],
         "event": {
           "type": "runStarted",
-          "agent": "triage",
+          "agent": "investigator",
           "model": "scripted",
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
-          "agentHash": "7f0ee618b8da7134",
-          "version": "1.0.0"
+          "agentHash": "a55b04d5c86fd5e4",
+          "version": "1.1.0"
         }
       },
       {
@@ -46,8 +47,8 @@
               }
             ],
             "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
+              "inputTokens": 900,
+              "outputTokens": 150
             },
             "model": "scripted",
             "raw": {
@@ -94,6 +95,35 @@
         "version": 1,
         "tags": [],
         "event": {
+          "type": "transcriptCompacted",
+          "step": 2,
+          "summary": "Checkout 502s since the 14:02 deploy. read_log showed pool exhaustion.",
+          "response": {
+            "stop": "endTurn",
+            "text": "Checkout 502s since the 14:02 deploy. read_log showed pool exhaustion.",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 1100,
+              "outputTokens": 40
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "endTurn",
+                "text": "Checkout 502s since the 14:02 deploy. read_log showed pool exhaustion.",
+                "toolCalls": []
+              }
+            }
+          },
+          "replaced": 3
+        }
+      },
+      {
+        "seq": 5,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
           "type": "modelResponded",
           "step": 2,
           "response": {
@@ -116,7 +146,7 @@
         }
       },
       {
-        "seq": 5,
+        "seq": 6,
         "timestamp": 0,
         "version": 1,
         "tags": [
@@ -132,7 +162,7 @@
   },
   "snapshots": {},
   "states": {
-    "run-triage-finished": {
+    "run-investigator-compacted": {
       "phase": "finished",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
@@ -140,60 +170,7 @@
       "transcript": [
         {
           "role": "user",
-          "text": "Checkout is returning 502s."
-        },
-        {
-          "role": "assistant",
-          "response": {
-            "stop": "toolUse",
-            "text": "",
-            "toolCalls": [
-              {
-                "id": "call_log",
-                "name": "read_log",
-                "input": {
-                  "service": "checkout"
-                }
-              }
-            ],
-            "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
-            },
-            "model": "scripted",
-            "raw": {
-              "scripted": {
-                "stop": "toolUse",
-                "text": "",
-                "toolCalls": [
-                  {
-                    "id": "call_log",
-                    "name": "read_log",
-                    "input": {
-                      "service": "checkout"
-                    }
-                  }
-                ]
-              }
-            }
-          }
-        },
-        {
-          "role": "toolResults",
-          "results": [
-            {
-              "callId": "call_log",
-              "result": {
-                "ok": true,
-                "output": {
-                  "tool": "read_log",
-                  "input": {
-                    "service": "checkout"
-                  }
-                }
-              }
-            }
-          ]
+          "text": "Checkout is returning 502s.\n\nThe conversation about this task grew too long, so it was replaced by this summary of the work so far, written by you. Carry on from it.\n\n<summary>\nCheckout 502s since the 14:02 deploy. read_log showed pool exhaustion.\n</summary>"
         },
         {
           "role": "assistant",
@@ -218,12 +195,12 @@
       ],
       "step": 2,
       "usage": {
-        "inputTokens": 0,
-        "outputTokens": 0
+        "inputTokens": 2000,
+        "outputTokens": 190
       },
       "treeUsage": {
-        "inputTokens": 0,
-        "outputTokens": 0
+        "inputTokens": 2000,
+        "outputTokens": 190
       },
       "pending": {
         "kind": "none"
@@ -232,7 +209,8 @@
       "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "1.0.0",
+      "version": "1.1.0",
+      "compactions": 1,
       "outcome": "completed",
       "text": "A bad deploy of checkout."
     }

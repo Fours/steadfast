@@ -136,7 +136,7 @@ Do these in order, except T3, which can run any time after T1. Each one ends wit
 | T3. Context management in the Anthropic adapter | Done | 4441c4e |
 | T4. The long case, and what compaction costs | Done | c573c83 |
 | T5. The run view and the docs | Done | 326f4e8 |
-| T6. 1.1.0 | Not started | |
+| T6. 1.1.0 | Done | 6f3a874 |
 
 ### T1. Compaction in the run
 
@@ -222,10 +222,10 @@ Write [0033](#decision-records).
 
 **Done when:**
 
-- [ ] The changelog lists every change, and the API reports changed only by addition
-- [ ] After your approval in chat, `v1.1.0` is tagged and published with provenance
-- [ ] `test/fixtures/journals/1.1.0/` is recorded from npm, and `unreleased/` is gone
-- [ ] The deployed site passes the Playwright suite
+- [x] The changelog lists every change, and the API reports changed only by addition
+- [x] After your approval in chat, `v1.1.0` is tagged and published with provenance
+- [x] `test/fixtures/journals/1.1.0/` is recorded from npm, and `unreleased/` is gone
+- [x] The deployed site passes the Playwright suite
 
 ## Stretch goals
 
@@ -236,14 +236,14 @@ Only after T6, and only if the milestone is otherwise done.
 
 ## Definition of done
 
-- [ ] T1 to T6 are complete.
-- [ ] `npm run lint`, `typecheck`, `test`, `coverage`, `build` and `check:package` all pass, locally and in CI, and so do the Playwright job, `example:eval`, `test:histories`, `test:cluster` and `cluster:smoke`.
-- [ ] Line coverage is at least 90% for `src/`, and the fold and the invariants keep their mutation floors.
-- [ ] A run that doesn't set `context` journals and does what 1.0.0's did.
-- [ ] Every 1.0.0 fixture folds and resumes, and 1.1.0's are in the repo.
-- [ ] The API reports changed only by addition.
-- [ ] `@kylewillett/steadfast` 1.1.0 is on npm with provenance.
-- [ ] Records 0031 to 0034 are Accepted, each with its evidence.
+- [x] T1 to T6 are complete.
+- [x] `npm run lint`, `typecheck`, `test`, `coverage`, `build` and `check:package` all pass, locally and in CI, and so do the Playwright job, `example:eval`, `test:histories`, `test:cluster` and `cluster:smoke`.
+- [x] Line coverage is at least 90% for `src/`, and the fold and the invariants keep their mutation floors.
+- [x] A run that doesn't set `context` journals and does what 1.0.0's did.
+- [x] Every 1.0.0 fixture folds and resumes, and 1.1.0's are in the repo.
+- [x] The API reports changed only by addition.
+- [x] `@kylewillett/steadfast` 1.1.0 is on npm with provenance.
+- [x] Records 0031 to 0034 are Accepted, each with its evidence.
 
 ## Decision records
 

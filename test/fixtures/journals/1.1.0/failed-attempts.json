@@ -1,14 +1,13 @@
 {
-  "steadfast": "1.0.0",
-  "troupe": "1.5.0",
+  "steadfast": "1.1.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "compacted",
-    "about": "A tool call whose response reached compactAt, the transcript compacted to a summary, then an answer.",
-    "finished": true,
-    "compacts": true
+    "name": "failed-attempts",
+    "about": "A failed model attempt and a failed tool attempt, each retried, then an answer.",
+    "finished": true
   },
   "streams": {
-    "run-investigator-compacted": [
+    "run-triage-failed-attempts": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -18,17 +17,34 @@
         ],
         "event": {
           "type": "runStarted",
-          "agent": "investigator",
+          "agent": "triage",
           "model": "scripted",
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
-          "agentHash": "a55b04d5c86fd5e4",
-          "version": "1.0.0"
+          "agentHash": "7f0ee618b8da7134",
+          "version": "1.1.0"
         }
       },
       {
         "seq": 2,
         "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "attemptFailed",
+          "step": 1,
+          "target": {
+            "kind": "model"
+          },
+          "error": {
+            "message": "Overloaded (529)"
+          },
+          "failedAt": 0
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 1125,
         "version": 1,
         "tags": [],
         "event": {
@@ -47,8 +63,8 @@
               }
             ],
             "usage": {
-              "inputTokens": 900,
-              "outputTokens": 150
+              "inputTokens": 0,
+              "outputTokens": 0
             },
             "model": "scripted",
             "raw": {
@@ -70,8 +86,26 @@
         }
       },
       {
-        "seq": 3,
-        "timestamp": 0,
+        "seq": 4,
+        "timestamp": 1125,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "attemptFailed",
+          "step": 1,
+          "target": {
+            "kind": "tool",
+            "callId": "call_log"
+          },
+          "error": {
+            "message": "The log service was busy."
+          },
+          "failedAt": 1125
+        }
+      },
+      {
+        "seq": 5,
+        "timestamp": 2126,
         "version": 1,
         "tags": [],
         "event": {
@@ -81,46 +115,16 @@
           "result": {
             "ok": true,
             "output": {
-              "tool": "read_log",
-              "input": {
-                "service": "checkout"
-              }
+              "lines": [
+                "502 from upstream"
+              ]
             }
           }
         }
       },
       {
-        "seq": 4,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [],
-        "event": {
-          "type": "transcriptCompacted",
-          "step": 2,
-          "summary": "Checkout 502s since the 14:02 deploy. read_log showed pool exhaustion.",
-          "response": {
-            "stop": "endTurn",
-            "text": "Checkout 502s since the 14:02 deploy. read_log showed pool exhaustion.",
-            "toolCalls": [],
-            "usage": {
-              "inputTokens": 1100,
-              "outputTokens": 40
-            },
-            "model": "scripted",
-            "raw": {
-              "scripted": {
-                "stop": "endTurn",
-                "text": "Checkout 502s since the 14:02 deploy. read_log showed pool exhaustion.",
-                "toolCalls": []
-              }
-            }
-          },
-          "replaced": 3
-        }
-      },
-      {
-        "seq": 5,
-        "timestamp": 0,
+        "seq": 6,
+        "timestamp": 2126,
         "version": 1,
         "tags": [],
         "event": {
@@ -146,8 +150,8 @@
         }
       },
       {
-        "seq": 6,
-        "timestamp": 0,
+        "seq": 7,
+        "timestamp": 2126,
         "version": 1,
         "tags": [
           "steadfast.run"
@@ -162,7 +166,7 @@
   },
   "snapshots": {},
   "states": {
-    "run-investigator-compacted": {
+    "run-triage-failed-attempts": {
       "phase": "finished",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
@@ -170,7 +174,59 @@
       "transcript": [
         {
           "role": "user",
-          "text": "Checkout is returning 502s.\n\nThe conversation about this task grew too long, so it was replaced by this summary of the work so far, written by you. Carry on from it.\n\n<summary>\nCheckout 502s since the 14:02 deploy. read_log showed pool exhaustion.\n</summary>"
+          "text": "Checkout is returning 502s."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "toolResults",
+          "results": [
+            {
+              "callId": "call_log",
+              "result": {
+                "ok": true,
+                "output": {
+                  "lines": [
+                    "502 from upstream"
+                  ]
+                }
+              }
+            }
+          ]
         },
         {
           "role": "assistant",
@@ -195,22 +251,24 @@
       ],
       "step": 2,
       "usage": {
-        "inputTokens": 2000,
-        "outputTokens": 190
+        "inputTokens": 0,
+        "outputTokens": 0
       },
       "treeUsage": {
-        "inputTokens": 2000,
-        "outputTokens": 190
+        "inputTokens": 0,
+        "outputTokens": 0
       },
       "pending": {
         "kind": "none"
       },
       "stepResults": [],
       "approvals": {},
-      "attempts": {},
+      "attempts": {
+        "1:model": 1,
+        "1:tool:call_log": 1
+      },
       "unfinished": [],
-      "version": "1.0.0",
-      "compactions": 1,
+      "version": "1.1.0",
       "outcome": "completed",
       "text": "A bad deploy of checkout."
     }

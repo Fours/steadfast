@@ -1,13 +1,13 @@
 {
-  "steadfast": "1.0.0",
-  "troupe": "1.5.0",
+  "steadfast": "1.1.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "approval-decided",
-    "about": "A call approved by a person, run, then an answer.",
-    "finished": true
+    "name": "approval-pending",
+    "about": "Stopped while a call waited for a person to approve it.",
+    "finished": false
   },
   "streams": {
-    "run-triage-approval-decided": [
+    "run-triage-approval-pending": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "1.0.0"
+          "version": "1.1.0"
         }
       },
       {
@@ -77,7 +77,7 @@
         ],
         "event": {
           "type": "approvalRequested",
-          "runId": "approval-decided",
+          "runId": "approval-pending",
           "step": 1,
           "callId": "call_page",
           "tool": "page_oncall",
@@ -86,90 +86,13 @@
           },
           "requestedAt": 0
         }
-      },
-      {
-        "seq": 4,
-        "timestamp": 60000,
-        "version": 1,
-        "tags": [
-          "steadfast.approval"
-        ],
-        "event": {
-          "type": "approvalDecided",
-          "step": 1,
-          "callId": "call_page",
-          "approved": true,
-          "by": "incident-lead",
-          "note": "Go ahead.",
-          "decidedAt": 60000
-        }
-      },
-      {
-        "seq": 5,
-        "timestamp": 60000,
-        "version": 1,
-        "tags": [],
-        "event": {
-          "type": "toolFinished",
-          "step": 1,
-          "callId": "call_page",
-          "result": {
-            "ok": true,
-            "output": {
-              "tool": "page_oncall",
-              "input": {
-                "team": "payments"
-              }
-            }
-          }
-        }
-      },
-      {
-        "seq": 6,
-        "timestamp": 60000,
-        "version": 1,
-        "tags": [],
-        "event": {
-          "type": "modelResponded",
-          "step": 2,
-          "response": {
-            "stop": "endTurn",
-            "text": "Payments on-call is paged.",
-            "toolCalls": [],
-            "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
-            },
-            "model": "scripted",
-            "raw": {
-              "scripted": {
-                "stop": "endTurn",
-                "text": "Payments on-call is paged.",
-                "toolCalls": []
-              }
-            }
-          }
-        }
-      },
-      {
-        "seq": 7,
-        "timestamp": 60000,
-        "version": 1,
-        "tags": [
-          "steadfast.run"
-        ],
-        "event": {
-          "type": "runFinished",
-          "outcome": "completed",
-          "text": "Payments on-call is paged."
-        }
       }
     ]
   },
   "snapshots": {},
   "states": {
-    "run-triage-approval-decided": {
-      "phase": "finished",
+    "run-triage-approval-pending": {
+      "phase": "running",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
       "limits": {},
@@ -213,46 +136,9 @@
               }
             }
           }
-        },
-        {
-          "role": "toolResults",
-          "results": [
-            {
-              "callId": "call_page",
-              "result": {
-                "ok": true,
-                "output": {
-                  "tool": "page_oncall",
-                  "input": {
-                    "team": "payments"
-                  }
-                }
-              }
-            }
-          ]
-        },
-        {
-          "role": "assistant",
-          "response": {
-            "stop": "endTurn",
-            "text": "Payments on-call is paged.",
-            "toolCalls": [],
-            "usage": {
-              "inputTokens": 0,
-              "outputTokens": 0
-            },
-            "model": "scripted",
-            "raw": {
-              "scripted": {
-                "stop": "endTurn",
-                "text": "Payments on-call is paged.",
-                "toolCalls": []
-              }
-            }
-          }
         }
       ],
-      "step": 2,
+      "step": 1,
       "usage": {
         "inputTokens": 0,
         "outputTokens": 0
@@ -262,15 +148,21 @@
         "outputTokens": 0
       },
       "pending": {
-        "kind": "none"
+        "kind": "tools",
+        "callIds": [
+          "call_page"
+        ]
       },
       "stepResults": [],
-      "approvals": {},
+      "approvals": {
+        "call_page": {
+          "status": "waiting",
+          "requestedAt": 0
+        }
+      },
       "attempts": {},
       "unfinished": [],
-      "version": "1.0.0",
-      "outcome": "completed",
-      "text": "Payments on-call is paged."
+      "version": "1.1.0"
     }
   }
 }

@@ -1,13 +1,13 @@
 {
-  "steadfast": "1.0.0",
-  "troupe": "1.5.0",
+  "steadfast": "1.1.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "mid-model",
-    "about": "Stopped while the model was asked for step 2, after a tool call.",
+    "name": "mid-tool",
+    "about": "Stopped while an idempotent tool ran.",
     "finished": false
   },
   "streams": {
-    "run-triage-mid-model": [
+    "run-triage-mid-tool": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "1.0.0"
+          "version": "1.1.0"
         }
       },
       {
@@ -67,32 +67,12 @@
             }
           }
         }
-      },
-      {
-        "seq": 3,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [],
-        "event": {
-          "type": "toolFinished",
-          "step": 1,
-          "callId": "call_log",
-          "result": {
-            "ok": true,
-            "output": {
-              "tool": "read_log",
-              "input": {
-                "service": "checkout"
-              }
-            }
-          }
-        }
       }
     ]
   },
   "snapshots": {},
   "states": {
-    "run-triage-mid-model": {
+    "run-triage-mid-tool": {
       "phase": "running",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
@@ -137,23 +117,6 @@
               }
             }
           }
-        },
-        {
-          "role": "toolResults",
-          "results": [
-            {
-              "callId": "call_log",
-              "result": {
-                "ok": true,
-                "output": {
-                  "tool": "read_log",
-                  "input": {
-                    "service": "checkout"
-                  }
-                }
-              }
-            }
-          ]
         }
       ],
       "step": 1,
@@ -166,13 +129,16 @@
         "outputTokens": 0
       },
       "pending": {
-        "kind": "model"
+        "kind": "tools",
+        "callIds": [
+          "call_log"
+        ]
       },
       "stepResults": [],
       "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   }
 }

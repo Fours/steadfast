@@ -1,13 +1,13 @@
 {
-  "steadfast": "1.0.0",
-  "troupe": "1.5.0",
+  "steadfast": "1.1.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "budget",
-    "about": "Started with a token limit, which the first response went past.",
-    "finished": true
+    "name": "mid-tool-not-idempotent",
+    "about": "Stopped while a tool that isn't idempotent ran.",
+    "finished": false
   },
   "streams": {
-    "run-triage-budget": [
+    "run-triage-mid-tool-not-idempotent": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -21,11 +21,8 @@
           "model": "scripted",
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
-          "limits": {
-            "maxTokens": 100
-          },
           "agentHash": "7f0ee618b8da7134",
-          "version": "1.0.0"
+          "version": "1.1.0"
         }
       },
       {
@@ -41,16 +38,16 @@
             "text": "",
             "toolCalls": [
               {
-                "id": "call_log",
-                "name": "read_log",
+                "id": "call_restart",
+                "name": "restart_service",
                 "input": {
                   "service": "checkout"
                 }
               }
             ],
             "usage": {
-              "inputTokens": 90,
-              "outputTokens": 30
+              "inputTokens": 0,
+              "outputTokens": 0
             },
             "model": "scripted",
             "raw": {
@@ -59,8 +56,8 @@
                 "text": "",
                 "toolCalls": [
                   {
-                    "id": "call_log",
-                    "name": "read_log",
+                    "id": "call_restart",
+                    "name": "restart_service",
                     "input": {
                       "service": "checkout"
                     }
@@ -70,31 +67,16 @@
             }
           }
         }
-      },
-      {
-        "seq": 3,
-        "timestamp": 0,
-        "version": 1,
-        "tags": [
-          "steadfast.run"
-        ],
-        "event": {
-          "type": "runFinished",
-          "outcome": "tokensExceeded",
-          "text": "The run used 120 tokens, reaching its budget of 100."
-        }
       }
     ]
   },
   "snapshots": {},
   "states": {
-    "run-triage-budget": {
-      "phase": "finished",
+    "run-triage-mid-tool-not-idempotent": {
+      "phase": "running",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
-      "limits": {
-        "maxTokens": 100
-      },
+      "limits": {},
       "transcript": [
         {
           "role": "user",
@@ -107,16 +89,16 @@
             "text": "",
             "toolCalls": [
               {
-                "id": "call_log",
-                "name": "read_log",
+                "id": "call_restart",
+                "name": "restart_service",
                 "input": {
                   "service": "checkout"
                 }
               }
             ],
             "usage": {
-              "inputTokens": 90,
-              "outputTokens": 30
+              "inputTokens": 0,
+              "outputTokens": 0
             },
             "model": "scripted",
             "raw": {
@@ -125,8 +107,8 @@
                 "text": "",
                 "toolCalls": [
                   {
-                    "id": "call_log",
-                    "name": "read_log",
+                    "id": "call_restart",
+                    "name": "restart_service",
                     "input": {
                       "service": "checkout"
                     }
@@ -139,25 +121,24 @@
       ],
       "step": 1,
       "usage": {
-        "inputTokens": 90,
-        "outputTokens": 30
+        "inputTokens": 0,
+        "outputTokens": 0
       },
       "treeUsage": {
-        "inputTokens": 90,
-        "outputTokens": 30
+        "inputTokens": 0,
+        "outputTokens": 0
       },
       "pending": {
-        "kind": "none"
+        "kind": "tools",
+        "callIds": [
+          "call_restart"
+        ]
       },
       "stepResults": [],
       "approvals": {},
       "attempts": {},
-      "unfinished": [
-        "call_log"
-      ],
-      "version": "1.0.0",
-      "outcome": "tokensExceeded",
-      "text": "The run used 120 tokens, reaching its budget of 100."
+      "unfinished": [],
+      "version": "1.1.0"
     }
   }
 }

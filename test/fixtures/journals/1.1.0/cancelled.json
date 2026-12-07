@@ -1,13 +1,13 @@
 {
-  "steadfast": "1.0.0",
-  "troupe": "1.5.0",
+  "steadfast": "1.1.0",
+  "troupe": "1.5.1",
   "run": {
-    "name": "mid-tool-not-idempotent",
-    "about": "Stopped while a tool that isn't idempotent ran.",
-    "finished": false
+    "name": "cancelled",
+    "about": "Cancelled while a call waited for approval.",
+    "finished": true
   },
   "streams": {
-    "run-triage-mid-tool-not-idempotent": [
+    "run-triage-cancelled": [
       {
         "seq": 1,
         "timestamp": 0,
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "1.0.0"
+          "version": "1.1.0"
         }
       },
       {
@@ -38,10 +38,10 @@
             "text": "",
             "toolCalls": [
               {
-                "id": "call_restart",
-                "name": "restart_service",
+                "id": "call_page",
+                "name": "page_oncall",
                 "input": {
-                  "service": "checkout"
+                  "team": "payments"
                 }
               }
             ],
@@ -56,10 +56,10 @@
                 "text": "",
                 "toolCalls": [
                   {
-                    "id": "call_restart",
-                    "name": "restart_service",
+                    "id": "call_page",
+                    "name": "page_oncall",
                     "input": {
-                      "service": "checkout"
+                      "team": "payments"
                     }
                   }
                 ]
@@ -67,13 +67,45 @@
             }
           }
         }
+      },
+      {
+        "seq": 3,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.approval"
+        ],
+        "event": {
+          "type": "approvalRequested",
+          "runId": "cancelled",
+          "step": 1,
+          "callId": "call_page",
+          "tool": "page_oncall",
+          "input": {
+            "team": "payments"
+          },
+          "requestedAt": 0
+        }
+      },
+      {
+        "seq": 4,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runFinished",
+          "outcome": "cancelled",
+          "text": "Cancelled: The incident was resolved."
+        }
       }
     ]
   },
   "snapshots": {},
   "states": {
-    "run-triage-mid-tool-not-idempotent": {
-      "phase": "running",
+    "run-triage-cancelled": {
+      "phase": "finished",
       "input": "Checkout is returning 502s.",
       "startedAt": 0,
       "limits": {},
@@ -89,10 +121,10 @@
             "text": "",
             "toolCalls": [
               {
-                "id": "call_restart",
-                "name": "restart_service",
+                "id": "call_page",
+                "name": "page_oncall",
                 "input": {
-                  "service": "checkout"
+                  "team": "payments"
                 }
               }
             ],
@@ -107,10 +139,10 @@
                 "text": "",
                 "toolCalls": [
                   {
-                    "id": "call_restart",
-                    "name": "restart_service",
+                    "id": "call_page",
+                    "name": "page_oncall",
                     "input": {
-                      "service": "checkout"
+                      "team": "payments"
                     }
                   }
                 ]
@@ -129,16 +161,22 @@
         "outputTokens": 0
       },
       "pending": {
-        "kind": "tools",
-        "callIds": [
-          "call_restart"
-        ]
+        "kind": "none"
       },
       "stepResults": [],
-      "approvals": {},
+      "approvals": {
+        "call_page": {
+          "status": "waiting",
+          "requestedAt": 0
+        }
+      },
       "attempts": {},
-      "unfinished": [],
-      "version": "1.0.0"
+      "unfinished": [
+        "call_page"
+      ],
+      "version": "1.1.0",
+      "outcome": "cancelled",
+      "text": "Cancelled: The incident was resolved."
     }
   }
 }

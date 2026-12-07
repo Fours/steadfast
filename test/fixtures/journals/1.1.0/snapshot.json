@@ -1,6 +1,6 @@
 {
-  "steadfast": "1.0.0",
-  "troupe": "1.5.0",
+  "steadfast": "1.1.0",
+  "troupe": "1.5.1",
   "run": {
     "name": "snapshot",
     "about": "Ten steps of ten tool calls, a snapshot at event 100, and stopped at the model's step 11.",
@@ -22,7 +22,7 @@
           "input": "Checkout is returning 502s.",
           "startedAt": 0,
           "agentHash": "7f0ee618b8da7134",
-          "version": "1.0.0"
+          "version": "1.1.0"
         }
       },
       {
@@ -6901,7 +6901,7 @@
         "approvals": {},
         "attempts": {},
         "unfinished": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       }
     }
   },
@@ -10103,7 +10103,7 @@
       "approvals": {},
       "attempts": {},
       "unfinished": [],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   }
 }
