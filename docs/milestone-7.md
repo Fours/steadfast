@@ -135,7 +135,7 @@ Do these in order, except T3, which can run any time after T1. Each one ends wit
 | T2. Replay, the rehearsal and journals | Done | e87c373 |
 | T3. Context management in the Anthropic adapter | Done | 4441c4e |
 | T4. The long case, and what compaction costs | Done | c573c83 |
-| T5. The run view and the docs | Done | |
+| T5. The run view and the docs | Done | 326f4e8 |
 | T6. 1.1.0 | Not started | |
 
 ### T1. Compaction in the run

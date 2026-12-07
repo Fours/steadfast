@@ -2,6 +2,49 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, a minor or patch version doesn't break what [0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md) promises: the names each entry point exports and their types, the journal, the closed `Outcome`, and a replay line within its version. A minor version can add a case to an open union, and its entry lists each one. Before 1.0.0, a minor version could break the API. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
+## 1.1.0 (2026-12-07)
+
+Milestone 7: long runs. A run that would outgrow its model's context window keeps going: when the transcript nears a size the agent sets, the run summarizes it in a supervised step, journals the summary, and carries on from it. For Claude and OpenAI, the adapters can turn on the provider's own context management instead. The first minor version under [0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md), so everything is additive: a new event, a new progress type, a new divergence kind, a new invariant and new options, each in an open union or optional. A run whose agent doesn't set `context` journals and does what 1.0.0's did, apart from the version `runStarted` journals.
+
+**Upgrading from 1.0.**
+
+- **Upgrade every node before an agent sets `context`.** A run that compacts journals `transcriptCompacted`, which 1.0.0 doesn't know, so a 1.0.0 node refuses its journal and names both versions, as [0027](https://github.com/Fours/steadfast/blob/main/docs/decisions/0027-each-releases-journals-are-fixtures.md) says it must. In a rolling deploy, turn compaction on once the last node runs 1.1.0. Every 1.0.0 journal folds and resumes on 1.1.0.
+- **The run's snapshots move to version 6,** since `RunState` gains `compactions`. A snapshot 1.0.0 saved is skipped once, and its run folds from its events.
+- **A `switch` over `RunEvent`, `RunProgress`, `Divergence`, `ReplayAssumption` or an invariant name** meets a new case, which its `default` handles.
+
+**Compaction in the run** ([0031](https://github.com/Fours/steadfast/blob/main/docs/decisions/0031-a-run-compacts-its-own-transcript.md)):
+
+- **`AgentOptions.context`**, `{ compactAt, summarizer? }`, checked when the agent is made. Off unless `compactAt` is set. The run compacts before the first model call whose last response used `compactAt` tokens or more, input and output together, as journaled, so replay compacts at the same place.
+- **The summary is a model call in a supervised child,** `compact-<step>`, asked with the agent's own system prompt, tools and transcript, plus one user turn asking for the summary, so it reads the transcript from the cache. `context.summarizer` can name another model. It's journaled verbatim as a new event, `transcriptCompacted`, with the step it came before, the summary, the response and how many turns it replaced. From there the transcript is one user turn, the run's input then the summary, and nothing before it is sent again.
+- **It never compacts with a tool round or an approval open,** nor straight after a paused response.
+- **Budgets.** The summary's tokens count toward `maxTokens`. It isn't a step for `maxSteps`, and its attempts count within `maxAttemptsPerStep`, under `<step>:compaction`. A summary that calls a tool, stops other than by ending its turn, or is empty is a failed attempt, journaled as `attemptFailed` with `compacting: true`.
+- **Recovery.** A crash during a compaction compacts again when the run resumes, and runs no tool twice.
+- **Progress.** `RunProgress` gains `compacting`, told when the summarizing call starts, and again if the run resumes before the summary is journaled. `ModelCallOptions`, `ModelReplied`, `ModelFailed` and `AttemptFailed` gain an optional `compacting: true` on a summary's call. `RunState` gains the count of `compactions`, and `RunFold` and the run view's timeline the compactions themselves, each with its attempts, request, response and summary.
+
+**Replay and the rehearsal** ([0034](https://github.com/Fours/steadfast/blob/main/docs/decisions/0034-replay-and-the-rehearsal-treat-a-compaction-as-a-model-call-of-its-own.md)) treat a compaction as a model call of its own:
+
+- **A recording with compactions replays to the same end** with no model calls. A summary is answered from the recording's `transcriptCompacted`, and its request is compared as a step's is. `AgentSpec` gains `context`, outside `agentHash`.
+- **A new divergence kind, `compaction`,** where the run compacts and its recording didn't, or the other way round, since its agent's `context` changed. `assume: ['compaction']` carries on past it with the recording's `compactAt`. A changed summarizer is a `model` divergence.
+- **A new invariant, `compactsCleanly`:** a run compacts only between steps, as its journal and its calls show. The rehearsal's faults and kills land on summaries too, and `noRepeatedCalls`, `endsAsRecorded`, `budgetsHold` and `drainsCleanly` tell a summary apart from its step.
+- **Fixed: in a rehearsal on more than one node, a lost `approvalRequested` could leave a run waiting for good.** The dispatcher now decides, every 10 s, the recorded approvals of each copy it hasn't heard report. In 1.0.0's `/evals`. Found by seed 973 of the compacting case, on three nodes.
+
+**Provider-side context management** ([0032](https://github.com/Fours/steadfast/blob/main/docs/decisions/0032-provider-side-context-management-is-an-adapter-option.md)), an adapter option independent of `context`:
+
+- **`anthropicModel`'s `contextManagement`:** `compact` turns on the API's compaction (`compact-2026-01-12`), with a trigger of at least 50,000 tokens and instructions of your own, and `clearToolResults` its clearing of old tool results (`context-management-2025-06-27`). A compaction block is journaled in `raw` and sent back unchanged on every later call, with nothing before it dropped, so each request stays a prefix of the next and the cache holds. Usage adds each compaction iteration's tokens, which the API bills but leaves out of its top-level fields, and a `compaction` stop reason reads as paused.
+- **`openaiModel`'s `contextManagement`:** `{ compact }`, sent as `context_management` with a `compact_threshold` of at least 1,000. Requests stay stateless, and the compaction item goes back as it came.
+
+**What compaction costs and keeps** ([0033](https://github.com/Fours/steadfast/blob/main/docs/decisions/0033-what-compaction-costs-and-keeps.md)), measured on a recorded long case and a live one:
+
+- The incident-triage example gains `long-investigation`, incident 4318, where the analyst reads fourteen logs before it finds the cause. CI replays and rehearses it, and `npm run example:eval -- --case long-investigation` compares it with and without compaction with `compare`'s paired intervals: 81,854 tokens without, 50,628 with. `--live` runs the same on Claude.
+- On Claude Haiku 5.5, the summaries kept every line that mattered, and compaction cost more tokens where few steps followed it. The summary prompt stays as 0031 wrote it, and `compactAt` has no recommended value. `ContextOptions`' TSDoc says what a compaction costs and when it pays.
+
+**The run view and the docs:**
+
+- The run view marks each compaction on the timeline and opens its summary, and a run waiting on its summary reads "Summarizing its work so far". The demo site's evals page has incident 4318's recording, which compacts twice.
+- The README's "Long runs": a scripted model reads 100 pages, compacts twice, crashes during the second summary, resumes and finishes with no page read twice. The tests and the smoke test run it. `llms.txt` has a "Long runs" section, and the README's Claude section has `contextManagement`.
+
+**What changed in the API reports since 1.0.0.** No declaration was removed or renamed. Two lines in the `/evals` report changed, each to add a case to an open union: `INVARIANTS` gains `"compactsCleanly"`, and `ReplayAssumption` gains `'compaction'`. Every other change is an added line: in the main entry, `ContextOptions`, `TimelineCompaction`, `context` on `Agent` and `AgentOptions`, `compacting` on `ModelCallOptions`, `ModelReplied`, `ModelFailed`, `AttemptFailed` and `attemptFailed`, the `transcriptCompacted` event, the `compacting` progress type, `compactions` on `RunState` and `RunFold`; in `/evals`, `RecordedContext`, `AgentSpec.context` and the `compaction` divergence; and in each adapter, its context management types and option, and the response fields they read.
+
 ## 1.0.0 (2026-12-04)
 
 Milestone 6: 1.0. The API was reviewed as a whole, every entry point together, and [0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md) says what 1.0 promises: the names each entry point exports, the journal, the unions a minor version can add to, and a replay line within its version. Four checks hold it to that: the API reports in [docs/api](https://github.com/Fours/steadfast/tree/main/docs/api), which CI compares with each build; each release's journals, which every later build folds and resumes, starting with this one's; mutation testing on the run's fold and the invariants; and Audition, where coding agents with only the package do real tasks. This entry has everything since 0.4.1, which carried the first of the milestone: the API reports, the version in `runStarted`, the fold refusing an event it doesn't know, and a fix for a tool that isn't idempotent running twice.
