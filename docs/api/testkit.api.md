@@ -66,6 +66,7 @@ export function scriptedModel(script: readonly ScriptEntry[], options?: Scripted
 // @public
 export interface ScriptedModelOptions {
     readonly name?: string;
+    readonly summary?: ModelResponse | ((request: ModelRequest, options: ModelCallOptions) => ModelResponse | Promise<ModelResponse>);
 }
 
 // @public
@@ -91,6 +92,7 @@ Declarations this entry point's API names that it doesn't export itself.
 
 ```ts
 // Model: exported by @kylewillett/steadfast
+// ModelCallOptions: exported by @kylewillett/steadfast
 // ModelError: exported by @kylewillett/steadfast
 // ModelRequest: exported by @kylewillett/steadfast
 // ModelResponse: exported by @kylewillett/steadfast

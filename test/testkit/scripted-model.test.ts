@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ModelError, type ModelRequest } from '../../src/index.ts';
+import { ModelError, type ModelCallOptions, type ModelRequest } from '../../src/index.ts';
 import { callTool, callTools, pause, say, scriptedModel } from '../../src/testkit/index.ts';
 
 const signal = new AbortController().signal;
@@ -36,6 +36,59 @@ describe('scriptedModel', () => {
     await model.call(request('a'), { signal });
     expect((await model.call(request('b'), { signal })).text).toBe('call 2 saw 1 turn');
     expect((await model.call(request('c'), { signal })).text).toBe('async');
+  });
+
+  it('answers every compacting call from its summary, which takes no entry', async () => {
+    const seen: ModelCallOptions[] = [];
+    const model = scriptedModel([say('first'), (_req, call) => say(`entry call ${String(call)}`)], {
+      summary: (req, options) => {
+        seen.push(options);
+        return say(`summary at ${String(options.step)} of ${String(req.transcript.length)}`);
+      },
+    });
+    const pieces: string[] = [];
+    expect((await model.call(request('a'), { signal, step: 1 })).text).toBe('first');
+    const summarizing = {
+      signal,
+      step: 2,
+      compacting: true as const,
+      onText: (t: string) => pieces.push(t),
+    };
+    expect((await model.call(request('b'), summarizing)).text).toBe('summary at 2 of 1');
+    expect(seen).toEqual([summarizing]);
+    expect(pieces).toEqual(['summary ', 'at ', '2 ', 'of ', '1']);
+    // The entry's call number counts only the calls that took an entry.
+    expect((await model.call(request('c'), { signal, step: 2 })).text).toBe('entry call 2');
+    expect((await model.call(request('d'), { signal, compacting: true })).text).toBe(
+      'summary at undefined of 1',
+    );
+    expect(model.requests.map((r) => r.transcript[0])).toEqual(
+      ['a', 'b', 'c', 'd'].map((text) => ({ role: 'user', text })),
+    );
+    await expect(model.call(request('e'), { signal })).rejects.toThrow(
+      'scriptedModel: call 3, but the script has 2 entries',
+    );
+  });
+
+  it('answers compacting calls with a summary that is a response, and from the script without one', async () => {
+    const summary = say('So far, so good.');
+    const model = scriptedModel([say('step')], { summary });
+    expect(await model.call(request('a'), { signal, compacting: true })).toBe(summary);
+    expect(await model.call(request('b'), { signal, compacting: true })).toBe(summary);
+    expect((await model.call(request('c'), { signal })).text).toBe('step');
+
+    const plain = scriptedModel([say('taken by the summary')]);
+    expect((await plain.call(request('a'), { signal, compacting: true })).text).toBe(
+      'taken by the summary',
+    );
+  });
+
+  it('refuses a summary that is neither a response nor a function', () => {
+    for (const summary of [null, 'a summary', 1]) {
+      expect(() => scriptedModel([], { summary: summary as never })).toThrow(
+        'scriptedModel: summary must be a response or a function',
+      );
+    }
   });
 
   it('throws a ModelError that is not retryable past the end of its script, and records the call', async () => {

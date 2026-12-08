@@ -174,6 +174,32 @@ describe('compaction', () => {
     expect(steps[3]?.request.transcript).toEqual([summaryTurn(INPUT, SUMMARY)]);
   });
 
+  it("answers every compaction from a scripted model's summary, and keeps one entry per step", async () => {
+    const kit = newKit();
+    const persistence = inMemoryPersistence({ clock: () => 0 });
+    const log = readLog();
+    // Every response reaches compactAt, so the run compacts before each step from 2 on.
+    const model = scriptedModel(
+      [
+        ...[1, 2, 3, 4, 5].map((page) => callTool('read_log', { page }, used(COMPACT_AT))),
+        say('Nothing in five pages.'),
+      ],
+      { summary: (_request, { step }) => say(`Read up to step ${String(step)}.`) },
+    );
+    const a = compacting(kit, persistence, model, [log.tool]);
+    const reporter = kit.probe<RunReport>('desk');
+    kit.system.spawn(a.run(RUN_ID, { input: INPUT, reportTo: reporter.ref }), RUN_ID);
+    await kit.settle();
+
+    expect(reporter.messages()[0]?.outcome).toBe('completed');
+    const events = await journalOf(persistence, a);
+    expect(compactions(events).map((e) => [e.step, e.summary])).toEqual(
+      [2, 3, 4, 5, 6].map((step) => [step, `Read up to step ${String(step)}.`]),
+    );
+    expect(log.calls.map((c) => c.input)).toEqual([1, 2, 3, 4, 5].map((page) => ({ page })));
+    expect(model.requests).toHaveLength(11);
+  });
+
   it('sends only the input and the summary after it, as one user turn', async () => {
     const kit = newKit();
     const persistence = inMemoryPersistence({ clock: () => 0 });

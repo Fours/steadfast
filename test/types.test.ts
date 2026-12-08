@@ -41,7 +41,14 @@ import {
   type ToolResult,
   type Usage,
 } from '../src/index.ts';
-import { callTool, callTools, pause, say, scriptedModel } from '../src/testkit/index.ts';
+import {
+  callTool,
+  callTools,
+  pause,
+  say,
+  scriptedModel,
+  type ScriptedModelOptions,
+} from '../src/testkit/index.ts';
 
 function respond(response: ModelResponse): ModelResponse {
   return response;
@@ -79,6 +86,20 @@ describe('types', () => {
 
   it('a scripted model is a Model', () => {
     expectTypeOf(scriptedModel([])).toExtend<Model>();
+  });
+
+  it("a scripted model's summary is a response, or a function of the request and the call's options", () => {
+    type Summary = NonNullable<ScriptedModelOptions['summary']>;
+    expectTypeOf<ModelResponse>().toExtend<Summary>();
+    expectTypeOf<
+      (request: ModelRequest, options: ModelCallOptions) => Promise<ModelResponse>
+    >().toExtend<Summary>();
+    scriptedModel([], {
+      summary: (_request, options) => {
+        expectTypeOf(options).toEqualTypeOf<ModelCallOptions>();
+        return say(options.compacting === true ? 'summary' : 'never');
+      },
+    });
   });
 
   it("JsonValue is Troupe's, so a value that type-checks here is one its journal can hold", () => {

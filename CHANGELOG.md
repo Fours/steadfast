@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, a m
 
 ## Unreleased
 
+**Testkit**, from Audition's round three, where three of six runs wrote a `Model` of their own to answer a summary ([0030](https://github.com/Fours/steadfast/blob/main/docs/decisions/0030-audition.md)):
+
+- **`ScriptedModelOptions.summary`** answers every call with `compacting: true` in its options: a response, or a function of the request and the call's options. Those calls take no entries from the script, so a test that can't say which step compacts keeps one entry per step. Without it, a summarizing call takes the next entry, as before. The API report for `/testkit` only gains the option's lines.
+
 **Docs,** from Audition's round three, a long run ([0030](https://github.com/Fours/steadfast/blob/main/docs/decisions/0030-audition.md)):
 
 - **`llms.txt`'s `until` settles again on `SettleTimeoutError`,** up to 5 times, since one `kit.settle()` runs about 250 steps of a run and then throws though nothing is stuck. The guide and the README's "Long runs" say so.

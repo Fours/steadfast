@@ -29,7 +29,9 @@ const WARNINGS: Readonly<Record<string, readonly (readonly [string, RegExp])[]>>
   ],
   './testkit': [
     ['scriptedModel', /never resolves is a call that never answers/],
-    ['scriptedModel', /reads `compacting: true` from its options/],
+    ['scriptedModel', /give a `summary`/],
+    ['ScriptedModelOptions.summary', /Summaries then take no entries from the script/],
+    ['ScriptEntry', /isn't given the call's options/],
     ['scriptedModel', /which isn't part of the API/],
   ],
   './evals': [
