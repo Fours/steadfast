@@ -2,7 +2,9 @@
 
 This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, a minor or patch version doesn't break what [0028](https://github.com/Fours/steadfast/blob/main/docs/decisions/0028-what-1-0-promises.md) promises: the names each entry point exports and their types, the journal, the closed `Outcome`, and a replay line within its version. A minor version can add a case to an open union, and its entry lists each one. Before 1.0.0, a minor version could break the API. Each design choice behind these entries has a record in [docs/decisions](https://github.com/Fours/steadfast/tree/main/docs/decisions).
 
-## Unreleased
+## 1.2.0 (2026-12-08)
+
+The fixes from milestone 7's Audition, round three, where agents with only the package wrote tests of a 500-step run ([0030](https://github.com/Fours/steadfast/blob/main/docs/decisions/0030-audition.md)). Everything is additive: the API report for `/testkit` gains an option, and no line in any report is removed or changed ([0026](https://github.com/Fours/steadfast/blob/main/docs/decisions/0026-the-api-is-a-committed-report.md)). Runs journal and do what 1.1.0's did, apart from the version `runStarted` journals.
 
 **Testkit**, from Audition's round three, where three of six runs wrote a `Model` of their own to answer a summary ([0030](https://github.com/Fours/steadfast/blob/main/docs/decisions/0030-audition.md)):
 
@@ -12,7 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/). From 1.0.0, a m
 
 - **`llms.txt`'s `until` settles again on `SettleTimeoutError`,** up to 5 times, since one `kit.settle()` runs about 250 steps of a run and then throws though nothing is stuck. The guide and the README's "Long runs" say so.
 - **`ContextOptions.compactAt` says how much room to leave:** the largest request is about `compactAt` plus one step's tool results, and the summarizing call is that and its prompt, not twice it.
-- **`scriptedModel` and `ScriptEntry` say a function entry isn't given the call's options,** so it can't tell a summarizing call from a step's, and a test that doesn't know the step writes a `Model` that reads `compacting`.
+- **`ScriptEntry` says a function entry isn't given the call's options,** so it can't tell a summarizing call from a step's, and points to `summary`.
 
 ## 1.1.0 (2026-12-07)
 

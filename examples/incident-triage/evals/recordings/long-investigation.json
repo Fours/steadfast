@@ -133,7 +133,7 @@
             "input": "A few checkouts in every hundred have failed with 502s since about 09:40. Find the cause, and page the team that owns it.",
             "startedAt": 0,
             "agentHash": "63931fd9abf96d3d",
-            "version": "1.1.0"
+            "version": "1.2.0"
           }
         },
         {
@@ -457,7 +457,7 @@
               "depthLeft": 2
             },
             "agentHash": "839355e4d893915b",
-            "version": "1.1.0"
+            "version": "1.2.0"
           }
         },
         {
