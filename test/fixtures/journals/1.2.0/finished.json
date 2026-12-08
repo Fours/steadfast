@@ -1,0 +1,240 @@
+{
+  "steadfast": "1.2.0",
+  "troupe": "1.6.0",
+  "run": {
+    "name": "finished",
+    "about": "A tool call, then an answer.",
+    "finished": true
+  },
+  "streams": {
+    "run-triage-finished": [
+      {
+        "seq": 1,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runStarted",
+          "agent": "triage",
+          "model": "scripted",
+          "input": "Checkout is returning 502s.",
+          "startedAt": 0,
+          "agentHash": "7f0ee618b8da7134",
+          "version": "1.2.0"
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 1,
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "toolFinished",
+          "step": 1,
+          "callId": "call_log",
+          "result": {
+            "ok": true,
+            "output": {
+              "tool": "read_log",
+              "input": {
+                "service": "checkout"
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 4,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 2,
+          "response": {
+            "stop": "endTurn",
+            "text": "A bad deploy of checkout.",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "endTurn",
+                "text": "A bad deploy of checkout.",
+                "toolCalls": []
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 5,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runFinished",
+          "outcome": "completed",
+          "text": "A bad deploy of checkout."
+        }
+      }
+    ]
+  },
+  "snapshots": {},
+  "states": {
+    "run-triage-finished": {
+      "phase": "finished",
+      "input": "Checkout is returning 502s.",
+      "startedAt": 0,
+      "limits": {},
+      "transcript": [
+        {
+          "role": "user",
+          "text": "Checkout is returning 502s."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "toolResults",
+          "results": [
+            {
+              "callId": "call_log",
+              "result": {
+                "ok": true,
+                "output": {
+                  "tool": "read_log",
+                  "input": {
+                    "service": "checkout"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "endTurn",
+            "text": "A bad deploy of checkout.",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "endTurn",
+                "text": "A bad deploy of checkout.",
+                "toolCalls": []
+              }
+            }
+          }
+        }
+      ],
+      "step": 2,
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "treeUsage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "pending": {
+        "kind": "none"
+      },
+      "stepResults": [],
+      "approvals": {},
+      "attempts": {},
+      "unfinished": [],
+      "version": "1.2.0",
+      "outcome": "completed",
+      "text": "A bad deploy of checkout."
+    }
+  }
+}

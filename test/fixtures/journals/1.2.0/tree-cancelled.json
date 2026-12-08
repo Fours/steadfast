@@ -1,0 +1,355 @@
+{
+  "steadfast": "1.2.0",
+  "troupe": "1.6.0",
+  "run": {
+    "name": "tree-cancelled",
+    "about": "Cancelled while the sub-run's model was asked for its step 2, so the root's end comes before the sub-run's report.",
+    "finished": true
+  },
+  "streams": {
+    "run-triage-tree-cancelled": [
+      {
+        "seq": 1,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runStarted",
+          "agent": "triage",
+          "model": "scripted",
+          "input": "Checkout is returning 502s.",
+          "startedAt": 0,
+          "agentHash": "7f0ee618b8da7134",
+          "version": "1.2.0"
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 1,
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_research",
+                "name": "research",
+                "input": {
+                  "task": "Find why checkout fails."
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_research",
+                    "name": "research",
+                    "input": {
+                      "task": "Find why checkout fails."
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runFinished",
+          "outcome": "cancelled",
+          "text": "Cancelled: The incident was resolved."
+        }
+      },
+      {
+        "seq": 4,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "subRunClosed",
+          "callId": "call_research",
+          "runId": "tree-cancelled/1.0",
+          "usage": {
+            "inputTokens": 40,
+            "outputTokens": 10
+          }
+        }
+      }
+    ],
+    "run-researcher-tree-cancelled/1.0": [
+      {
+        "seq": 1,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runStarted",
+          "agent": "researcher",
+          "model": "scripted",
+          "input": "Find why checkout fails.",
+          "startedAt": 0,
+          "limits": {
+            "depthLeft": 2
+          },
+          "agentHash": "1e8b2590fc458409",
+          "version": "1.2.0"
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "modelResponded",
+          "step": 1,
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_sub_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 40,
+              "outputTokens": 10
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_sub_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [],
+        "event": {
+          "type": "toolFinished",
+          "step": 1,
+          "callId": "call_sub_log",
+          "result": {
+            "ok": true,
+            "output": {
+              "tool": "read_log",
+              "input": {
+                "service": "checkout"
+              }
+            }
+          }
+        }
+      },
+      {
+        "seq": 4,
+        "timestamp": 0,
+        "version": 1,
+        "tags": [
+          "steadfast.run"
+        ],
+        "event": {
+          "type": "runFinished",
+          "outcome": "cancelled",
+          "text": "Cancelled: The parent run finished: cancelled"
+        }
+      }
+    ]
+  },
+  "snapshots": {},
+  "states": {
+    "run-triage-tree-cancelled": {
+      "phase": "finished",
+      "input": "Checkout is returning 502s.",
+      "startedAt": 0,
+      "limits": {},
+      "transcript": [
+        {
+          "role": "user",
+          "text": "Checkout is returning 502s."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_research",
+                "name": "research",
+                "input": {
+                  "task": "Find why checkout fails."
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_research",
+                    "name": "research",
+                    "input": {
+                      "task": "Find why checkout fails."
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "step": 1,
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "treeUsage": {
+        "inputTokens": 40,
+        "outputTokens": 10
+      },
+      "pending": {
+        "kind": "none"
+      },
+      "stepResults": [],
+      "approvals": {},
+      "attempts": {},
+      "unfinished": [],
+      "version": "1.2.0",
+      "outcome": "cancelled",
+      "text": "Cancelled: The incident was resolved."
+    },
+    "run-researcher-tree-cancelled/1.0": {
+      "phase": "finished",
+      "input": "Find why checkout fails.",
+      "startedAt": 0,
+      "limits": {
+        "depthLeft": 2
+      },
+      "transcript": [
+        {
+          "role": "user",
+          "text": "Find why checkout fails."
+        },
+        {
+          "role": "assistant",
+          "response": {
+            "stop": "toolUse",
+            "text": "",
+            "toolCalls": [
+              {
+                "id": "call_sub_log",
+                "name": "read_log",
+                "input": {
+                  "service": "checkout"
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 40,
+              "outputTokens": 10
+            },
+            "model": "scripted",
+            "raw": {
+              "scripted": {
+                "stop": "toolUse",
+                "text": "",
+                "toolCalls": [
+                  {
+                    "id": "call_sub_log",
+                    "name": "read_log",
+                    "input": {
+                      "service": "checkout"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "role": "toolResults",
+          "results": [
+            {
+              "callId": "call_sub_log",
+              "result": {
+                "ok": true,
+                "output": {
+                  "tool": "read_log",
+                  "input": {
+                    "service": "checkout"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "step": 1,
+      "usage": {
+        "inputTokens": 40,
+        "outputTokens": 10
+      },
+      "treeUsage": {
+        "inputTokens": 40,
+        "outputTokens": 10
+      },
+      "pending": {
+        "kind": "none"
+      },
+      "stepResults": [],
+      "approvals": {},
+      "attempts": {},
+      "unfinished": [],
+      "version": "1.2.0",
+      "outcome": "cancelled",
+      "text": "Cancelled: The parent run finished: cancelled"
+    }
+  }
+}
